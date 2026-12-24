@@ -24,7 +24,12 @@ struct AndroidProject {
         // Android refuse les autres, avec une erreur qui ne dit pas d'où elle vient.
         guard id.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil else { throw Failure("« \(id) » n'est pas un identifiant Android : des lettres, des chiffres et au moins un point, comme com.exemple.app") }
         (self.package, self.salangane, self.library, self.id) = (package, salangane, library, id)
-        kotlin = package.appending(path: app?.path ?? "Sources/\(library)").appending(path: "Kotlin")
+        let sources = package.appending(path: app?.path ?? "Sources/\(library)")
+        kotlin = sources.appending(path: "Android/Kotlin")
+        // Son ancienne place : sans ce message, le Kotlin de l'app serait oublié sans un mot.
+        if FileManager.default.fileExists(atPath: sources.appending(path: "Kotlin").path), !FileManager.default.fileExists(atPath: kotlin.path) {
+            throw Failure("Le Kotlin de l'app va maintenant dans le dossier Android : déplacer \(sources.path)/Kotlin dans \(sources.path)/Android")
+        }
         (name, version, build, permissions) = (values("NAME").first ?? library, values("VERSION").first ?? "1.0", values("BUILD").first ?? "1", values("PERMISSION"))
     }
 

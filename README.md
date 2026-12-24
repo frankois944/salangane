@@ -61,14 +61,15 @@ MyApp/
   Sources/
     Common/              the screens, on every platform
     Apple/               what all of Apple's platforms share
-    iOS/                 iPhone and iPad only
-    macOS/  tvOS/  watchOS/  visionOS/
+      iOS/               iPhone and iPad only
+        iOSDevice/       real devices only (optional)
+        iOSSimulator/    the simulator only (optional)
+      macOS/  tvOS/  watchOS/  visionOS/
     Android/             the Swift code for Android only
-    Kotlin/              your Kotlin (optional)
-    Remplacements        a link to Plugin/Android/Remplacements in Salangane
+      Kotlin/            your Kotlin (optional)
 ```
 
-`Package.swift` takes `Common`, `Android` and `Remplacements`; pass `sources: […]` to its target for other folders. In Xcode, `Sources` is a real folder, Android and Kotlin included: a file you add is picked up by itself, and build settings keep each folder for its own platform (`EXCLUDED_SOURCE_FILE_NAMES` and the `DOSSIER_…` settings, up to four levels of subfolders). To reuse them, start from the project of the example. Folders you do not need can be left out, except those three.
+`Package.swift` takes `Common` and `Android`; pass `sources: […]` to its target for other folders. In Xcode, `Sources` is a real folder, Android and Kotlin included: a file you add is picked up by itself, and build settings keep each folder for its own platform (`EXCLUDED_SOURCE_FILE_NAMES`, one list per SDK, and the `DOSSIER_…` settings, up to four levels of subfolders). A folder inside another adds to it: the simulator gets `Apple/`, `Apple/iOS/` and `Apple/iOS/iOSSimulator/`. It is all one module, so a file of `Apple/` that uses code from `iOS/` only fails when you build for another platform. To reuse them, start from the project of the example. Folders you do not need can be left out, except those two.
 
 `local.properties` contains:
 
@@ -77,14 +78,14 @@ sdk.dir=/path/to/Android/sdk
 outils.swift=/path/to/the/folder/with/the/three/tools
 ```
 
-**What is `Remplacements`?** A small Swift file that must be compiled *inside* your app. It replaces the parts of Foundation that do not suit Android:
+**What replaces Foundation on Android?** `Plugin/Android/Overrides`, a small Swift file compiled *inside* your app. `androidSettings` adds it by itself, there is nothing to create. It replaces the parts of Foundation that do not suit Android:
 
 - `UserDefaults`, which crashes there when writing some lists;
 - `Bundle`, which has to find the app's files, taken out of the APK;
 - `URLSession`, whose requests go through Android;
 - the formatting of dates and numbers, which must follow the language of the app.
 
-A name declared in your own module wins over Foundation's; from another module it would be ambiguous. That is why it is a link and not a normal dependency.
+A name declared in your own module wins over Foundation's; from another module it would be ambiguous. That is why a build plugin of Salangane copies it into your module, instead of a normal library.
 
 ### 3. Write `Package.swift`
 
@@ -102,7 +103,7 @@ let package = Package(
                                .product(name: "Salangane", package: "Salangane"),
                                .product(name: "SalanganeKotlin", package: "Salangane")],
                 androidSettings: .init(id: "com.example.app", name: "My app", version: "1.0", build: 1, permissions: ["INTERNET"])),
-        // The Kotlin of the app, in Sources/Kotlin.
+        // The Kotlin of the app, in Sources/Android/Kotlin.
         .kotlin("KotlinImporter"),
         // An Android library.
         .kotlin("Firestore", "com.google.firebase:firebase-firestore:27.3.0"),
@@ -148,8 +149,9 @@ Swift has no `expect`/`actual`, but a protocol gives the same result:
 |---|---|
 | `commonMain` | `Sources/Common` |
 | `appleMain` | `Sources/Apple` |
-| `iosMain`, `macosMain`… | `Sources/iOS`, `Sources/macOS`… |
-| `androidMain` | `Sources/Android`, and `Sources/Kotlin` for the Kotlin |
+| `iosMain`, `macosMain`… | `Sources/Apple/iOS`, `Sources/Apple/macOS`… |
+| `iosArm64Main`, `iosSimulatorArm64Main` | `Sources/Apple/iOS/iOSDevice`, `Sources/Apple/iOS/iOSSimulator` |
+| `androidMain` | `Sources/Android`, and `Sources/Android/Kotlin` for the Kotlin |
 | `expect` | `protocol Plateforme`, in `Common/` |
 | `actual` | `PlateformeActuelle`, in the folder of each platform |
 
@@ -167,7 +169,7 @@ Apple's platforms do not all have the same SwiftUI: Apple TV has no slider, the 
 | Languages | those of the `.xcstrings` catalogs; the first one the device speaks, otherwise `sourceLanguage` |
 | Fonts | a file `assets/polices/<name>.ttf`, then `.custom("<name>", size: …)` |
 
-Everything in `Sources/Kotlin` is optional: Kotlin code, a `res` folder, an `AndroidManifest.xml` merged into the generated one, and a `MainActivity.kt` to configure the page. All of these were tried in the emulator, with small files.
+Everything in `Sources/Android/Kotlin` is optional: Kotlin code, a `res` folder, an `AndroidManifest.xml` merged into the generated one, and a `MainActivity.kt` to configure the page. All of these were tried in the emulator, with small files.
 
 ### Updating Salangane
 
@@ -191,7 +193,7 @@ Generated Swift stays hidden in `.build/Generated/<Module>`, with a `journal.txt
 
 ### Your own Kotlin
 
-Write it in `Sources/Kotlin`. All its public classes enter the `KotlinImporter` module; there is no list to maintain. Then, in `Sources/Android`:
+Write it in `Sources/Android/Kotlin`. All its public classes enter the `KotlinImporter` module; there is no list to maintain. Then, in `Sources/Android`:
 
 ```swift
 import KotlinImporter
@@ -272,6 +274,7 @@ Package.swift     the package to add to an app
 Exemple/          a complete app that uses it: copy it to start yours
 Plugin/           the tool itself; you never need to open it
   DeployAndroid/        the `deploy-android` command, and the template of the block in `Package.swift`
+  AddOverrides/         the build plugin that adds `Android/Overrides` to the app
   Sources/              the Swift modules, for Android only
     SwiftUI/                  the SwiftUI replacement
     CoreGraphics/ Charts/ UIKit/ os/   just what is needed around it (`os` is separate: product `SalanganeOS`)
@@ -280,7 +283,7 @@ Plugin/           the tool itself; you never need to open it
     EntryMacros/              @Entry and #Preview
   Android/Gradle/       the Gradle plugin: builds the Swift, imports the Kotlin
   Android/Kotlin/       the Android library: drawing, text, keyboard, page
-  Android/Remplacements/   what replaces a Foundation name, compiled inside the app
+  Android/Overrides/    what replaces a Foundation name, compiled inside the app
 ```
 
 To build the example for Apple's platforms, open `Exemple/Exemple.xcodeproj`. The `Exemple` target covers everything except the watch, which has its own (`ExempleMontre`). The project uses Xcode's JSON format (`project.xcproj`): it needs Xcode 27 or later, and was tried with Xcode 27.3.
@@ -296,7 +299,7 @@ Everything that is not the normal way of doing things, and what you see of it:
 | `.kotlin(…)` and `androidSettings` copied into each `Package.swift` | a manifest cannot import code | a block kept up to date by the plugin, to copy once into a new app |
 | Gradle project written to `.build/gradle` on every run | you should not need to know Gradle | nothing; changes made there are lost |
 | `Package.swift` creates the module folders, with a placeholder file | SwiftPM rejects a module without a folder, and warns about an empty one | nothing |
-| `Remplacements` as a link | a name must be declared in the app to win over Foundation's | one link to create |
+| `Overrides` copied into the app's module by a build plugin | a name must be declared in the app to win over Foundation's | nothing: `androidSettings` asks for it |
 | All Android Swift is built in `~/Library/Caches/Salangane`, shared by all apps | SwiftPM's lock, and swift-java is not published prebuilt | about 1 GB on disk. Meant to spare each new app the long wait, but **moving the example to another folder still rebuilt almost everything**, in 6 minutes |
 | Main package guessed from the library name | nothing says which classes are the API | a class from another package may be missing, with no setting to add it |
 | Classes that crash swift-java are found and removed | a flaw in swift-java 0.7.0 | they are missing; `journal.txt` names them |
