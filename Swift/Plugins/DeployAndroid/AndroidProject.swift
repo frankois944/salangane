@@ -100,13 +100,22 @@ struct AndroidProject {
             <?xml version="1.0" encoding="utf-8"?>
             <resources>
                 <string name="salangane_nom">\(label.hasPrefix("@") || label.hasPrefix("?") ? "\\" + label : label)</string>
-                <style name="Salangane" parent="@android:style/Theme.DeviceDefault.DayNight">
-                    <item name="android:windowActionBar">false</item>
-                    <item name="android:windowNoTitle">true</item>
-                </style>
             </resources>
 
             """)
+        // Deux fichiers : le thème qui fait le clair et le sombre n'existe que depuis Android 10.
+        for (folder, theme) in [("values", "Theme.DeviceDefault.Light"), ("values-night", "Theme.DeviceDefault")] {
+            try put("app/src/main/res/\(folder)/theme.xml", """
+                <?xml version="1.0" encoding="utf-8"?>
+                <resources>
+                    <style name="Salangane" parent="@android:style/\(theme)">
+                        <item name="android:windowActionBar">false</item>
+                        <item name="android:windowNoTitle">true</item>
+                    </style>
+                </resources>
+
+                """)
+        }
         // Le développeur peut écrire la sienne avec son Kotlin, pour régler la page.
         try put("app/src/main/kotlin/MainActivity.kt", hasOwnPage ? nil : """
             package \(id)
