@@ -541,5 +541,5 @@ extension View {
     public func environment<T: AnyObject & Observable>(_ object: T) -> some View { touched { $0.set(object) } }
 }
 
-/// Range une valeur dans l'environnement (`Macros/Entry.swift`).
+/// Range une valeur dans l'environnement (`EntryMacros/Entry.swift`).
 @attached(accessor) @attached(peer, names: prefixed(__Key_)) public macro Entry() = #externalMacro(module: "EntryMacros", type: "EntryMacro")
