@@ -2,27 +2,29 @@ import Foundation
 
 /// Le projet Gradle de l'app, écrit d'après `Package.swift` dans `.build/gradle`. Personne n'a à le modifier : il est refait à chaque fois.
 struct AndroidProject {
-    private let package: URL, salangane: URL
+    private let package: URL, salangane: URL, kotlin: URL
     private let library: String, id: String, name: String, version: String, build: String, permissions: [String]
 
     /// `description` est la réponse de `swift package dump-package` : les plugins, eux, ne voient pas les réglages d'une cible.
     init(package: URL, salangane: URL, description: String) throws {
         struct Manifest: Decodable {
-            struct Product: Decodable { struct Kind: Decodable { let library: [String]? }; let name: String, type: Kind }
+            struct Product: Decodable { struct Kind: Decodable { let library: [String]? }; let name: String, targets: [String], type: Kind }
             struct Target: Decodable {
                 struct Setting: Decodable { struct Kind: Decodable { struct Define: Decodable { let _0: String }; let define: Define? }; let kind: Kind }
-                let settings: [Setting]
+                let name: String, path: String?, settings: [Setting]
             }
             let products: [Product], targets: [Target]
         }
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(description.utf8))
-        guard let library = manifest.products.first(where: { $0.type.library == ["dynamic"] })?.name else { throw Failure("Package.swift n'a pas de bibliothèque de type .dynamic : c'est elle qu'Android ouvre") }
+        guard let product = manifest.products.first(where: { $0.type.library == ["dynamic"] }) else { throw Failure("Package.swift n'a pas de bibliothèque de type .dynamic : c'est elle qu'Android ouvre") }
+        let library = product.name, app = manifest.targets.first { product.targets.contains($0.name) }
         let defines = manifest.targets.flatMap(\.settings).compactMap(\.kind.define?._0)
         func values(_ key: String) -> [String] { defines.filter { $0.hasPrefix("ANDROID_\(key)=") }.map { String($0.dropFirst("ANDROID_\(key)=".count)) } }
         guard let id = values("ID").first else { throw Failure("Package.swift ne décrit pas l'app Android : ajouter à la cible « \(library) »\n\n    androidSettings: .init(id: \"com.exemple.app\", name: \"Mon app\", version: \"1.0\", build: 1)") }
         // Android refuse les autres, avec une erreur qui ne dit pas d'où elle vient.
         guard id.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil else { throw Failure("« \(id) » n'est pas un identifiant Android : des lettres, des chiffres et au moins un point, comme com.exemple.app") }
         (self.package, self.salangane, self.library, self.id) = (package, salangane, library, id)
+        kotlin = package.appending(path: app?.path ?? "Sources/\(library)").appending(path: "Kotlin")
         (name, version, build, permissions) = (values("NAME").first ?? library, values("VERSION").first ?? "1.0", values("BUILD").first ?? "1", values("PERMISSION"))
     }
 
@@ -118,7 +120,7 @@ struct AndroidProject {
     }
 
     private var hasOwnPage: Bool {
-        let files = FileManager.default.enumerator(at: package.appending(path: "Sources/\(library)/Kotlin"), includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        let files = FileManager.default.enumerator(at: kotlin, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
         return files.contains { $0.lastPathComponent == "MainActivity.kt" }
     }
 

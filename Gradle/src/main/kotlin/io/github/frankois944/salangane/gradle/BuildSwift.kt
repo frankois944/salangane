@@ -12,7 +12,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 
-/** Les écrans de `Commun`, compilés pour Android (ARM 64 bits, Android 9 au minimum). */
+/** Les écrans de `Common`, compilés pour Android (ARM 64 bits, Android 9 au minimum). */
 abstract class BuildSwift @Inject constructor(processes: ExecOperations) : SwiftTask(processes) {
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
     @get:Input abstract val library: Property<String>

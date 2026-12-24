@@ -22,7 +22,13 @@ targets:
     type: application
     platform: auto
     supportedDestinations: [iOS, macOS, tvOS, visionOS]
-    sources: [../Commun, Propre]
+    sources:
+      - Sources/Common
+      - Sources/Apple
+      - { path: Sources/iOS, destinationFilters: [iOS] }
+      - { path: Sources/macOS, destinationFilters: [macOS] }
+      - { path: Sources/tvOS, destinationFilters: [tvOS] }
+      - { path: Sources/visionOS, destinationFilters: [visionOS] }
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.frankois944.salangane.exemple
@@ -35,7 +41,7 @@ targets:
   ExempleMontre:
     type: application
     platform: watchOS
-    sources: [../Commun, Propre]
+    sources: [Sources/Common, Sources/Apple, Sources/watchOS]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.frankois944.salangane.exemple.montre
@@ -49,7 +55,7 @@ targets:
     legacy:
       toolPath: /usr/bin/xcrun
       arguments: swift package --disable-sandbox deploy-android
-      workingDirectory: ../Android
+      workingDirectory: .
       # Les réglages d'Apple (SDKROOT…) tromperaient la compilation pour Android.
       passSettings: false
 schemes:

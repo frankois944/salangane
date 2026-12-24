@@ -1,5 +1,5 @@
-// L'équivalent de expect/actual : ici, ce que les écrans attendent ; dans le dossier `Propre` d'Apple et dans celui
-// d'Android, un `PlateformeActuelle` qui le fournit, chacun avec les fonctions de son système.
+// L'équivalent de expect/actual : ici, ce que les écrans attendent ; dans le dossier de chaque
+// plateforme, un `PlateformeActuelle` qui le fournit, avec les fonctions de son système. `Apple` sert à toutes celles d'Apple.
 
 @MainActor protocol Plateforme {
     /// Le nom et la version du système, comme « iPadOS 27 ».

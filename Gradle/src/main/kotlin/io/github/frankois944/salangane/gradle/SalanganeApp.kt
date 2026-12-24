@@ -37,7 +37,7 @@ class SalanganeApp : Plugin<Project> {
             }
         }
         // Ce que le développeur écrit pour Android seulement : du Kotlin, des images, un manifeste. Tout est facultatif.
-        val extras = screens.dir("Sources/${swift.library}/Kotlin")
+        val extras = screens.dir("${swift.folder}/Kotlin")
         extensions.configure<ApplicationExtension> {
             sourceSets.getByName("main") {
                 kotlin.directories += extras.asFile.path
@@ -63,7 +63,7 @@ class SalanganeApp : Plugin<Project> {
             libraries.from(android.sdkComponents.bootClasspath)
         }
         val copyResources = tasks.register<CopyResources>("copyResources") {
-            files.from(screens.dir("Sources/${swift.library}").asFileTree.matching { exclude("**/*.swift", "**/.*", "Kotlin/**") })
+            files.from(screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*", "Kotlin/**") })
         }
         val buildSwift = tasks.register<BuildSwift>("buildSwift") {
             tools.set(swiftTools)
@@ -71,7 +71,7 @@ class SalanganeApp : Plugin<Project> {
             swiftPackage.set(screens)
             sources.from(
                 SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Swift")) { exclude(".build/**") },
-                screens.asFileTree.matching { include("Package.swift", "Sources/**/*.swift") },
+                screens.asFileTree.matching { include("Package.swift"); include(swift.sources.ifEmpty { listOf("") }.map { "${swift.folder}/$it/**/*.swift".replace("//", "/") }) },
                 importKotlin.map { it.output },
             )
         }

@@ -20,8 +20,10 @@ struct AndroidSettings {
 
 extension Target {
     /// La cible de l'app : comme celle de SwiftPM, avec `androidSettings` en plus.
-    static func target(name: String, dependencies: [Dependency] = [], exclude: [String] = [], androidSettings app: AndroidSettings) -> Target {
-        .target(name: name, dependencies: dependencies, exclude: exclude, cSettings: [
+    ///
+    /// `sources` dit quels dossiers de `path` vont sur Android ; les autres (`Apple`, `iOS`…) sont pour Xcode. Le Kotlin est dans `Kotlin`.
+    static func target(name: String, dependencies: [Dependency] = [], path: String = "Sources", exclude: [String] = [], sources: [String] = ["Common", "Android", "Remplacements"], androidSettings app: AndroidSettings) -> Target {
+        .target(name: name, dependencies: dependencies, path: path, exclude: exclude, sources: sources, cSettings: [
             .android("ANDROID_ID", app.id), .android("ANDROID_NAME", app.name), .android("ANDROID_VERSION", app.version), .android("ANDROID_BUILD", "\(app.build)"),
         ] + app.permissions.map { .android("ANDROID_PERMISSION", $0) })
     }

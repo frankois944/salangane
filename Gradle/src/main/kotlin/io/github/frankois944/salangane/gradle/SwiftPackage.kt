@@ -9,7 +9,7 @@ import org.gradle.api.provider.ProviderFactory
 class KotlinModule(val name: String, val libraries: List<String>, val dependencies: List<String>)
 
 /** Ce que `Package.swift` dit de l'app. SwiftPM le relit pour nous : rien n'est à répéter dans Gradle. */
-class SwiftPackage(val library: String, val kotlinModules: List<KotlinModule>) {
+class SwiftPackage(val library: String, /** Le dossier de l'app, et ceux de ses dossiers qui vont sur Android. */ val folder: String, val sources: List<String>, val kotlinModules: List<KotlinModule>) {
     companion object {
         fun read(folder: File, tools: String, providers: ProviderFactory): SwiftPackage {
             if (tools.isEmpty()) throw GradleException("Dire où sont les outils Swift : outils.swift dans local.properties, ou OUTILS_ANDROID")
@@ -20,7 +20,9 @@ class SwiftPackage(val library: String, val kotlinModules: List<KotlinModule>) {
             // `"type": { "library": ["dynamic"] }`
             val library = content.list("products").firstOrNull { "dynamic" in (((it as Map<*, *>)["type"] as Map<*, *>)["library"] as? List<*>).orEmpty() }
                 ?: throw GradleException("$folder/Package.swift n'a pas de bibliothèque de type .dynamic : c'est elle qu'Android ouvre")
-            return SwiftPackage((library as Map<*, *>)["name"] as String, content.list("targets").map { target ->
+            val name = (library as Map<*, *>)["name"] as String
+            val app = content.list("targets").first { (it as Map<*, *>)["name"] in library.list("targets") } as Map<*, *>
+            return SwiftPackage(name, app["path"] as? String ?: "Sources/$name", (app["sources"] as? List<*>).orEmpty().map { it as String }, content.list("targets").map { target ->
                 val defines = target.list("settings").mapNotNull { (((it as Map<*, *>)["kind"] as Map<*, *>)["define"] as? Map<*, *>)?.get("_0") as? String }
                 KotlinModule((target as Map<*, *>)["name"] as String, defines.filter { it.startsWith("KOTLIN_IMPORT=") }.map { it.substringAfter('=') },
                     target.list("dependencies").mapNotNull { ((it as Map<*, *>)["byName"] as? List<*>)?.first() as? String })
