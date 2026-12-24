@@ -5,10 +5,13 @@ extension Target {
     ///
     /// SwiftPM n'a pas de place prévue pour cela : elles voyagent dans un réglage que seul `importKotlin` relit.
     static func kotlin(_ name: String, _ libraries: String...) -> Target {
-        // Le Swift fabriqué reste caché dans `.build`. SwiftPM refuse un module sans dossier, et le sien se remplit plus tard.
-        let folder = ".build/Generated/\(name)"
-        try? FileManager.default.createDirectory(atPath: "\(Context.packageDirectory)/\(folder)", withIntermediateDirectories: true)
-        return .target(name: name, dependencies: (libraries.isEmpty ? [] : ["KotlinImporte"]) + [.product(name: "SalanganeKotlin", package: "Salangane")],
+        // Le Swift fabriqué reste caché dans `.build`. SwiftPM refuse un module sans dossier et se plaint d'un dossier vide : un fichier y attend `importKotlin`, qui l'efface.
+        let folder = ".build/Generated/\(name)", path = "\(Context.packageDirectory)/\(folder)"
+        if (try? FileManager.default.contentsOfDirectory(atPath: path))?.isEmpty ?? true {
+            try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+            try? "// Remplacé par importKotlin.\n".write(toFile: "\(path)/Attente.swift", atomically: true, encoding: .utf8)
+        }
+        return .target(name: name, dependencies: (libraries.isEmpty ? [] : ["KotlinImporter"]) + [.product(name: "SalanganeKotlin", package: "Salangane")],
                        path: folder, cSettings: (libraries.isEmpty ? ["app"] : libraries).map { .android("KOTLIN_IMPORT", $0) }, swiftSettings: [.swiftLanguageMode(.v5)])
     }
 }

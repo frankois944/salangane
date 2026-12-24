@@ -1,6 +1,6 @@
 import Firestore
 import JavaUtil
-import KotlinImporte
+import KotlinImporter
 import SalanganeKotlin
 import SwiftUI
 
