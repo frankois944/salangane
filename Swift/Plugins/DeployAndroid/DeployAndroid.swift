@@ -55,7 +55,7 @@ struct DeployAndroid: CommandPlugin {
     /// Après un changement de version de Salangane, remet à jour les extensions au bas de `Package.swift`.
     private func updateManifest(of package: URL, from salangane: URL) throws {
         let manifest = package.appending(path: "Package.swift")
-        let extensions = try String(contentsOf: salangane.appending(path: "Swift/Modele/Extensions.swift"), encoding: .utf8)
+        let extensions = try String(contentsOf: salangane.appending(path: "Swift/Plugins/DeployAndroid/Template/Extensions.swift"), encoding: .utf8)
         guard let block = try ManifestBlock(updating: String(contentsOf: manifest, encoding: .utf8), with: extensions) else { return }
         // Essayé à côté d'abord : un manifeste qui ne compile plus empêcherait de relancer cette commande.
         let trial = package.appending(path: ".build/migration", directoryHint: .isDirectory)
