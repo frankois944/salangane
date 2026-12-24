@@ -121,10 +121,10 @@ struct DeployAndroid: CommandPlugin {
         process.standardOutput = pipe
         process.standardError = pipe
         try process.run()
-        // Sans les couleurs : elles empêchent Xcode de reconnaître une erreur et d'ouvrir le bon fichier.
+        // Sans les couleurs ni les liens : ils empêchent Xcode de reconnaître une erreur et d'ouvrir le bon fichier.
         var line = Data()
         func show() {
-            let text = String(decoding: line, as: UTF8.self).replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+            let text = String(decoding: line, as: UTF8.self).replacingOccurrences(of: "\u{1B}(\\[[0-9;]*m|\\]8;;[^\u{1B}]*\u{1B}\\\\)", with: "", options: .regularExpression)
             FileHandle.standardOutput.write(Data(text.utf8))
             line.removeAll()
         }

@@ -85,7 +85,44 @@ Ce Swift-là va dans `Propre/`, l'équivalent d'`androidMain`. Les écrans commu
 
 Gradle fait le reste (tâche `importKotlin`) : il donne à swift-java les classes de l'app, d'Android et de toutes les bibliothèques. Ce qui n'a pas pu entrer est noté dans `KotlinImporte/Genere/journal.txt`. Une classe entre aussi avec les fonctions dont les types sont dans la liste ; les autres sont laissées de côté.
 
-**Une bibliothèque tierce** s'importe pareil : l'ajouter dans Gradle, puis nommer ses classes. Essayé avec Firestore 27.3.0, dans l'émulateur et sans réseau : ouvrir Firebase, écrire un document, le relire, attraper une erreur, suivre un document avec un écouteur. Cet essai n'est pas resté dans l'exemple. Jamais essayé avec un vrai projet Firebase.
+### Une bibliothèque Android, en une ligne
+
+Dans le `Package.swift` de l'app :
+
+```swift
+.kotlin("Firestore", "com.google.firebase:firebase-firestore:27.3.0"),
+```
+
+puis `"Firestore"` dans les dépendances de la cible, et `import Firestore` dans `Propre/`. La compilation relit cette ligne, ajoute la bibliothèque à l'app et fabrique le module. Aucune classe à lister : entrent les classes publiques du paquet principal, puis les types que leurs fonctions demandent aux autres bibliothèques, à deux pas au plus.
+
+| Bibliothèque | Résultat |
+|---|---|
+| Firestore 27.3.0 | 112 classes ; écrire, relire et suivre un document, essayé dans l'émulateur, réseau de Firestore coupé (`Propre/EssaiFirestore.swift`, un écran que l'exemple n'ouvre pas) |
+| Gson 2.14.0 | 25 classes, compilé seulement |
+| kotlinx-datetime 0.8.0 (`kotlinx-datetime-jvm`) | 85 classes, compilé seulement |
+| OkHttp 5.1.0 | **ne compile pas**, même après avoir retiré 31 fonctions |
+
+Un nom déjà pris par Swift reçoit `Java` devant : `Task` devient `JavaTask`. Jamais essayé avec un vrai projet Firebase.
+
+### Les contournements
+
+Tout ce qui n'est pas la façon normale de faire, et ce que le développeur en voit :
+
+| Contournement | Pourquoi | Ce que le développeur voit |
+|---|---|---|
+| `--disable-sandbox` | Gradle écrit hors du paquet | une option à taper, ou le schéma Xcode |
+| Bibliothèques écrites dans un réglage du C (`KOTLIN_IMPORT`) | SwiftPM n'a pas de champ libre | rien, `.kotlin(…)` le cache |
+| `.kotlin(…)` recopiée au bas de `Package.swift` | un manifeste ne peut pas importer de code | une dizaine de lignes à recopier |
+| `Package.swift` crée le dossier du module | SwiftPM refuse un module sans dossier | rien, sauf en ouvrant le paquet avant la première compilation |
+| Tâches Gradle recopiées de l'exemple | pas encore de plugin Gradle | plus de 300 lignes à recopier : **le plus gênant** |
+| `Remplacements` et `Commun` par des liens | un nom doit être déclaré dans l'app pour passer avant celui de Foundation | deux liens à créer |
+| `.build/android` à part | verrou de SwiftPM | plus de place sur le disque |
+| Outil gardé dans `~/Library/Caches/Salangane` | swift-java n'est pas publié compilé | une seule attente par Mac |
+| Paquet principal deviné d'après le nom | rien ne dit quelles classes sont l'API | une classe d'un autre paquet manque, sans réglage pour l'ajouter |
+| Classes qui font planter swift-java cherchées et retirées | défaut de swift-java 0.7.0 | elles manquent ; `journal.txt` les nomme |
+| Swift fabriqué retouché, puis compilé pour retirer ce qui est refusé | défauts de swift-java 0.7.0 | des fonctions manquent ; `journal.txt` les nomme |
+| `Attendre.swift` écrit à la main pour Firestore | swift-java ne connaît pas `Task` | à refaire pour une autre bibliothèque de Google |
+| Versions de Swift, du NDK et de swift-java écrites en dur | l'ensemble doit s'accorder | trois outils à installer à la main |
 
 **Ce qu'il faut savoir** (swift-java 0.7.0, tout a été constaté ici) :
 

@@ -23,7 +23,10 @@ public func rappel<Interface: AnyJavaObject>(_ action: @escaping @Sendable (_ va
 }
 
 /// Une erreur venue d'une fonction `suspend`.
-public struct ErreurKotlin: Error, CustomStringConvertible { public let description: String }
+public struct ErreurKotlin: Error, CustomStringConvertible {
+    public let description: String
+    public init(description: String) { self.description = description }
+}
 
 /// Attend une fonction `suspend` : `try await attendre { appareil.lire("nom", $0) }`. Le `$0` est la `Continuation` que Kotlin ajoute à la fin.
 ///
