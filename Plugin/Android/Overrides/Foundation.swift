@@ -2,13 +2,13 @@ import CoreGraphics
 import SwiftUI
 import Foundation
 
-// Ce que Foundation range ailleurs, ou n'a pas, sur Android. Ce fichier se compile dans l'app elle-même, où `Plugin/AddOverrides` le copie :
-// un nom déclaré dans le module de l'app passe avant celui de Foundation, même si l'écran écrit `import Foundation`.
+// What Foundation keeps elsewhere, or lacks, on Android. This file is compiled inside the app itself, where `Plugin/AddOverrides` copies it:
+// a name declared in the app's module wins over Foundation's, even if the screen writes `import Foundation`.
 
-/// `UserDefaults` d'Android plante en écrivant certaines listes.
+/// Android's `UserDefaults` crashes when writing some lists.
 typealias UserDefaults = SavedDefaults
 
-/// Les fichiers de l'app, sortis de l'APK par Kotlin (`assets/app`).
+/// The app's files, taken out of the APK by Kotlin (`assets/app`).
 struct Bundle: Sendable {
     static let main = Bundle()
     func url(forResource name: String, withExtension type: String) -> URL? {
@@ -18,7 +18,7 @@ struct Bundle: Sendable {
     func localizedString(forKey key: String, value: String?, table: String?) -> String { String(localized: String.LocalizationValue(key), table: table) }
 }
 
-/// Android fait les demandes sur Internet : il connaît les certificats et le réseau de l'appareil.
+/// Android makes the Internet requests: it knows the certificates and the network of the device.
 struct URLRequest: Sendable {
     let url: URL?, timeoutInterval: TimeInterval
     init(url: URL, timeoutInterval: TimeInterval = 60) { (self.url, self.timeoutInterval) = (url, timeoutInterval) }
@@ -40,7 +40,7 @@ struct URLSession: Sendable {
     func data(from url: URL) async throws -> (Data, URLResponse) { try await data(for: URLRequest(url: url)) }
 }
 
-// Foundation écrit dates, nombres et listes dans la langue du système ; sur l'iPad, ils suivent celle de l'app.
+// Foundation writes dates, numbers and lists in the system's language; on iPad, they follow the app's.
 extension Date {
     func formatted<F: Foundation.FormatStyle>(_ format: F) -> F.FormatOutput where F.FormatInput == Date { format.locale(Catalog.locale).format(self) }
 }

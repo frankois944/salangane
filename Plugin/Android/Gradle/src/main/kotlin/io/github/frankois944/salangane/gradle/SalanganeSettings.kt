@@ -5,7 +5,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.initialization.Settings
 import org.gradle.api.initialization.resolve.RepositoriesMode
 
-/** Dans `settings.gradle.kts` : ajoute la bibliothèque Android de Salangane, et de quoi trouver les autres. */
+/** In `settings.gradle.kts`: adds Salangane's Android library, and what it takes to find the others. */
 class SalanganeSettings : Plugin<Settings> {
     override fun apply(settings: Settings) {
         settings.dependencyResolutionManagement {
@@ -17,7 +17,7 @@ class SalanganeSettings : Plugin<Settings> {
     }
 
     companion object {
-        /** Le dossier de Salangane, écrit à la compilation de ce plugin. */
+        /** Salangane's folder, written when this plugin is built. */
         val root by lazy { File(SalanganeSettings::class.java.getResource("/salangane.txt")!!.readText().trim()) }
     }
 }

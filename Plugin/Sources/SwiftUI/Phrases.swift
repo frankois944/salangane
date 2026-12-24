@@ -1,6 +1,6 @@
 import Foundation
 
-// Les textes traduits. Le texte écrit dans le code est la clé, comme sur l'iPad ; le catalogue est le même fichier.
+// Translated texts. The text written in the code is the key, as on iPad; the catalog is the same file.
 
 public struct Phrase: Hashable, Sendable, ExpressibleByStringInterpolation {
     var key: String
@@ -40,18 +40,18 @@ extension String {
     }
 }
 
-/// Un catalogue `.xcstrings`, lu une fois au lancement.
+/// An `.xcstrings` catalog, read once at launch.
 public final class Catalog: @unchecked Sendable {
     private struct Entry { var other: String; var one: String? }
     private let entries: [String: Entry]
     nonisolated(unsafe) static var app = Catalog(Data())
     nonisolated(unsafe) private static var others: [String: Catalog] = [:]
-    /// La langue de l'app : la première de l'appareil que ses catalogues parlent, sinon celle où elle est écrite.
+    /// The app's language: the first of the device's that its catalogs speak, otherwise the one it is written in.
     nonisolated(unsafe) public private(set) static var language = "en"
-    /// Les dates et les nombres suivent la langue de l'app, pas celle du système.
+    /// Dates and numbers follow the app's language, not the system's.
     nonisolated(unsafe) public private(set) static var locale = Locale(identifier: "en")
 
-    /// À appeler au lancement, avant tout écran.
+    /// Call at launch, before any screen.
     public static func install(_ catalogs: [String: Data], languages: [String]) {
         choose(from: languages, catalogs["Localizable"])
         for (name, data) in catalogs { if name == "Localizable" { app = Catalog(data) } else { others[name] = Catalog(data) } }
@@ -61,7 +61,7 @@ public final class Catalog: @unchecked Sendable {
         var known = Set(source.map { [$0] } ?? [])
         for case let entry as [String: Any] in (root?["strings"] as? [String: Any] ?? [:]).values { known.formUnion((entry["localizations"] as? [String: Any] ?? [:]).keys) }
         for wanted in languages {
-            // « fr-CA » se contente de « fr » ; ses dates et ses nombres restent ceux du Canada.
+            // "fr-CA" settles for "fr"; its dates and numbers remain Canadian.
             var name = wanted
             while true {
                 if known.isEmpty || known.contains(name) { (language, locale) = (name, Locale(identifier: wanted)); return }
@@ -91,7 +91,7 @@ public final class Catalog: @unchecked Sendable {
         self.entries = entries
     }
 
-    /// Zéro est au singulier en français, au pluriel en anglais. Les langues à plus de deux formes ne sont pas suivies.
+    /// Zero is singular in French, plural in English. Languages with more than two forms are not supported.
     private static func isOne(_ number: Int) -> Bool { number == 1 || number == 0 && ["fr", "pt"].contains(language.prefix(2)) }
 
     func text(_ key: String, _ arguments: [Phrase.Argument]) -> String {
