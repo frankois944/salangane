@@ -33,10 +33,11 @@ Swift/            le paquet Swift réutilisable, pour Android seulement
   Plugins               la commande `swift package deploy-android`
   Remplacements         ce qui remplace un nom de Foundation, compilé dans l'app
 Kotlin/           la bibliothèque Android (module Gradle) : dessins, textes, clavier, page
+Gradle/           le plugin Gradle : compile le Swift, importe le Kotlin. L'app n'a rien à y écrire
 Exemple/
   Commun/               les écrans, les mêmes fichiers des deux côtés
   Apple/                le projet Xcode, et `Propre/`, ce qui n'existe que chez Apple
-  Android/              le projet Gradle, et `ecrans/`, le paquet Swift qui compile `Commun/`
+  Android/              un paquet Swift, et rien d'autre : `Package.swift` décrit toute l'app
 ```
 
 `Commun/` joue le rôle de `commonMain` dans Kotlin Multiplatform.
@@ -49,7 +50,7 @@ Swift n'a pas ces mots-clés, mais un protocole donne le même résultat. `Commu
 |---|---|
 | `expect` | `protocol Plateforme`, dans `Commun/` |
 | `actual` pour iOS | `Apple/Propre/PlateformeActuelle.swift` |
-| `actual` pour Android | `Android/ecrans/Sources/Exemple/Propre/PlateformeActuelle.swift` |
+| `actual` pour Android | `Android/Sources/Exemple/Propre/PlateformeActuelle.swift` |
 
 S'il en manque un, l'app de ce côté ne compile pas. La différence avec Kotlin : on ne le voit qu'en compilant ce côté-là. Pour un petit écart, `#if os(Android)` suffit.
 
@@ -59,17 +60,7 @@ Les plateformes d'Apple n'ont pas toutes le même SwiftUI : l'Apple TV n'a pas d
 
 L'équivalent de `cinterop` pour l'Objective-C en Kotlin Multiplatform. L'outil est [swift-java](https://github.com/swiftlang/swift-java), de l'équipe de Swift : il lit des classes compilées, Kotlin ou Java, et fabrique les classes Swift qui les appellent.
 
-1. Lister les classes voulues dans `Exemple/Android/ecrans/Sources/KotlinImporte/swift-java.config` :
-
-```json
-{
-  "classes": {
-    "io.github.frankois944.salangane.exemple.Appareil": "Appareil",
-    "android.content.Context": "Context"
-  },
-  "javaFilterInclude": ["io.github.frankois944.salangane", "android.content.Context"]
-}
-```
+1. Écrire le Kotlin dans `Exemple/Android/Sources/Exemple/Kotlin`, à côté du Swift. Toutes ses classes publiques entrent dans le module `KotlinImporte`, sans liste à tenir.
 
 2. S'en servir dans le Swift propre à Android :
 
@@ -83,7 +74,7 @@ appareil.getModele()
 
 Ce Swift-là va dans `Propre/`, l'équivalent d'`androidMain`. Les écrans communs n'en voient que le protocole `Plateforme` : un `import KotlinImporte` dans `Commun/` ne compilerait pas chez Apple.
 
-Gradle fait le reste (tâche `importKotlin`) : il donne à swift-java les classes de l'app, d'Android et de toutes les bibliothèques. Ce qui n'a pas pu entrer est noté dans `KotlinImporte/Genere/journal.txt`. Une classe entre aussi avec les fonctions dont les types sont dans la liste ; les autres sont laissées de côté.
+La commande `deploy-android` fait le reste. Le Swift fabriqué reste caché dans `.build/Generated/<Module>`, avec un `journal.txt` qui dit ce qui n'a pas pu entrer.
 
 ### Une bibliothèque Android, en une ligne
 
@@ -93,11 +84,11 @@ Dans le `Package.swift` de l'app :
 .kotlin("Firestore", "com.google.firebase:firebase-firestore:27.3.0"),
 ```
 
-puis `"Firestore"` dans les dépendances de la cible, et `import Firestore` dans `Propre/`. La compilation relit cette ligne, ajoute la bibliothèque à l'app et fabrique le module. Aucune classe à lister : entrent les classes publiques du paquet principal, puis les types que leurs fonctions demandent aux autres bibliothèques, à deux pas au plus.
+puis `"Firestore"` dans les dépendances de la cible, et `import Firestore` dans `Propre/`. Les réponses de Google (`Task`) s'attendent avec `try await ….attendre()`. La compilation relit cette ligne, ajoute la bibliothèque à l'app et fabrique le module. Aucune classe à lister : entrent les classes publiques du paquet principal, puis les types que leurs fonctions demandent aux autres bibliothèques, à deux pas au plus.
 
 | Bibliothèque | Résultat |
 |---|---|
-| Firestore 27.3.0 | 112 classes ; écrire, relire et suivre un document, essayé dans l'émulateur, réseau de Firestore coupé (`Propre/EssaiFirestore.swift`, un écran que l'exemple n'ouvre pas) |
+| Firestore 27.3.0 | 111 classes ; écrire, relire et suivre un document, essayé dans l'émulateur, réseau de Firestore coupé (`Propre/EssaiFirestore.swift`, un écran que l'exemple n'ouvre pas) |
 | Gson 2.14.0 | 25 classes, compilé seulement |
 | kotlinx-datetime 0.8.0 (`kotlinx-datetime-jvm`) | 85 classes, compilé seulement |
 | OkHttp 5.1.0 | **ne compile pas**, même après avoir retiré 31 fonctions |
@@ -112,16 +103,16 @@ Tout ce qui n'est pas la façon normale de faire, et ce que le développeur en v
 |---|---|---|
 | `--disable-sandbox` | Gradle écrit hors du paquet | une option à taper, ou le schéma Xcode |
 | Bibliothèques écrites dans un réglage du C (`KOTLIN_IMPORT`) | SwiftPM n'a pas de champ libre | rien, `.kotlin(…)` le cache |
-| `.kotlin(…)` recopiée au bas de `Package.swift` | un manifeste ne peut pas importer de code | une dizaine de lignes à recopier |
-| `Package.swift` crée le dossier du module | SwiftPM refuse un module sans dossier | rien, sauf en ouvrant le paquet avant la première compilation |
-| Tâches Gradle recopiées de l'exemple | pas encore de plugin Gradle | plus de 300 lignes à recopier : **le plus gênant** |
+| L'identifiant, le nom et la version de l'app voyagent de même (`ANDROID_…`) | SwiftPM n'a pas de champ pour eux | rien, `.android(…)` le cache |
+| Projet Gradle écrit dans `.build/gradle` à chaque fois | le développeur n'a pas à connaître Gradle | rien ; une retouche faite là est perdue |
+| `.kotlin(…)` et `.android(…)` recopiées au bas de `Package.swift` | un manifeste ne peut pas importer de code | une vingtaine de lignes à recopier : **le plus gênant** |
+| `Package.swift` crée le dossier du module | SwiftPM refuse un module sans dossier | deux avertissements à la première compilation |
 | `Remplacements` et `Commun` par des liens | un nom doit être déclaré dans l'app pour passer avant celui de Foundation | deux liens à créer |
-| `.build/android` à part | verrou de SwiftPM | plus de place sur le disque |
-| Outil gardé dans `~/Library/Caches/Salangane` | swift-java n'est pas publié compilé | une seule attente par Mac |
+| Tout le Swift d'Android se compile dans `~/Library/Caches/Salangane`, commun à toutes les apps | verrou de SwiftPM, et swift-java n'est pas publié compilé | environ 1 Go sur le disque. Doit éviter la longue attente à chaque nouvelle app : **pas encore vérifié** |
 | Paquet principal deviné d'après le nom | rien ne dit quelles classes sont l'API | une classe d'un autre paquet manque, sans réglage pour l'ajouter |
 | Classes qui font planter swift-java cherchées et retirées | défaut de swift-java 0.7.0 | elles manquent ; `journal.txt` les nomme |
 | Swift fabriqué retouché, puis compilé pour retirer ce qui est refusé | défauts de swift-java 0.7.0 | des fonctions manquent ; `journal.txt` les nomme |
-| `Attendre.swift` écrit à la main pour Firestore | swift-java ne connaît pas `Task` | à refaire pour une autre bibliothèque de Google |
+| `attendre()` ajouté au Swift fabriqué | swift-java ne connaît pas `Task` | rien |
 | Versions de Swift, du NDK et de swift-java écrites en dur | l'ensemble doit s'accorder | trois outils à installer à la main |
 
 **Ce qu'il faut savoir** (swift-java 0.7.0, tout a été constaté ici) :
@@ -184,7 +175,7 @@ sdk.dir=/chemin/vers/Android/sdk
 outils.swift=/chemin/vers/ces/trois/outils
 ```
 
-Puis, dans `Exemple/Android/ecrans`, une seule commande compile tout, installe l'app et l'ouvre :
+Puis, dans `Exemple/Android`, une seule commande compile tout, installe l'app et l'ouvre :
 
 ```bash
 swift package --disable-sandbox deploy-android
@@ -196,25 +187,28 @@ swift package --disable-sandbox deploy-android
 |---|---|
 | `--build-only` | compile sans installer |
 | `--device <nom>` | choisit l'appareil, s'il y en a plusieurs |
-| `--project <dossier>` | le projet Gradle ; sinon, le premier trouvé en remontant depuis le paquet |
-| `--module <nom>` | le module de l'app dans Gradle ; sinon, `app` |
-| `-- <options>` | le reste va à Gradle, par exemple `-- --offline` |
+| `-- <options>` | le reste va à Gradle, par exemple `-- --info` |
 
 `--disable-sandbox` est obligatoire : Gradle écrit hors du paquet, ce que SwiftPM interdit à ses plugins. Sans lui, la commande s'arrête et le rappelle.
 
-La commande lance Gradle, qui lance lui-même SwiftPM et swift-java. `./gradlew :app:assembleDebug`, dans `Exemple/Android`, fait donc la même compilation.
+La commande relit `Package.swift`, écrit le projet Gradle dans `.build/gradle`, puis lance Gradle, qui lance lui-même SwiftPM et swift-java. Première compilation : 4 minutes sur un Mac où swift-java était déjà en cache, téléchargements compris.
 
 Seuls les Mac peuvent compiler pour l'instant, et seulement pour les processeurs ARM 64 bits.
 
 ## S'en servir dans une autre app
 
-1. Un paquet Swift dont la cible dépend de `Salangane` et contient les écrans, un `@main struct … : App`, et un lien vers `Swift/Remplacements`. Voir `Exemple/Android/ecrans`. La commande `deploy-android` vient avec `Salangane`.
-2. Dans Gradle, le module `Kotlin/` et les tâches `importKotlin`, `buildSwift` et `copyResources` de `Exemple/Android/app/build.gradle.kts`.
-3. Une page, qui donne le nom de la bibliothèque Swift :
+Un paquet Swift suffit, sans fichier Gradle ni manifeste. Partir de `Exemple/Android/Package.swift` :
 
-```kotlin
-class MainActivity : PageSwiftUI("Exemple")
+1. Une bibliothèque de type `.dynamic`, dont la cible dépend de `Salangane` et contient les écrans, un `@main struct … : App`, et un lien vers `Swift/Remplacements`.
+2. L'app elle-même, dans les réglages de cette cible :
+
+```swift
+cSettings: .android(id: "com.exemple.app", name: "Mon app", version: "1.0", build: 1, permissions: ["INTERNET"])
 ```
+
+3. `local.properties` à côté de `Package.swift`, avec les outils de cette machine.
+
+Dans `Sources/<App>/Kotlin`, tout est facultatif : du Kotlin, un dossier `res`, un `AndroidManifest.xml` qui s'ajoute à celui qui est fabriqué, et un `MainActivity.kt` pour régler la page. Tout cela a été essayé dans l'émulateur, avec de petits fichiers.
 
 Ce qui se règle :
 
@@ -224,7 +218,7 @@ Ce qui se règle :
 | Couleur de l'heure et de la batterie | `PageSwiftUI.barres` |
 | Langues | celles des catalogues `.xcstrings` de `Commun/` ; la première que parle l'appareil, sinon `sourceLanguage` |
 | Polices | un fichier `assets/polices/<nom>.ttf`, puis `.custom("<nom>", size: …)` |
-| Internet | la permission `INTERNET`, dans le manifeste de l'app |
+| Internet | `permissions: ["INTERNET"]`, dans `.android(…)` |
 
 ## Ce qui est couvert
 

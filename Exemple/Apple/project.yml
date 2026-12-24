@@ -49,7 +49,7 @@ targets:
     legacy:
       toolPath: /usr/bin/xcrun
       arguments: swift package --disable-sandbox deploy-android
-      workingDirectory: ../Android/ecrans
+      workingDirectory: ../Android
       # Les réglages d'Apple (SDKROOT…) tromperaient la compilation pour Android.
       passSettings: false
 schemes:

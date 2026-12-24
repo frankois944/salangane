@@ -11,8 +11,6 @@ struct DeployAndroid: CommandPlugin {
 
           --build-only        compile sans installer
           --device <nom>      l'appareil, tel que « adb devices » le nomme ; inutile s'il n'y en a qu'un
-          --project <dossier> le projet Gradle ; sinon, le premier trouvé en remontant depuis le paquet
-          --module <nom>      le module de l'app dans Gradle ; sinon, « app »
         """
 
     func performCommand(context: PluginContext, arguments: [String]) async throws {
@@ -22,28 +20,32 @@ struct DeployAndroid: CommandPlugin {
         let wantsHelp = options.extractFlag(named: "help") > 0
         let buildOnly = options.extractFlag(named: "build-only") > 0
         let device = options.extractOption(named: "device").last
-        let folder = options.extractOption(named: "project").last
-        let module = options.extractOption(named: "module").last ?? "app"
         if wantsHelp { return print(Self.usage) }
         guard options.remainingArguments.isEmpty else { throw Failure("Option inconnue : \(options.remainingArguments.joined(separator: " "))\n\n\(Self.usage)") }
 
-        let project = try gradleProject(folder, from: context.package.directoryURL)
-        try checkSandbox(project)
+        let package = context.package.directoryURL
+        guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL.deletingLastPathComponent() else { throw Failure("Ce paquet ne dépend pas de Salangane") }
+        try checkSandbox(package)
+        let project = try AndroidProject(package: package, salangane: salangane, description: read(URL(filePath: "/usr/bin/env"), [
+            // À part : cette commande tient déjà `.build`.
+            "swift", "package", "--package-path", package.path, "--scratch-path", package.appending(path: ".build/manifest").path, "dump-package",
+        ])).write()
 
         // Avant de compiler : inutile d'attendre plusieurs minutes pour apprendre qu'aucun appareil n'est là.
-        let adb = buildOnly ? nil : try findADB(project)
+        let adb = buildOnly ? nil : try findADB(package)
         let target = try adb.map { try chooseDevice(device, adb: $0) }
 
-        try run(project.appending(path: "gradlew"), ["-p", project.path, ":\(module):assembleDebug"] + arguments.dropFirst(own.count + 1))
+        try run(salangane.appending(path: "Gradle/gradlew"), ["-p", project.path, ":app:assembleDebug"] + arguments.dropFirst(own.count + 1))
 
         // Gradle y écrit le nom de l'app et celui de son fichier.
-        let output = project.appending(path: "\(module)/build/outputs/apk/debug")
+        let output = project.appending(path: "app/build/outputs/apk/debug")
         let app = try JSONDecoder().decode(Output.self, from: Data(contentsOf: output.appending(path: "output-metadata.json")))
         guard let file = app.elements.first?.outputFile else { throw Failure("Gradle n'a pas fabriqué d'app dans \(output.path)") }
         let apk = output.appending(path: file)
         guard let adb, let target else { return print("App compilée : \(apk.path)") }
 
-        try run(adb, ["-s", target, "install", "-r", apk.path])
+        // `-d` : revenir à une version plus ancienne, en changeant de branche par exemple.
+        try run(adb, ["-s", target, "install", "-r", "-d", apk.path])
         // `am start` ne trouve pas seul la page de lancement : il en veut une de catégorie DEFAULT, ce qu'elle n'est pas d'habitude.
         let answer = try read(adb, ["-s", target, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", app.applicationId])
         guard let page = answer.split(whereSeparator: \.isNewline).last, page.contains("/") else { throw Failure("\(app.applicationId) est installée, mais n'a pas de page de lancement") }
@@ -60,26 +62,11 @@ struct DeployAndroid: CommandPlugin {
 
     // MARK: - Trouver
 
-    private func gradleProject(_ given: String?, from package: URL) throws -> URL {
-        func isProject(_ folder: URL) -> Bool { FileManager.default.isExecutableFile(atPath: folder.appending(path: "gradlew").path) }
-        if let given {
-            let folder = URL(filePath: given, directoryHint: .isDirectory).standardizedFileURL
-            guard isProject(folder) else { throw Failure("Pas de gradlew dans \(folder.path)") }
-            return folder
-        }
-        var folder = package.standardizedFileURL
-        while !isProject(folder) {
-            guard folder.path != "/" else { throw Failure("Aucun projet Gradle au-dessus de \(package.path) : l'indiquer avec --project") }
-            folder = folder.deletingLastPathComponent().standardizedFileURL
-        }
-        return folder
-    }
-
     /// Gradle écrit hors du paquet et parle à d'autres programmes : le bac à sable de SwiftPM l'en empêche, avec des erreurs obscures.
-    private func checkSandbox(_ project: URL) throws {
-        let trial = project.appending(path: ".essai-\(UUID().uuidString)")
+    private func checkSandbox(_ package: URL) throws {
+        let trial = package.appending(path: ".essai-\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: trial.path, contents: nil) else {
-            throw Failure("Impossible d'écrire dans \(project.path). Gradle ne marche pas dans le bac à sable de SwiftPM :\n\n    swift package --disable-sandbox deploy-android")
+            throw Failure("Impossible d'écrire dans \(package.path). Gradle ne marche pas dans le bac à sable de SwiftPM :\n\n    swift package --disable-sandbox deploy-android")
         }
         try FileManager.default.removeItem(at: trial)
     }
@@ -149,7 +136,7 @@ struct DeployAndroid: CommandPlugin {
     }
 }
 
-private struct Failure: Error, CustomStringConvertible {
+struct Failure: Error, CustomStringConvertible {
     let description: String
     init(_ description: String) { self.description = description }
 }
