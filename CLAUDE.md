@@ -1,6 +1,6 @@
 # Salangane
 
-SwiftUI screens written once: the real SwiftUI on every Apple platform (iPhone, iPad, Mac, Apple TV, Apple Watch, Vision Pro), a replacement in Swift on Android, drawn by Kotlin. `README.md` describes the structure, what is covered and what is missing: keep it up to date in the same piece of work.
+SwiftUI screens written once: the real SwiftUI on every Apple platform (iPhone, iPad, Mac, Apple TV, Apple Watch, Vision Pro), a replacement in Swift on Android, drawn by Kotlin. `README.md` stays short: the name, the goal, and that the project is experimental.
 
 ## Commands
 
@@ -27,7 +27,6 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - The developer of an app only writes `Package.swift`, their Swift and their Kotlin. Nothing from Gradle in an app: the logic goes in `Plugin/Android/Gradle/`, the project is written by `AndroidProject.swift`.
 - Everything generated stays in `.build`: `.build/gradle` for the project, `.build/Generated` for the imported Swift. Never in the sources.
 - Minimums: iOS 16 and its equivalents (in the Xcode project), Android 7. Android's is written in three places, to change together: `SalanganeApp.kt`, `Plugin/Android/Kotlin/build.gradle.kts` (`minSdk`) and `SwiftTask.kt` (`android24`).
-- Only write in `README.md` what has been tried, and say where.
 - The "Tablette DoReMi" emulator and the "iPad Tests DoReMi" simulator are also used by another app: do not stop them, and check that the example is in front before sending a gesture.
 
 ## How it works on Android
@@ -58,7 +57,6 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - A new platform folder needs a `FOLDER_…` setting in that project, added to the `EXCLUDED_SOURCE_FILE_NAMES` of each SDK that does not want it, otherwise it gets compiled. No `INCLUDED_SOURCE_FILE_NAMES`: it takes precedence over exclusions, and would bring `iOSDevice` back on the simulator. A star does not cross subfolders: there is one series per level, up to four.
 - In Xcode, a package plugin started from the menu stays in the sandbox, where Gradle does not work: hence the `Android` target of the Xcode project, which calls `swift package`. It does not receive Apple's settings (`pass-build-settings-in-environment`), which would mislead the build.
 - `.kotlin(…)` in `Package.swift`: SwiftPM plugins do not see this setting, only `swift package dump-package` returns it. Gradle reads it again on every build.
-- A new workaround is added to the "Workarounds" table of `README.md`, with what the developer sees of it.
 - Callbacks go through a Java `Proxy` (`SwiftCallback.kt`) that forwards everything to a Swift function, known by its number (`Callbacks.swift`). Kotlin forgets it in `finalize`, otherwise it would stay in memory.
 - A Kotlin function called by Swift that can fail carries `@Throws`, otherwise the error closes the app.
 - Apple's symbols may not leave its devices: a new one is redrawn in `Symbols.swift`.
