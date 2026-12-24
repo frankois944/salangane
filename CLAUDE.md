@@ -20,12 +20,13 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - Common code builds on every Apple platform and on Android: after changing it, build them all.
 - Screens have no `#if`: what SwiftUI does not have everywhere on Apple's side goes in `Common/Adaptations.swift`. A fixed size must fit on a watch.
 - What is specific to a platform goes in its folder of `Example/Sources` (`Android`, with the Kotlin in `Android/Kotlin`; `Apple` for all of Apple's, and inside it `iOS`, `macOS`…; inside `iOS`, `iOSDevice` and `iOSSimulator` if needed), behind the `Platform` protocol: the equivalent of expect/actual.
-- Importing Kotlin and Java into Swift is at the heart of the project, like `cinterop` in KMP. It goes through `swift-java` (task `importKotlin`), not through hand-written JNI, which is reserved for the engine.
+- Importing Kotlin and Java into Swift is at the heart of the project, like `cinterop` in KMP. It goes through `swift-java` (task `importKotlin`), not through hand-written JNI, which is reserved for the engine. The app's Kotlin arrives in the `KotlinImporter` module, an Android library in its own (`Firestore`).
 - No script to run by hand: everything starts from `swift package`, and what gets built is in the Gradle tasks.
 - `Plugin/` knows no app: no name, language, size or font. What depends on the app is a setting (`SwiftUIPage`).
 - At the root, only `Package.swift`, `Example/`, `Plugin/` and the usual files of a repository. All the code of the tool goes in `Plugin/`.
 - The developer of an app only writes `Package.swift`, their Swift and their Kotlin. Nothing from Gradle in an app: the logic goes in `Plugin/Android/Gradle/`, the project is written by `AndroidProject.swift`.
 - Everything generated stays in `.build`: `.build/gradle` for the project, `.build/Generated` for the imported Swift. Never in the sources.
+- Minimums: iOS 16 and its equivalents (in the Xcode project), Android 7. Android's is written in three places, to change together: `SalanganeApp.kt`, `Plugin/Android/Kotlin/build.gradle.kts` (`minSdk`) and `SwiftTask.kt` (`android24`).
 - Only write in `README.md` what has been tried, and say where.
 - The "Tablette DoReMi" emulator and the "iPad Tests DoReMi" simulator are also used by another app: do not stop them, and check that the example is in front before sending a gesture.
 
@@ -42,16 +43,18 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - Content that SwiftUI calls later (`ForEach`, `GeometryReader`, a sheet) is read inside `node.tracking`, otherwise the screen is not rebuilt when a value changes.
 - The eventfd of Dispatch's main queue is drained on every wake-up (`CJNI.c`), otherwise the processor spins for nothing.
 - `UserDefaults` crashes on Android when writing some lists: `SavedDefaults` replaces it.
-- A name declared in the app's module wins over Foundation's; in another module, it would be ambiguous. That is why `Plugin/Android/Overrides` is compiled inside the app, copied by the build plugin `Plugin/AddOverrides`. A quick test is misleading: on a Mac, or with a member that only our type has, the ambiguity does not show.
+- A name declared in the app's module wins over Foundation's; in another module, it would be ambiguous. That is why `Plugin/Android/Overrides` is compiled inside the app, copied by the build plugin `Plugin/AddOverrides` (product `SalanganeOverrides`), which `androidSettings` asks for: the app has nothing to declare. A quick test is misleading: on a Mac, or with a member that only our type has, the ambiguity does not show.
 - A closed page must no longer ask for frames: it would swallow the first drawing of the next one, which would stay empty (`Screen.onDetachedFromWindow`).
 - A module named after one of Apple's misleads `canImport` in every library built with it: `os` made `swift-java` fail. Hence its separate product, `SalanganeOS`. `UIKit`, `SwiftUI` and `CoreGraphics` can do the same with others.
 - `swift-java` 0.7.0: one `--cp` per path, or it crashes; it needs every library, even indirect ones. Its version is only written in the root `Package.swift`.
 - Gradle builds the Swift in `~/Library/Caches/Salangane`, shared by all apps, and not in `.build`: `swift package deploy-android` already holds `.build`, and a second SwiftPM would wait there forever.
 - The `ANDROID_…` and `KOTLIN_IMPORT` settings go through a C setting, reserved for OpenBSD so that the compiler does not read them: an apostrophe in the name bothered it.
-- The extensions at the bottom of an app's `Package.swift` come from `Plugin/DeployAndroid/Template/Extensions.swift`: change that file, `deploy-android` copies it. Add rather than rename, otherwise existing apps have to fix their manifest.
+- The extensions at the bottom of an app's `Package.swift` come from `Plugin/DeployAndroid/Template/Extensions.swift`: change that file, `deploy-android` copies it. Add rather than rename, otherwise existing apps have to fix their manifest: `KotlinImporter` is hard-coded there.
+- Moving a folder expected in an app must be announced: `AndroidProject.swift` stops if the Kotlin is still in `Sources/Kotlin`, otherwise it would be silently ignored.
+- SwiftPM rejects a module without a folder and complains about an empty one: `.kotlin(…)` puts `Placeholder.swift` there, which `importKotlin` deletes.
 - `importKotlin` keeps the swift-java tool in `~/Library/Caches/Salangane`. The folder carries its version and Swift's: changing either rebuilds it.
 - The root `Package.swift` states a macOS version, for the macros only: without it, they fail to link.
-- The Xcode project is in the JSON format (`Example.xcodeproj/project.xcproj`), without XcodeGen: change it in Xcode or by hand. `Sources` is a synchronized folder there, with no group or reference: an added file is picked up by itself.
+- The Xcode project is in the JSON format (`Example.xcodeproj/project.xcproj`), without XcodeGen: change it in Xcode or by hand; it needs Xcode 27 or later. `Sources` is a synchronized folder there, with no group or reference: an added file is picked up by itself.
 - A new platform folder needs a `FOLDER_…` setting in that project, added to the `EXCLUDED_SOURCE_FILE_NAMES` of each SDK that does not want it, otherwise it gets compiled. No `INCLUDED_SOURCE_FILE_NAMES`: it takes precedence over exclusions, and would bring `iOSDevice` back on the simulator. A star does not cross subfolders: there is one series per level, up to four.
 - In Xcode, a package plugin started from the menu stays in the sandbox, where Gradle does not work: hence the `Android` target of the Xcode project, which calls `swift package`. It does not receive Apple's settings (`pass-build-settings-in-environment`), which would mislead the build.
 - `.kotlin(…)` in `Package.swift`: SwiftPM plugins do not see this setting, only `swift package dump-package` returns it. Gradle reads it again on every build.

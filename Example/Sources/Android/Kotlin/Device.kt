@@ -13,6 +13,7 @@ class Device(private val context: Context) {
 
     /** From 0 to 100, right away and then on every change. */
     fun watchBattery(onChange: (Int) -> Unit) {
+        println("TOTO")
         context.registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = onChange(intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100))
         }, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
