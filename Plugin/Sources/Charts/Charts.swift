@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Juste ce que demande la courbe des notes (`MarksChart`) : une ligne, des points, un trait vertical et deux axes.
+// Only what a simple line chart needs: a line, points, a vertical rule and two axes.
 
 public struct PlottableValue { let value: Double
     public static func value(_ label: LocalizedStringKey, _ value: Int) -> Self { Self(value: Double(value)) }
@@ -41,7 +41,7 @@ extension ForEach: ChartContent where Content: ChartContent { public var marks: 
     public static func buildOptional(_ c: (any ChartContent)?) -> Marks { Marks(marks: c?.marks ?? []) }
 }
 
-// Les axes.
+// The axes.
 public struct AxisValue { let number: Double
     public func `as`(_ type: Double.Type) -> Double? { number }
     public func `as`(_ type: Int.Type) -> Int? { Int(exactly: number) } }
@@ -139,7 +139,7 @@ public struct AxisValue { let number: Double
             ForEach(rules.indices, id: \.self) { i in Rectangle().fill(rules[i].style).frame(width: 1, height: plot.height).position(x: across(rules[i].x, plot), y: plot.midY) }
         }
     }
-    /// La courbe de Fritsch et Carlson : elle ne monte jamais plus haut que ses points.
+    /// The Fritsch-Carlson curve: it never rises above its points.
     private static func curve(_ p: [CGPoint], isSmooth: Bool) -> Path {
         var path = Path()
         guard let first = p.first else { return path }
@@ -159,7 +159,7 @@ public struct AxisValue { let number: Double
         return path
     }
 }
-/// Pose une étiquette au-dessus ou au-dessous d'un point, sans sortir de la courbe.
+/// Places a label above or below a point, without leaving the chart.
 private struct Beside: ViewModifier {
     let point: CGPoint, below: Bool, gap: CGFloat, plot: CGRect
     @State private var size = CGSize.zero

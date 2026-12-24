@@ -12,7 +12,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 
-/** Les écrans de `Common`, compilés pour Android (ARM 64 bits, Android 7 au minimum). */
+/** The screens of `Common`, built for Android (64-bit ARM, Android 7 at least). */
 abstract class BuildSwift @Inject constructor(processes: ExecOperations) : SwiftTask(processes) {
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
     @get:Input abstract val library: Property<String>
@@ -25,7 +25,7 @@ abstract class BuildSwift @Inject constructor(processes: ExecOperations) : Swift
         folder.mkdirs()
         val name = "lib${library.get()}.so"
         run("$llvm/bin/llvm-strip", "--strip-unneeded", "-o", folder.resolve(name).path, built.resolve(name).path)
-        // Swift s'appuie dessus, et Android ne la fournit pas.
+        // Swift relies on it, and Android does not provide it.
         llvm.resolve("sysroot/usr/lib/aarch64-linux-android/libc++_shared.so").copyTo(folder.resolve("libc++_shared.so"), overwrite = true)
     }
 }
