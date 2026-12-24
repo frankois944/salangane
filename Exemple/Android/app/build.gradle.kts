@@ -94,8 +94,8 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "io.github.frankois944.salangane.exemple"
-        // Le minimum du SDK Swift choisi dans construire.sh.
-        minSdk = 28
+        // Le même que dans construire.sh et dans la bibliothèque Kotlin.
+        minSdk = 24
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
