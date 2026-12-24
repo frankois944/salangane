@@ -2,13 +2,13 @@ plugins {
     `kotlin-dsl`
 }
 
-// Les versions d'Android et de Kotlin de toutes les apps : elles n'ont pas à les écrire.
+// The Android and Kotlin versions of every app: they do not have to write them.
 dependencies {
     implementation("com.android.tools.build:gradle:9.3.0")
     runtimeOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
 }
 
-// Le plugin doit retrouver le reste de Salangane.
+// The plugin has to find the rest of Salangane.
 val folder = layout.projectDirectory.dir("../../..").asFile.canonicalPath
 tasks.processResources {
     inputs.property("folder", folder)

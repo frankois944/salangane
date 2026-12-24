@@ -12,32 +12,32 @@ import org.gradle.api.attributes.Attribute
 import org.gradle.kotlin.dsl.*
 
 /**
- * Dans le module de l'app : compile le paquet Swift et le met dans l'app, avec les bibliothèques Kotlin et Java qu'il demande.
+ * In the app's module: builds the Swift package and puts it in the app, with the Kotlin and Java libraries it asks for.
  *
- * La propriété `salangane.paquet` dit où il est. `swift package deploy-android` écrit ce projet lui-même.
+ * The `salangane.package` property says where it is. `swift package deploy-android` writes this project itself.
  */
 class SalanganeApp : Plugin<Project> {
     override fun apply(project: Project): Unit = with(project) {
         pluginManager.apply("com.android.application")
-        val screens = rootProject.layout.projectDirectory.dir(providers.gradleProperty("salangane.paquet").get())
-        // Propre à chaque machine : `outils.swift` dans local.properties, hors du dépôt, ou OUTILS_ANDROID.
-        val swiftTools = providers.environmentVariable("OUTILS_ANDROID").orElse(
-            providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("outils.swift").orEmpty() }).orElse("")
+        val screens = rootProject.layout.projectDirectory.dir(providers.gradleProperty("salangane.package").get())
+        // Specific to each machine: `swift.tools` in local.properties, outside the repository, or SWIFT_ANDROID_TOOLS.
+        val swiftTools = providers.environmentVariable("SWIFT_ANDROID_TOOLS").orElse(
+            providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("swift.tools").orEmpty() }).orElse("")
         val swift = SwiftPackage.read(screens.asFile, swiftTools.get(), providers)
         val android = extensions.getByType<ApplicationAndroidComponentsExtension>()
 
         extensions.configure<ApplicationExtension> {
             compileSdk = 37
             defaultConfig {
-                // Le même que dans `SwiftTask` et dans la bibliothèque Kotlin.
+                // The same as in `SwiftTask` and in the Kotlin library.
                 minSdk = 24
                 targetSdk = 37
-                // Swift n'est compilé que pour ces processeurs : presque tous les appareils, et l'émulateur d'un Mac récent.
+                // Swift is only built for these processors: almost every device, and the emulator of a recent Mac.
                 ndk { abiFilters += "arm64-v8a" }
             }
         }
-        // Ce que le développeur écrit pour Android seulement : du Kotlin, des images, un manifeste. Tout est facultatif.
-        val extras = screens.dir("${swift.folder}/Kotlin")
+        // What the developer writes for Android only: Kotlin, images, a manifest. All of it is optional.
+        val extras = screens.dir("${swift.folder}/Android/Kotlin")
         extensions.configure<ApplicationExtension> {
             sourceSets.getByName("main") {
                 kotlin.directories += extras.asFile.path
@@ -63,21 +63,21 @@ class SalanganeApp : Plugin<Project> {
             libraries.from(android.sdkComponents.bootClasspath)
         }
         val copyResources = tasks.register<CopyResources>("copyResources") {
-            files.from(screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*", "Kotlin/**") })
+            files.from(screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*", "Android/Kotlin/**") })
         }
         val buildSwift = tasks.register<BuildSwift>("buildSwift") {
             tools.set(swiftTools)
             library.set(swift.library)
             swiftPackage.set(screens)
             sources.from(
-                SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Plugin/Sources")), fileTree(SalanganeSettings.root.resolve("Plugin/Android/Remplacements")),
+                SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Plugin/Sources")), fileTree(SalanganeSettings.root.resolve("Plugin/Android/Overrides")), fileTree(SalanganeSettings.root.resolve("Plugin/AddOverrides")),
                 screens.asFileTree.matching { include("Package.swift"); include(swift.sources.ifEmpty { listOf("") }.map { "${swift.folder}/$it/**/*.swift".replace("//", "/") }) },
                 importKotlin.map { it.output },
             )
         }
 
         android.onVariants(android.selector().withBuildType("debug")) { variant ->
-            // Les classes de l'app, puis celles de toutes ses bibliothèques, même indirectes : l'outil doit pouvoir toutes les ouvrir.
+            // The app's classes, then those of all its libraries, even indirect ones: the tool must be able to open them all.
             variant.artifacts.forScope(ScopedArtifacts.Scope.PROJECT).use(importKotlin).toGet(ScopedArtifact.CLASSES, ImportKotlin::appJars, ImportKotlin::appFolders)
             val classes = variant.runtimeConfiguration.incoming.artifactView { attributes { attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar") } }
             importKotlin.configure {

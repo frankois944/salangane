@@ -1,55 +1,72 @@
 #!/bin/bash
-# Fabrique les binaires que Package.swift télécharge : swift-java (la bibliothèque pour Android et l'outil pour le Mac),
-# et swift-syntax à la version que swift-java utilise, pour les macros de Salangane.
+# Makes the binaries that Package.swift downloads: swift-java (the library for Android and the tool for the Mac),
+# and swift-syntax at the version swift-java uses, for Salangane's macros.
 #
-#   ./swift-java.sh                compile, et range les archives dans .build/swift-java
-#   ./swift-java.sh --publish      les envoie aussi dans une release GitHub, puis met à jour Package.swift
+#   ./swift-java.sh                builds, and puts the archives in .build/swift-java
+#   ./swift-java.sh --publish      also sends them to a GitHub release, then updates Package.swift
 #
-#   --no-build     reprend les archives déjà faites : on publie exactement ce qu'on vient d'essayer
-#   --tag <nom>    le nom de la release, si celui d'habitude est déjà pris
+#   --version <x>  the version of swift-java; by default, the latest one published
+#   --no-build     reuses the archives already made: what gets published is exactly what was just tried
+#   --tag <name>   the name of the release, if the usual one is taken
 #
-# À refaire quand swift-java, Swift ou le NDK change de version : un module Swift ne se relit qu'avec le compilateur qui l'a écrit.
-# Une dizaine de minutes. Il faut JAVA_HOME, les outils Swift (outils.swift dans Exemple/local.properties, ou OUTILS_ANDROID) et, pour publier, gh.
+# To run again when swift-java, Swift or the NDK changes version: a Swift module can only be read by the compiler that wrote it.
+# About ten minutes. Needs JAVA_HOME, the Swift tools (swift.tools in Example/local.properties, or SWIFT_ANDROID_TOOLS) and, to publish, gh.
 set -euo pipefail
 
-VERSION=0.7.0
-# Les mêmes que dans SwiftTask.kt.
+# The same as in SwiftTask.kt.
 SWIFT=6.4.4
 NDK=android-ndk-r30
 TRIPLE=aarch64-unknown-linux-android24
 
-fail() { echo "erreur : $*" >&2; exit 1; }
+fail() { echo "error: $*" >&2; exit 1; }
 
 publish=no
 builds=yes
-tag="swift-java-$VERSION-swift-$SWIFT"
+version=
+tag=
 while [ $# -gt 0 ]; do
     case "$1" in
         --publish) publish=yes ;;
         --no-build) builds=no ;;
-        --tag) [ $# -gt 1 ] || fail "--tag demande un nom"; tag="$2"; shift ;;
-        *) fail "option inconnue : $1" ;;
+        --version) [ $# -gt 1 ] || fail "--version needs a number"; version="$2"; shift ;;
+        --tag) [ $# -gt 1 ] || fail "--tag needs a name"; tag="$2"; shift ;;
+        *) fail "unknown option: $1" ;;
     esac
     shift
 done
 
 root="$(cd "$(dirname "$0")" && pwd)"
 cd "$root"
-tools="${OUTILS_ANDROID:-$(sed -n 's/^outils\.swift=//p' Exemple/local.properties 2>/dev/null || true)}"
-[ -n "$tools" ] || fail "dire où sont les outils Swift : outils.swift dans Exemple/local.properties, ou OUTILS_ANDROID"
+tools="${SWIFT_ANDROID_TOOLS:-$(sed -n 's/^swift\.tools=//p' Example/local.properties 2>/dev/null || true)}"
+[ -n "$tools" ] || fail "say where the Swift tools are: swift.tools in Example/local.properties, or SWIFT_ANDROID_TOOLS"
 export ANDROID_NDK_HOME="$tools/$NDK"
 toolchain="$tools/swift-$SWIFT-RELEASE/usr"
 llvm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin"
-for needed in "$toolchain/bin/swift" "$llvm/llvm-ar" "$tools/sdk"; do [ -e "$needed" ] || fail "il manque $needed"; done
+for needed in "$toolchain/bin/swift" "$llvm/llvm-ar" "$tools/sdk"; do [ -e "$needed" ] || fail "$needed is missing"; done
 
-# Avant de compiler. Une release publiée ne se remplace pas : les anciens commits en attendent les mêmes fichiers.
+work="$root/.build/swift-java"
+made="$work/versions.txt"
+if [ $builds = no ]; then
+    # The version of what was built, even if a newer one came out since.
+    [ -f "$made" ] || fail "no archives yet: run again without --no-build"
+    built="$(sed -n 's/^swift-java //p' "$made")"
+    [ -z "$version" ] || [ "$version" = "$built" ] || fail "the archives are for swift-java $built: run again without --no-build"
+    version="$built"
+elif [ -z "$version" ]; then
+    # Only finished versions: no "-beta" nor "-rc".
+    version="$(git ls-remote --tags --refs https://github.com/swiftlang/swift-java | sed 's#.*/##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+    [ -n "$version" ] || fail "latest version of swift-java not found"
+fi
+[ -n "$tag" ] || tag="swift-java-$version-swift-$SWIFT"
+echo "swift-java $version, Swift $SWIFT"
+
+# Before building. A published release is never replaced: older commits expect the same files from it.
 if [ $publish = yes ]; then
     repository="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
     releases="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
-    if grep -qxF "$tag" <<< "$releases"; then fail "la release $tag existe déjà : choisir un autre nom avec --tag"; fi
+    if grep -qxF "$tag" <<< "$releases"; then fail "release $tag already exists: choose another name with --tag"; fi
 fi
 
-work="$root/.build/swift-java"
 package="$work/package"
 scratch="$work/scratch"
 objects="$work/objects"
@@ -57,13 +74,13 @@ tool="$work/SwiftJavaTool.artifactbundle"
 library="$work/SwiftJavaAndroid.artifactbundle"
 syntax="$work/SwiftSyntaxMac.artifactbundle"
 bundles=("$tool" "$library" "$syntax")
-made="$work/versions.txt"
-versions="swift-java $VERSION, Swift $SWIFT, $NDK, $TRIPLE"
+versions="swift-java $version
+Swift $SWIFT, $NDK, $TRIPLE"
 
-# Masque le dossier personnel, à longueur égale : plus court, tout le fichier serait décalé.
+# Masks the home folder, at equal length: any shorter, the whole file would shift.
 hide_home() { LC_ALL=C perl -0777 -pi -e 's/\Q$ENV{HOME}\E/"x" x length($ENV{HOME})/ge' "$@"; }
 
-# Copie un programme sans ses symboles, ni les dossiers de cette machine où il chercherait ses bibliothèques.
+# Copies a program without its symbols, nor the folders of this machine where it would look for its libraries.
 copy_program() {
     local copy="$2/$(basename "$1")"
     cp "$1" "$copy"
@@ -71,79 +88,79 @@ copy_program() {
     otool -l "$copy" | sed -n 's/^ *path \(.*\) (offset.*/\1/p' | sort -u | while read -r path; do
         case "$path" in /usr/lib/swift|@*) ;; *) install_name_tool -delete_rpath "$path" "$copy" ;; esac
     done
-    # Des messages d'erreur citent encore le fichier d'où ils viennent (#filePath).
+    # Error messages still name the file they come from (#filePath).
     hide_home "$copy"
-    # Modifié, il n'a plus de signature valable, et macOS refuserait de l'ouvrir.
+    # Once modified, its signature is no longer valid, and macOS would refuse to open it.
     codesign --force --sign - "$copy"
 }
 
 make_binaries() {
     rm -rf "$made" "$objects" "${bundles[@]}" "${bundles[@]/%/.zip}"
-    mkdir -p "$package/Sources/Tout" "$tool" "$library/include" "$syntax/include" "$objects"
+    mkdir -p "$package/Sources/All" "$tool" "$library/include" "$syntax/include" "$objects"
 
-    # Un paquet vide qui dépend de swift-java : SwiftPM ne compile pour Android que ce dont une cible a besoin.
+    # An empty package that depends on swift-java: for Android, SwiftPM only builds what a target needs.
     cat > "$package/Package.swift" <<EOF
 // swift-tools-version: 6.1
 import PackageDescription
 
 let package = Package(
-    name: "Tout",
+    name: "All",
     platforms: [.macOS(.v15)],
-    dependencies: [.package(url: "https://github.com/swiftlang/swift-java", exact: "$VERSION")],
-    targets: [.target(name: "Tout", dependencies: [.product(name: "SwiftJavaStatic", package: "swift-java"), .product(name: "JavaUtil", package: "swift-java")])]
+    dependencies: [.package(url: "https://github.com/swiftlang/swift-java", exact: "$version")],
+    targets: [.target(name: "All", dependencies: [.product(name: "SwiftJavaStatic", package: "swift-java"), .product(name: "JavaUtil", package: "swift-java")])]
 )
 EOF
-    echo "// Rien." > "$package/Sources/Tout/Tout.swift"
+    echo "// Nothing." > "$package/Sources/All/All.swift"
 
-    # Un module garde les options du compilateur, avec les dossiers de cette machine : rien de cela ne doit être publié.
+    # A module keeps the compiler's options, with the folders of this machine: none of that may be published.
     build=("$toolchain/bin/swift" build --package-path "$package" --scratch-path "$scratch" -c release -debug-info-format none
         -Xswiftc -no-serialize-debugging-options -Xswiftc -file-prefix-map -Xswiftc "$scratch=.")
     for_android=(--swift-sdks-path "$tools/sdk" --swift-sdk "swift-$SWIFT-RELEASE_android" --triple "$TRIPLE" --static-swift-stdlib -Xswiftc -enforce-exclusivity=unchecked)
-    echo "Compilation de l'outil pour le Mac…"
+    echo "Building the tool for the Mac…"
     "${build[@]}" --product swift-java
     mac="$("${build[@]}" --product swift-java --show-bin-path)"
-    echo "Compilation de la bibliothèque pour Android…"
+    echo "Building the library for Android…"
     "${build[@]}" "${for_android[@]}"
     android="$("${build[@]}" "${for_android[@]}" --show-bin-path)"
     sources="$scratch/checkouts/swift-java"
     headers="$scratch/checkouts/swift-java-jni-core/Sources/CSwiftJavaJNI/include"
 
-    # L'outil qui écrit le Swift, et ce que swift-java sait déjà traduire, qu'il relit à chaque import.
+    # The tool that writes the Swift, and what swift-java can already translate, which it reads again on every import.
     copy_program "$mac/swift-java" "$tool"
-    # Absente des macOS d'avant 26.
+    # Missing from macOS before 26.
     cp "$toolchain/lib/swift-6.2/macosx/libswiftCompatibilitySpan.dylib" "$tool"
     cp "$sources/Sources/SwiftJava/swift-java.config" "$tool/SwiftJava.config"
     cp "$sources/Sources/JavaStdlib/JavaUtil/swift-java.config" "$tool/JavaUtil.config"
     cat > "$tool/info.json" <<EOF
-{ "schemaVersion": "1.0", "artifacts": { "swift-java": { "type": "executable", "version": "$VERSION",
+{ "schemaVersion": "1.0", "artifacts": { "swift-java": { "type": "executable", "version": "$version",
   "variants": [{ "path": "swift-java", "supportedTriples": ["arm64-apple-macosx"] }] } } }
 EOF
 
-    # Les bibliothèques d'Android, leurs modules et la macro. SwiftPM ne connaît que les en-têtes C : Gradle montre le reste au compilateur.
+    # The libraries for Android, their modules and the macro. SwiftPM only knows C headers: Gradle shows the rest to the compiler.
     modules=(SwiftJavaJNICore SwiftJava SwiftJavaRuntimeSupport JavaUtil)
-    # JNI_OnLoad devient privée : d'une archive, elle ne sortirait pas de l'app, et Java ne la verrait pas. SalanganeKotlin offre la sienne (Chargement.swift).
+    # JNI_OnLoad becomes private: from an archive, it would not leave the app, and Java would not see it. SalanganeKotlin provides its own (Loading.swift).
     for name in "${modules[@]}" CSwiftJavaJNI; do "$llvm/llvm-objcopy" --strip-debug --localize-symbol=JNI_OnLoad "$android/$name.o" "$objects/$name.o"; done
     for name in "${modules[@]}"; do cp -R "$android/$name.swiftmodule" "$library/include"; done
     cp "$headers/CSwiftJavaJNI.h" "$headers/module.modulemap" "$library/include"
     "$llvm/llvm-ar" rcsD "$library/libSwiftJava.a" "$objects"/*.o
     copy_program "$mac/SwiftJavaMacros" "$library"
     cat > "$library/info.json" <<EOF
-{ "schemaVersion": "1.0", "artifacts": { "SwiftJavaAndroid": { "type": "staticLibrary", "version": "$VERSION",
+{ "schemaVersion": "1.0", "artifacts": { "SwiftJavaAndroid": { "type": "staticLibrary", "version": "$version",
   "variants": [{ "path": "libSwiftJava.a", "supportedTriples": ["$TRIPLE"],
     "staticLibraryMetadata": { "headerPaths": ["include"], "moduleMapPath": "include/module.modulemap" } }] } } }
 EOF
 
-    # swift-syntax, à la version que SwiftPM a choisie pour swift-java. Les macros de Salangane s'y relient, sur le Mac.
+    # swift-syntax, at the version SwiftPM chose for swift-java. Salangane's macros link to it, on the Mac.
     syntax_version="$(perl -0777 -ne 'print $1 if /"identity" : "swift-syntax".*?"version" : "([^"]+)"/s' "$package/Package.resolved")"
-    [ -n "$syntax_version" ] || fail "version de swift-syntax introuvable"
+    [ -n "$syntax_version" ] || fail "swift-syntax version not found"
     syntax_modules=(SwiftBasicFormat SwiftCompilerPlugin SwiftCompilerPluginMessageHandling SwiftDiagnostics SwiftIfConfig SwiftLexicalLookup SwiftOperators SwiftParser SwiftParserDiagnostics
         SwiftSyntax SwiftSyntaxBuilder SwiftSyntaxMacroExpansion SwiftSyntaxMacros SwiftSyntax509 SwiftSyntax510 SwiftSyntax600 SwiftSyntax601 SwiftSyntax602 SwiftSyntax603)
     syntax_objects=("$mac/_SwiftSyntaxCShims.o")
     for name in "${syntax_modules[@]}"; do
-        # Le Mac Intel n'est pas pris en charge : ses modules doubleraient la taille.
+        # Intel Macs are not supported: their modules would double the size.
         mkdir "$syntax/include/$name.swiftmodule"
         cp "$mac/$name.swiftmodule"/arm64-apple-macos.swift{module,doc} "$syntax/include/$name.swiftmodule"
-        # Ils citent les modules du Mac dont ils ont eu besoin. Le compilateur n'y revient pas.
+        # They name the Mac modules they needed. The compiler does not go back to them.
         hide_home "$syntax/include/$name.swiftmodule"/*
         syntax_objects+=("$mac/$name.o")
     done
@@ -155,34 +172,34 @@ EOF
     "staticLibraryMetadata": { "headerPaths": ["include"], "moduleMapPath": "include/module.modulemap" } }] } } }
 EOF
 
-    # La licence Apache accompagne ce qu'on redistribue.
+    # The Apache license comes with what is redistributed.
     cp "$sources/LICENSE.txt" "$tool"
     cp "$sources/LICENSE.txt" "$library"
     cp "$scratch/checkouts/swift-syntax/LICENSE.txt" "$syntax"
     for bundle in "${bundles[@]}"; do
         chmod -R u+w "$bundle"
-        # Ces archives sont publiques : mieux vaut échouer que d'y laisser le nom de quelqu'un.
-        if grep -rlF "$HOME" "$bundle"; then fail "un chemin personnel est resté dans ces fichiers"; fi
+        # These archives are public: better to fail than to leave someone's name in them.
+        if grep -rlF "$HOME" "$bundle"; then fail "a personal path is left in these files"; fi
         ditto -c -k --norsrc --noextattr --keepParent "$bundle" "$bundle.zip"
-        echo "$bundle.zip : $(swift package compute-checksum "$bundle.zip")"
+        echo "$bundle.zip: $(swift package compute-checksum "$bundle.zip")"
     done
     echo "$versions" > "$made"
 }
 
 if [ $builds = yes ]; then make_binaries
-elif [ "$(cat "$made" 2>/dev/null)" != "$versions" ]; then fail "pas d'archives pour ces versions : relancer sans --no-build"
+elif [ "$(cat "$made" 2>/dev/null)" != "$versions" ]; then fail "no archives for these versions: run again without --no-build"
 fi
 [ $publish = yes ] || exit 0
 
-# Pas « latest » : cette place est pour les versions de Salangane.
-gh release create "$tag" --latest=false --title "swift-java $VERSION, Swift $SWIFT" \
-    --notes "Prebuilt [swift-java](https://github.com/swiftlang/swift-java) $VERSION (Apache 2.0), downloaded by SwiftPM from \`Package.swift\`. Android arm64 library and Apple silicon Mac tool, with the [swift-syntax](https://github.com/swiftlang/swift-syntax) version it uses. For Swift $SWIFT only." \
+# Not "latest": that place is for Salangane's own versions.
+gh release create "$tag" --latest=false --title "swift-java $version, Swift $SWIFT" \
+    --notes "Prebuilt [swift-java](https://github.com/swiftlang/swift-java) $version (Apache 2.0), downloaded by SwiftPM from \`Package.swift\`. Android arm64 library and Apple silicon Mac tool, with the [swift-syntax](https://github.com/swiftlang/swift-syntax) version it uses. For Swift $SWIFT only." \
     "${bundles[@]/%/.zip}"
 for bundle in "${bundles[@]}"; do
     file="$(basename "$bundle.zip")"
     export NAME="${file%%.*}" URL="https://github.com/$repository/releases/download/$tag/$file" CHECKSUM="$(swift package compute-checksum "$bundle.zip")"
     perl -0777 -pi -e '
         my $new = ".binaryTarget(name: \"$ENV{NAME}\", url: \"$ENV{URL}\", checksum: \"$ENV{CHECKSUM}\")";
-        s/\.binaryTarget\(name: "\Q$ENV{NAME}\E", [^)]*\)/$new/ == 1 or die "Package.swift : cible $ENV{NAME} introuvable\n"' Package.swift
+        s/\.binaryTarget\(name: "\Q$ENV{NAME}\E", [^)]*\)/$new/ == 1 or die "Package.swift: target $ENV{NAME} not found\n"' Package.swift
 done
-echo "Release $tag publiée, Package.swift mis à jour."
+echo "Release $tag published, Package.swift updated."
