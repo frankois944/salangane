@@ -434,3 +434,66 @@ Done when: all the screens of the example can be visited, there and back.
 - Copying Material Design: the screens keep the look of iOS.
 - Being identical to the pixel: Apple's font and symbols may not leave its devices.
 - What only exists on a Mac, Apple TV, Apple Watch or Vision Pro, such as `MenuBarExtra` or `ImmersiveSpace`.
+
+## Long lists on Android
+
+Goal: a list of thousands of rows opens at once and scrolls smoothly. Nothing to do on Apple's side, where it is the real SwiftUI.
+
+The idea: first draw only what is on screen, then rebuild only the rows that change, and finally build only the rows close to the screen.
+
+### Today
+
+Found by reading the code, not measured yet.
+
+- On every frame, `ScrollBox.draw` draws all its content, even off screen. Swift writes the commands of every row, copies them to Java, and Kotlin replays them all.
+- `ListBox.parts` copies the array of rows for each row outside a `Section`: the cost grows with the square of their number, on every frame.
+- `Drawings.kt` keeps 3,000 paths. Beyond that, each frame pushes out those the next one needs, and the cache is useless.
+- `LazyVStack` and `LazyHStack` are only other names for `VStack` and `HStack`, and `LazyVGrid` builds everything too. The `onAppear` and `task` of every row start right away.
+- Each new text creates at least one `StaticLayout` through JNI. In an `HStack`, it is also measured with no width, so cut at almost every letter.
+- `ForEach` tracks all its rows together: an observable value read in the content of one row rebuilds them all. A `@State` inside a row stays local.
+
+### 0. Measure
+
+- [ ] A "Long list" screen in `Example/Sources/Common`, with 1,000 and 10,000 rows, in a `List` and in a `LazyVStack`.
+- [ ] The time spent building, placing, drawing (Swift) and replaying (Kotlin), and the number of commands per frame.
+- [ ] The figures of today written here, to compare after each step.
+
+Done when: the figures confirm the order of the next steps, or change it.
+
+### 1. Draw only what is visible
+
+- [ ] `Renderer` knows the visible rectangle, in the current coordinates: `ScrollBox` and `EffectBox` change it along with the matrix.
+- [ ] Stacks, grids and the cards of a list skip the children outside it, with a margin for what goes beyond its frame (shadow, `offset`).
+- [ ] `ListBox.parts` without copies, and computed only when its content changes.
+
+Done when: the number of commands per frame no longer depends on the number of rows, and the screens of the example look the same as before.
+
+### 2. Rebuild only the rows that change
+
+- [ ] In `ForEach`, each row is tracked separately and has its own `refresh`.
+- [ ] The smallest width of a text is found without creating a `StaticLayout`.
+
+Done when: changing a value read by one row only rebuilds that row.
+
+### 3. Build only the rows close to the screen
+
+- [ ] `ForEach` gives its identifiers first, and builds a row on request.
+- [ ] Real `LazyVStack` and `LazyHStack`, then `List` and its sections, then `LazyVGrid`.
+- [ ] The height of the rows not built yet is estimated, and corrected without the scrolling jumping.
+- [ ] `scrollTo` reaches a row that does not exist yet.
+- [ ] `onAppear`, `onDisappear` and `task` follow the rows that come and go.
+- [ ] The `@State` of a row that left the screen is kept as on Apple's side: to be compared before choosing.
+
+Done when: opening 10,000 rows takes about as long as opening 100.
+
+### Watch out for
+
+- Without step 3, Swift still goes through every row to know which are visible: cheap, but not free.
+- A text that is no longer drawn is forgotten by `TextCache` after a while: it must be measured again when it comes back, as `TextBox.draw` already does.
+- A row can produce several views, or none: one identifier is not always one box.
+- The accessibility tree above must also cover the rows not drawn or not built: TalkBack scrolls to reach them.
+
+### Checking
+
+- The "Long list" screen, compared between iOS and Android: scrolling, `scrollTo`, a row that changes, a row added or removed.
+- The other screens with a shadow, an `offset` or an animation near the edge of a `ScrollView`.
