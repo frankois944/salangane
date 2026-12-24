@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "fr",
   "strings" : {
+    "%@ %%" : {
+
+    },
+    "%@ pétales" : {
+
+    },
     "%lld %%" : {
       "localizations" : {
         "en" : {
@@ -51,6 +57,29 @@
         }
       }
     },
+    "Écouteur" : {
+
+    },
+    "Écrans" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screens"
+          }
+        }
+      }
+    },
+    "État" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "State"
+          }
+        }
+      }
+    },
     "Exemple" : {
       "localizations" : {
         "en" : {
@@ -70,6 +99,9 @@
           }
         }
       }
+    },
+    "Le bouton a servi %@ fois." : {
+
     },
     "Le bouton a servi %lld fois." : {
       "localizations" : {
@@ -92,6 +124,12 @@
           }
         }
       }
+    },
+    "Lecture" : {
+
+    },
+    "Ligne %@" : {
+
     },
     "Ligne %lld" : {
       "localizations" : {
@@ -183,22 +221,22 @@
         }
       }
     },
-    "Un dessin" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A drawing"
-          }
-        }
-      }
-    },
     "Un défilement" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scrolling"
+          }
+        }
+      }
+    },
+    "Un dessin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A drawing"
           }
         }
       }
@@ -219,26 +257,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A sheet"
-          }
-        }
-      }
-    },
-    "Écrans" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Screens"
-          }
-        }
-      }
-    },
-    "État" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "State"
           }
         }
       }

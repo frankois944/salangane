@@ -98,12 +98,12 @@ let package = Package(
     dependencies: [.package(name: "Salangane", path: "../salangane")],
     targets: [
         .target(name: "MyApp",
-                dependencies: ["KotlinImporte", "Firestore",
+                dependencies: ["KotlinImporter", "Firestore",
                                .product(name: "Salangane", package: "Salangane"),
                                .product(name: "SalanganeKotlin", package: "Salangane")],
                 androidSettings: .init(id: "com.example.app", name: "My app", version: "1.0", build: 1, permissions: ["INTERNET"])),
         // The Kotlin of the app, in Sources/Kotlin.
-        .kotlin("KotlinImporte"),
+        .kotlin("KotlinImporter"),
         // An Android library.
         .kotlin("Firestore", "com.google.firebase:firebase-firestore:27.3.0"),
     ]
@@ -191,17 +191,17 @@ Generated Swift stays hidden in `.build/Generated/<Module>`, with a `journal.txt
 
 ### Your own Kotlin
 
-Write it in `Sources/Kotlin`. All its public classes enter the `KotlinImporte` module; there is no list to maintain. Then, in `Sources/Android`:
+Write it in `Sources/Kotlin`. All its public classes enter the `KotlinImporter` module; there is no list to maintain. Then, in `Sources/Android`:
 
 ```swift
-import KotlinImporte
+import KotlinImporter
 import SalanganeKotlin
 
 let appareil = Appareil(try! JavaClass<Salangane>().getContexte())
 appareil.getModele()
 ```
 
-The shared screens only see the protocol: `import KotlinImporte` in `Common/` would not build on Apple's side.
+The shared screens only see the protocol: `import KotlinImporter` in `Common/` would not build on Apple's side.
 
 ### An Android library, in one line
 
@@ -295,7 +295,7 @@ Everything that is not the normal way of doing things, and what you see of it:
 | Libraries and app settings travel in a C setting (`KOTLIN_IMPORT`, `ANDROID_…`), reserved for a system that is never targeted | SwiftPM has no free-form field | nothing: `.kotlin(…)` and `androidSettings` hide it |
 | `.kotlin(…)` and `androidSettings` copied into each `Package.swift` | a manifest cannot import code | a block kept up to date by the plugin, to copy once into a new app |
 | Gradle project written to `.build/gradle` on every run | you should not need to know Gradle | nothing; changes made there are lost |
-| `Package.swift` creates the module folders | SwiftPM rejects a module without a folder | two warnings on the first build |
+| `Package.swift` creates the module folders, with a placeholder file | SwiftPM rejects a module without a folder, and warns about an empty one | nothing |
 | `Remplacements` as a link | a name must be declared in the app to win over Foundation's | one link to create |
 | All Android Swift is built in `~/Library/Caches/Salangane`, shared by all apps | SwiftPM's lock, and swift-java is not published prebuilt | about 1 GB on disk. Meant to spare each new app the long wait, but **moving the example to another folder still rebuilt almost everything**, in 6 minutes |
 | Main package guessed from the library name | nothing says which classes are the API | a class from another package may be missing, with no setting to add it |

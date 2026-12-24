@@ -1,5 +1,5 @@
 import Android
-import KotlinImporte
+import KotlinImporter
 import SalanganeKotlin
 
 struct PlateformeActuelle: Plateforme {
