@@ -5,7 +5,7 @@ import PackageDescription
 /// SwiftUI pour Android : les modules d'Apple dont un écran a besoin, refaits sous le même nom, et le passage vers Kotlin.
 ///
 /// Ne se compile que pour Android (tâche Gradle `buildSwift`) : sur les appareils d'Apple, les écrans prennent le vrai SwiftUI.
-/// À la racine du dépôt : une app qui en dépend trouve aussi `Gradle/` et `Kotlin/`, dont la commande a besoin.
+/// À la racine du dépôt : une app qui en dépend trouve aussi `Plugin/Android`, dont la commande a besoin.
 /// Aucune option « unsafe » ici, sinon SwiftPM refuserait ce paquet comme dépendance : elles sont dans cette tâche.
 let old: [SwiftSetting] = [.swiftLanguageMode(.v5)]
 
@@ -28,18 +28,18 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax", from: "603.0.0"),
     ],
     targets: [
-        .target(name: "CJNI", path: "Swift/Sources/CJNI", linkerSettings: [.linkedLibrary("android"), .linkedLibrary("log")]),
-        .target(name: "os", path: "Swift/Sources/os"),
+        .target(name: "CJNI", path: "Plugin/Sources/CJNI", linkerSettings: [.linkedLibrary("android"), .linkedLibrary("log")]),
+        .target(name: "os", path: "Plugin/Sources/os"),
         // `@Entry` et `#Preview`. Se compile pour l'ordinateur, pas pour Android.
-        .macro(name: "EntryMacros", dependencies: [.product(name: "SwiftSyntaxMacros", package: "swift-syntax"), .product(name: "SwiftCompilerPlugin", package: "swift-syntax")], path: "Swift/Sources/EntryMacros"),
-        .target(name: "CoreGraphics", path: "Swift/Sources/CoreGraphics", swiftSettings: old),
-        .target(name: "SwiftUI", dependencies: ["CoreGraphics", "EntryMacros"], path: "Swift/Sources/SwiftUI", swiftSettings: old),
-        .target(name: "UIKit", dependencies: ["SwiftUI"], path: "Swift/Sources/UIKit", swiftSettings: old),
-        .target(name: "Charts", dependencies: ["SwiftUI"], path: "Swift/Sources/Charts", swiftSettings: old),
-        .target(name: "PontAndroid", dependencies: ["CJNI", "CoreGraphics", "SwiftUI"], path: "Swift/Sources/PontAndroid", swiftSettings: [.swiftLanguageMode(.v6)]),
-        .target(name: "SalanganeKotlin", dependencies: [.product(name: "SwiftJavaStatic", package: "swift-java"), .product(name: "JavaUtil", package: "swift-java")], path: "Swift/Sources/SalanganeKotlin", swiftSettings: [.swiftLanguageMode(.v6)]),
+        .macro(name: "EntryMacros", dependencies: [.product(name: "SwiftSyntaxMacros", package: "swift-syntax"), .product(name: "SwiftCompilerPlugin", package: "swift-syntax")], path: "Plugin/Sources/EntryMacros"),
+        .target(name: "CoreGraphics", path: "Plugin/Sources/CoreGraphics", swiftSettings: old),
+        .target(name: "SwiftUI", dependencies: ["CoreGraphics", "EntryMacros"], path: "Plugin/Sources/SwiftUI", swiftSettings: old),
+        .target(name: "UIKit", dependencies: ["SwiftUI"], path: "Plugin/Sources/UIKit", swiftSettings: old),
+        .target(name: "Charts", dependencies: ["SwiftUI"], path: "Plugin/Sources/Charts", swiftSettings: old),
+        .target(name: "PontAndroid", dependencies: ["CJNI", "CoreGraphics", "SwiftUI"], path: "Plugin/Sources/PontAndroid", swiftSettings: [.swiftLanguageMode(.v6)]),
+        .target(name: "SalanganeKotlin", dependencies: [.product(name: "SwiftJavaStatic", package: "swift-java"), .product(name: "JavaUtil", package: "swift-java")], path: "Plugin/Sources/SalanganeKotlin", swiftSettings: [.swiftLanguageMode(.v6)]),
         // Aucune permission demandée : Gradle a besoin de plus que ce que SwiftPM sait accorder, d'où `--disable-sandbox`.
-        .plugin(name: "DeployAndroid", capability: .command(intent: .custom(verb: "deploy-android", description: "Compile l'app Android avec Gradle, l'installe et l'ouvre")), path: "Swift/Plugins/DeployAndroid",
+        .plugin(name: "DeployAndroid", capability: .command(intent: .custom(verb: "deploy-android", description: "Compile l'app Android avec Gradle, l'installe et l'ouvre")), path: "Plugin/DeployAndroid",
                 // Le modèle est du code pour le `Package.swift` des apps, pas pour le plugin.
                 exclude: ["Template"]),
     ]

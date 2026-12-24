@@ -41,7 +41,7 @@ struct AndroidProject {
         }
         try put("settings.gradle.kts", """
             pluginManagement {
-                includeBuild(\(quoted(salangane.appending(path: "Gradle").path)))
+                includeBuild(\(quoted(salangane.appending(path: "Plugin/Android/Gradle").path)))
                 repositories { google(); mavenCentral(); gradlePluginPortal() }
             }
             plugins { id("io.github.frankois944.salangane.settings") }

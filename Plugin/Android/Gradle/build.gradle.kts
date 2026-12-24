@@ -8,8 +8,8 @@ dependencies {
     runtimeOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
 }
 
-// Le plugin doit retrouver `Swift/` et `Kotlin/`, à côté de lui.
-val folder = layout.projectDirectory.dir("..").asFile.canonicalPath
+// Le plugin doit retrouver le reste de Salangane.
+val folder = layout.projectDirectory.dir("../../..").asFile.canonicalPath
 tasks.processResources {
     inputs.property("folder", folder)
     val text = resources.text.fromString(folder)
