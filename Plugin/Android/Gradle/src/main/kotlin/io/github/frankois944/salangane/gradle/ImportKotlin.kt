@@ -68,8 +68,8 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
         // One `--cp` per path: several in the same one crash swift-java 0.7.0.
         val paths = (appFolders.get().map { it.asFile } + appJars.get().map { it.asFile } + libraries).filter { it.exists() }.flatMap { listOf("--cp", it.path) }
         val others = (mapOf("SwiftJava" to swiftJava.resolve("SwiftJava.config"), "JavaUtil" to swiftJava.resolve("JavaUtil.config")) + known).flatMap { (name, file) -> listOf("--depends-on", "$name=$file") }
-        // What could not get in can be read in this journal, next to the files.
-        val journal = folder.resolve("journal.txt")
+        // What could not get in can be read in this journal, next to the folder: inside it, SwiftPM would complain about a file it does not know.
+        val journal = sources.get().asFile.resolve("$module.txt")
         fun wrap(from: File, to: File, journal: File) = journal.outputStream().use {
             run(swiftJava.resolve("swift-java").path, "wrap-java", "--swift-module", module, "-o", to.path, "--config", from.path, *paths.toTypedArray(), *others.toTypedArray(), output = it, errors = it, mayFail = true)
         }

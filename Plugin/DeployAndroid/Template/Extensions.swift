@@ -27,7 +27,12 @@ extension Target {
     /// `sources` says which folders of `path` go to Android; the others (`Apple`…) are for Xcode. The Kotlin is in `Android/Kotlin`.
     /// Salangane adds what takes precedence over Foundation on Android (`UserDefaults`, `Bundle`…).
     static func target(name: String, dependencies: [Dependency] = [], path: String = "Sources", exclude: [String] = [], sources: [String] = ["Common", "Android"], androidSettings app: AndroidSettings) -> Target {
-        .target(name: name, dependencies: dependencies, path: path, exclude: exclude, sources: sources, cSettings: [
+        // SwiftPM complains about every file it does not build, unless it is excluded: the folders left to Xcode, and the Kotlin, left to Gradle.
+        let root = "\(Context.packageDirectory)/\(path)", kotlin = "Android/Kotlin"
+        let folders = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+        var others = folders.filter { folder in !folder.hasPrefix(".") && !exclude.contains(folder) && !sources.contains { $0 == folder || $0.hasPrefix("\(folder)/") } }.sorted()
+        if FileManager.default.fileExists(atPath: "\(root)/\(kotlin)"), !(exclude + others).contains(where: { $0 == "Android" || $0 == kotlin }) { others.append(kotlin) }
+        return .target(name: name, dependencies: dependencies, path: path, exclude: exclude + others, sources: sources, cSettings: [
             .android("ANDROID_ID", app.id), .android("ANDROID_NAME", app.name), .android("ANDROID_VERSION", app.version), .android("ANDROID_BUILD", "\(app.build)"),
         ] + app.permissions.map { .android("ANDROID_PERMISSION", $0) }, plugins: [.plugin(name: "SalanganeOverrides", package: "Salangane")])
     }
