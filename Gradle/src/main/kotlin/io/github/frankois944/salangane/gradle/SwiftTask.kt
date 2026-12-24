@@ -36,8 +36,8 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
         isIgnoreExitValue = mayFail
     }.exitValue
 
-    /** ARM 64 bits, Android 9 au minimum. Les mêmes options partout, sinon SwiftPM recommencerait tout. */
-    @get:Internal protected val android get() = arrayOf("--swift-sdks-path", tool("sdk").path, "--swift-sdk", "swift-6.4.4-RELEASE_android", "--triple", "aarch64-unknown-linux-android28",
+    /** ARM 64 bits, Android 7 au minimum. Les mêmes options partout, sinon SwiftPM recommencerait tout. */
+    @get:Internal protected val android get() = arrayOf("--swift-sdks-path", tool("sdk").path, "--swift-sdk", "swift-6.4.4-RELEASE_android", "--triple", "aarch64-unknown-linux-android24",
         "--static-swift-stdlib", "-Xswiftc", "-enforce-exclusivity=unchecked")
 
     /** Compile, et rend le dossier où SwiftPM a rangé le résultat. */

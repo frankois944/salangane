@@ -1,11 +1,11 @@
 name: Exemple
 options:
   deploymentTarget:
-    iOS: "26.0"
-    macOS: "26.0"
-    tvOS: "26.0"
-    visionOS: "26.0"
-    watchOS: "26.0"
+    iOS: "16.0"
+    macOS: "13.0"
+    tvOS: "16.0"
+    visionOS: "1.0"
+    watchOS: "9.0"
   developmentLanguage: fr
   createIntermediateGroups: true
 settings:

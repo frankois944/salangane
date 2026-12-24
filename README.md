@@ -21,7 +21,21 @@ This is a working draft, not a product. What has been tried, and nothing more:
 - **Mac**: a real Mac app, without Catalyst, opened on macOS 27.3; the list and the drawing work.
 - **iPhone**: built along with the iPad app, never opened.
 - **Apple TV, Apple Watch, Vision Pro**: built for their simulators, never opened.
-- **Android**: in two emulators running Android 17, a tablet and a phone. Never on a real device, nor on an older version (the declared minimum is Android 9).
+- **Android**: in two emulators running Android 17, a tablet and a phone. Never on a real device, nor on an older version.
+
+### Minimum versions
+
+| | Declared minimum | What prevents going lower |
+|---|---|---|
+| iPhone, iPad | iOS 16 | `NavigationStack`, which the example uses |
+| Mac, Apple TV, Apple Watch, Vision Pro | macOS 13, tvOS 16, watchOS 9, visionOS 1 | the releases that match iOS 16 |
+| Android | Android 7 (API 24) | reading the languages of the device |
+
+Everything builds with these minimums, but nothing has run on systems that old yet.
+
+- On Apple's side, the minimum is that of your app: a screen that uses a newer SwiftUI feature raises it.
+- Before Android 9, the system font has only six weights, and other fonts only regular and bold.
+- Before Android 9, Android may draw less sharp paths when they are enlarged, and the whole screen is.
 
 ## Use it in your app
 
@@ -29,7 +43,7 @@ This is a working draft, not a product. What has been tried, and nothing more:
 
 Only Macs can build for now, and only for 64-bit ARM Android devices. You need:
 
-- Xcode, the Android SDK, and Java 17 or 21;
+- Xcode, the Android SDK, and Java 17 or later, set in `JAVA_HOME` (required by swift-java; tried with 17 and 21);
 - in one folder: Swift 6.4.4 from swift.org (`swift-6.4.4-RELEASE`), its Android SDK (`sdk`) and NDK r30 (`android-ndk-r30`);
 - a copy of this repository.
 

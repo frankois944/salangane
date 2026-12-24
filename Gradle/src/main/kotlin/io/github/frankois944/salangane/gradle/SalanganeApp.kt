@@ -29,8 +29,8 @@ class SalanganeApp : Plugin<Project> {
         extensions.configure<ApplicationExtension> {
             compileSdk = 37
             defaultConfig {
-                // Le minimum du SDK Swift choisi dans `SwiftTask`.
-                minSdk = 28
+                // Le même que dans `SwiftTask` et dans la bibliothèque Kotlin.
+                minSdk = 24
                 targetSdk = 37
                 // Swift n'est compilé que pour ces processeurs : presque tous les appareils, et l'émulateur d'un Mac récent.
                 ndk { abiFilters += "arm64-v8a" }

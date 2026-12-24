@@ -11,7 +11,9 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Region
 import android.graphics.Shader
+import android.os.Build
 
 /** Rejoue la liste de dessins que Swift prépare. Les nombres à virgule y gardent leurs bits (`Renderer`, dans `Hote.swift`). */
 internal class Dessins(private val textes: Textes) {
@@ -51,7 +53,7 @@ internal class Dessins(private val textes: Textes) {
                 matrice.setValues(valeurs)
                 canvas.concat(matrice)
             }
-            4 -> if (entier() == 1) canvas.clipOutPath(trace(false)) else {
+            4 -> if (entier() == 1) decouper(canvas, trace(false)) else {
                 if (mots[place] == 1) { place++; lireBoite(); canvas.clipRect(boite) } else canvas.clipPath(trace(false))
             }
             5 -> {
@@ -87,6 +89,11 @@ internal class Dessins(private val textes: Textes) {
             8 -> textes.dessiner(canvas, entier(), nombre(), nombre(), nombre())
             else -> error("Dessin inconnu au mot ${place - 1}")
         }
+    }
+
+    /** Ne plus dessiner dans ce tracé. Avant Android 8, il n'y a que l'ancienne fonction, interdite depuis Android 9. */
+    private fun decouper(canvas: Canvas, trace: Path) {
+        if (Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(trace) else @Suppress("DEPRECATION") canvas.clipPath(trace, Region.Op.DIFFERENCE)
     }
 
     private fun lireBoite() { boite.set(nombre(), nombre(), nombre(), nombre()) }
