@@ -26,10 +26,8 @@ struct DeployAndroid: CommandPlugin {
         let package = context.package.directoryURL
         guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL else { throw Failure("Ce paquet ne dépend pas de Salangane") }
         try checkSandbox(package)
-        let project = try AndroidProject(package: package, salangane: salangane, description: read(URL(filePath: "/usr/bin/env"), [
-            // À part : cette commande tient déjà `.build`.
-            "swift", "package", "--package-path", package.path, "--scratch-path", package.appending(path: ".build/manifest").path, "dump-package",
-        ])).write()
+        try updateManifest(of: package, from: salangane)
+        let project = try AndroidProject(package: package, salangane: salangane, description: describe(package, scratch: package)).write()
 
         // Avant de compiler : inutile d'attendre plusieurs minutes pour apprendre qu'aucun appareil n'est là.
         let adb = buildOnly ? nil : try findADB(package)
@@ -52,6 +50,29 @@ struct DeployAndroid: CommandPlugin {
         // Entre apostrophes : c'est le shell d'Android qui lit ce nom, et un « $ » y serait une variable.
         try run(adb, ["-s", target, "shell", "am", "start", "-n", "'\(page)'"])
         print("\(app.applicationId) est ouverte sur \(target)")
+    }
+
+    /// Après un changement de version de Salangane, remet à jour les extensions au bas de `Package.swift`.
+    private func updateManifest(of package: URL, from salangane: URL) throws {
+        let manifest = package.appending(path: "Package.swift")
+        let extensions = try String(contentsOf: salangane.appending(path: "Swift/Modele/Extensions.swift"), encoding: .utf8)
+        guard let block = try ManifestBlock(updating: String(contentsOf: manifest, encoding: .utf8), with: extensions) else { return }
+        // Essayé à côté d'abord : un manifeste qui ne compile plus empêcherait de relancer cette commande.
+        let trial = package.appending(path: ".build/migration", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: trial, withIntermediateDirectories: true)
+        try block.text.write(to: trial.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
+        do { _ = try describe(trial, scratch: package) } catch {
+            throw Failure("Les extensions de cette version de Salangane ne vont plus avec Package.swift, qui n'a pas été modifié.\nCorriger la copie déjà à jour, aux lignes que SwiftPM signale, puis la mettre à sa place :\n\n    cp .build/migration/Package.swift Package.swift")
+        }
+        try block.text.write(to: manifest, atomically: true, encoding: .utf8)
+        try FileManager.default.removeItem(at: trial)
+        print(block.wasEdited ? "Package.swift : le bloc de Salangane avait été modifié, son contenu est remplacé" : "Package.swift : extensions de Salangane mises à jour")
+    }
+
+    /// Le manifeste, tel que SwiftPM le comprend.
+    private func describe(_ package: URL, scratch: URL) throws -> String {
+        // À part : cette commande tient déjà `.build`.
+        try read(URL(filePath: "/usr/bin/env"), ["swift", "package", "--package-path", package.path, "--scratch-path", scratch.appending(path: ".build/manifest").path, "dump-package"])
     }
 
     private struct Output: Decodable {

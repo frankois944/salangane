@@ -104,9 +104,9 @@ Tout ce qui n'est pas la façon normale de faire, et ce que le développeur en v
 |---|---|---|
 | `--disable-sandbox` | Gradle écrit hors du paquet | une option à taper, ou le schéma Xcode |
 | Bibliothèques écrites dans un réglage du C (`KOTLIN_IMPORT`) | SwiftPM n'a pas de champ libre | rien, `.kotlin(…)` le cache |
-| L'identifiant, le nom et la version de l'app voyagent de même (`ANDROID_…`) | SwiftPM n'a pas de champ pour eux | rien, `.android(…)` le cache |
+| L'identifiant, le nom et la version de l'app voyagent de même (`ANDROID_…`) | SwiftPM n'a pas de champ pour eux | rien, `androidSettings` le cache |
 | Projet Gradle écrit dans `.build/gradle` à chaque fois | le développeur n'a pas à connaître Gradle | rien ; une retouche faite là est perdue |
-| `.kotlin(…)` et `.android(…)` recopiées au bas de `Package.swift` | un manifeste ne peut pas importer de code | une vingtaine de lignes à recopier : **le plus gênant** |
+| `.kotlin(…)` et `androidSettings` recopiées au bas de `Package.swift` | un manifeste ne peut pas importer de code | un bloc entre deux repères, que `deploy-android` tient à jour ; à copier une fois dans une nouvelle app |
 | `Package.swift` crée le dossier du module | SwiftPM refuse un module sans dossier | deux avertissements à la première compilation |
 | `Remplacements` et `Commun` par des liens | un nom doit être déclaré dans l'app pour passer avant celui de Foundation | deux liens à créer |
 | Tout le Swift d'Android se compile dans `~/Library/Caches/Salangane`, commun à toutes les apps | verrou de SwiftPM, et swift-java n'est pas publié compilé | environ 1 Go sur le disque. Doit éviter la longue attente à chaque nouvelle app : **pas encore vérifié** |
@@ -209,13 +209,14 @@ L'ajouter par son adresse git (`url:`) ne marche pas : ce dépôt a des empreint
 Il faut ensuite :
 
 1. Une bibliothèque de type `.dynamic`, dont la cible dépend de `Salangane` et contient les écrans, un `@main struct … : App`, et un lien vers `Swift/Remplacements`.
-2. L'app elle-même, dans les réglages de cette cible :
+2. L'app elle-même, dans cette cible :
 
 ```swift
-cSettings: .android(id: "com.exemple.app", name: "Mon app", version: "1.0", build: 1, permissions: ["INTERNET"])
+androidSettings: .init(id: "com.exemple.app", name: "Mon app", version: "1.0", build: 1, permissions: ["INTERNET"])
 ```
 
-3. `local.properties` à côté de `Package.swift`, avec les outils de cette machine.
+3. À la toute fin du fichier, les extensions qui apportent `.kotlin(…)` et `androidSettings`, entre `// salangane:début` et `// salangane:fin`. Les copier de l'exemple ; ensuite, `deploy-android` les met à jour quand Salangane change. Le premier repère porte un checksum : un bloc retouché à la main est effacé et remplacé. Si elles ne vont plus avec le reste du fichier, il n'y touche pas et dit quoi corriger.
+4. `local.properties` à côté de `Package.swift`, avec les outils de cette machine.
 
 Dans `Sources/<App>/Kotlin`, tout est facultatif : du Kotlin, un dossier `res`, un `AndroidManifest.xml` qui s'ajoute à celui qui est fabriqué, et un `MainActivity.kt` pour régler la page. Tout cela a été essayé dans l'émulateur, avec de petits fichiers.
 
@@ -227,7 +228,7 @@ Ce qui se règle :
 | Couleur de l'heure et de la batterie | `PageSwiftUI.barres` |
 | Langues | celles des catalogues `.xcstrings` de `Commun/` ; la première que parle l'appareil, sinon `sourceLanguage` |
 | Polices | un fichier `assets/polices/<nom>.ttf`, puis `.custom("<nom>", size: …)` |
-| Internet | `permissions: ["INTERNET"]`, dans `.android(…)` |
+| Internet | `permissions: ["INTERNET"]`, dans `androidSettings` |
 
 ## Ce qui est couvert
 

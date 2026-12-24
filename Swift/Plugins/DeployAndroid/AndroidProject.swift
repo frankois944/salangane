@@ -19,11 +19,11 @@ struct AndroidProject {
         guard let library = manifest.products.first(where: { $0.type.library == ["dynamic"] })?.name else { throw Failure("Package.swift n'a pas de bibliothèque de type .dynamic : c'est elle qu'Android ouvre") }
         let defines = manifest.targets.flatMap(\.settings).compactMap(\.kind.define?._0)
         func values(_ key: String) -> [String] { defines.filter { $0.hasPrefix("ANDROID_\(key)=") }.map { String($0.dropFirst("ANDROID_\(key)=".count)) } }
-        guard let id = values("ID").first else { throw Failure("Package.swift ne décrit pas l'app Android : ajouter à la cible « \(library) »\n\n    cSettings: .android(id: \"com.exemple.app\", name: \"Mon app\", version: \"1.0\", build: 1)") }
+        guard let id = values("ID").first else { throw Failure("Package.swift ne décrit pas l'app Android : ajouter à la cible « \(library) »\n\n    androidSettings: .init(id: \"com.exemple.app\", name: \"Mon app\", version: \"1.0\", build: 1)") }
         // Android refuse les autres, avec une erreur qui ne dit pas d'où elle vient.
         guard id.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil else { throw Failure("« \(id) » n'est pas un identifiant Android : des lettres, des chiffres et au moins un point, comme com.exemple.app") }
         (self.package, self.salangane, self.library, self.id) = (package, salangane, library, id)
-        (name, version, build, permissions) = (values("NAME").first?.removingPercentEncoding ?? library, values("VERSION").first ?? "1.0", values("BUILD").first ?? "1", values("PERMISSION"))
+        (name, version, build, permissions) = (values("NAME").first ?? library, values("VERSION").first ?? "1.0", values("BUILD").first ?? "1", values("PERMISSION"))
     }
 
     /// Écrit le projet, et rend son dossier.
