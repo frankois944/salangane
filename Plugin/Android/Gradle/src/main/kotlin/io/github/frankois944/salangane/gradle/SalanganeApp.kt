@@ -51,7 +51,7 @@ class SalanganeApp : Plugin<Project> {
         }
 
         val importKotlin = tasks.register<ImportKotlin>("importKotlin") {
-            versions.from(screens.file("Package.resolved"))
+            versions.from(SalanganeSettings.root.resolve("Package.swift"))
             swiftPackage.set(screens)
             tools.set(swiftTools)
             sources.set(screens.dir(".build/Generated"))

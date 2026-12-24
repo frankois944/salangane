@@ -11,7 +11,6 @@ import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
 import java.lang.reflect.WildcardType
 import java.net.URLClassLoader
-import java.nio.file.Files
 import java.util.jar.JarFile
 import javax.inject.Inject
 import org.gradle.api.GradleException
@@ -36,7 +35,7 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val appJars: ListProperty<RegularFile>
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val appFolders: ListProperty<Directory>
     @get:Classpath abstract val libraries: ConfigurableFileCollection
-    /** `Package.resolved`, qui dit la version exacte de swift-java. Absent tant que SwiftPM n'a rien cherché. */
+    /** Le `Package.swift` de Salangane, qui dit quels binaires de swift-java prendre. */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val versions: ConfigurableFileCollection
     /** Les modules `.kotlin(…)` de `Package.swift` : leurs bibliothèques, séparées par une espace (« app » : le Kotlin de l'app), et les modules dont ils dépendent. */
     @get:Input abstract val modules: MapProperty<String, String>
@@ -47,35 +46,10 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
     @get:Internal abstract val sources: DirectoryProperty
     @get:OutputDirectories abstract val output: ConfigurableFileCollection
 
-    /** L'outil met plusieurs minutes à se compiler : il est gardé pour toutes les apps de ce Mac, un dossier par version. */
-    private fun swiftJava(): File {
-        val resolved = versions.singleFile
-        if (!resolved.exists()) run(tool("swift-6.4.4-RELEASE/usr/bin/swift").path, "package", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "resolve")
-        val revision = Regex(""""identity" : "swift-java",.*?"revision" : "(\w+)"""", RegexOption.DOT_MATCHES_ALL).find(resolved.readText())?.groupValues?.get(1)
-            ?: throw GradleException("swift-java n'est pas dans $resolved")
-        val cached = caches.resolve("swift-java-$revision-swift-6.4.4-${System.getProperty("os.arch")}")
-        if (cached.exists()) return cached
-
-        logger.lifecycle("Première fois sur ce Mac : swift-java se compile, plusieurs minutes")
-        val built = build("--product", "swift-java").resolve("swift-java")
-        // Rempli à côté puis mis en place d'un coup : une compilation coupée, ou deux à la fois, ne laissent pas de cache à moitié fait.
-        caches.mkdirs()
-        val draft = Files.createTempDirectory(caches.toPath(), "brouillon").toFile()
-        try {
-            built.copyTo(draft.resolve("swift-java")).setExecutable(true)
-            // Ce que swift-java sait déjà traduire, et qu'il relit à chaque import.
-            val sources = scratch.resolve("checkouts/swift-java/Sources")
-            sources.resolve("SwiftJava/swift-java.config").copyTo(draft.resolve("SwiftJava.config"))
-            sources.resolve("JavaStdlib/JavaUtil/swift-java.config").copyTo(draft.resolve("JavaUtil.config"))
-            if (!draft.renameTo(cached) && !cached.exists()) throw GradleException("Impossible d'écrire $cached")
-        } finally { draft.deleteRecursively() }
-        return cached
-    }
-
     @TaskAction fun run() {
         // SwiftPM refuse un paquet où il manque le dossier d'un module.
         modules.get().keys.forEach { sources.get().asFile.resolve(it).mkdirs() }
-        val swiftJava = swiftJava()
+        val swiftJava = swiftJavaTool()
         val done = mutableMapOf<String, File>()
         // Le Kotlin de l'app d'abord : les autres modules reprennent ses classes.
         for ((module, coordinates) in modules.get().entries.sortedBy { it.value != "app" }) {
@@ -152,7 +126,7 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
         // Retirer une classe peut casser celles qui en parlent : plusieurs tours, mais pas sans fin.
         repeat(8) {
             val messages = ByteArrayOutputStream()
-            if (run(tool("swift-6.4.4-RELEASE/usr/bin/swift").path, "build", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", "release", *android, "--target", module,
+            if (run(tool("swift-6.4.4-RELEASE/usr/bin/swift").path, "build", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", "release", *android(), "--target", module,
                     output = messages, errors = messages, mayFail = true) == 0) return removed
             val text = messages.toString().replace(Regex("\u001B(\\[[0-9;]*m|\\]8;;[^\u001B]*\u001B\\\\)"), "")
             // Une erreur dans une macro ne donne pas la ligne du fichier, sinon dans l'extrait qui la suit.

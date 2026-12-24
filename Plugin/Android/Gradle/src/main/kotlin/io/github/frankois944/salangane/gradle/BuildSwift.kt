@@ -19,7 +19,7 @@ abstract class BuildSwift @Inject constructor(processes: ExecOperations) : Swift
     @get:OutputDirectory abstract val output: DirectoryProperty
 
     @TaskAction fun build() {
-        val built = build(*android)
+        val built = build(*android())
         val llvm = tool("android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64")
         val folder = output.get().asFile.resolve("arm64-v8a")
         folder.mkdirs()
