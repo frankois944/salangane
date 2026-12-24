@@ -5,7 +5,6 @@ Des écrans SwiftUI écrits une fois : le vrai SwiftUI sur toutes les plateforme
 ## Commandes
 
 ```bash
-cd Exemple && xcodegen generate      # après avoir ajouté, déplacé ou supprimé un fichier
 xcodebuild -project Exemple/Exemple.xcodeproj -scheme Exemple -destination 'generic/platform=iOS Simulator' build
 # les autres : -scheme Exemple avec 'generic/platform=macOS', 'tvOS Simulator' ou 'visionOS Simulator', et -scheme ExempleMontre avec 'watchOS Simulator'.
 # Si Xcode ne propose pas la destination (simulateur absent) : -target Exemple -sdk appletvsimulator, xrsimulator, macosx, ou -target ExempleMontre -sdk watchsimulator
@@ -51,7 +50,9 @@ cd Exemple && swift package --disable-sandbox deploy-android    # compile tout, 
 - Les extensions au bas du `Package.swift` d'une app viennent de `Plugin/DeployAndroid/Template/Extensions.swift` : c'est lui qu'on change, `deploy-android` recopie. Ajouter plutôt que renommer, sinon les apps existantes doivent corriger leur manifeste.
 - `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
 - Le `Package.swift` de la racine dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
-- Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` de `project.yml`, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`passSettings: false`), qui tromperaient la compilation.
+- Le projet Xcode est au format JSON (`Exemple.xcodeproj/project.xcproj`), sans XcodeGen : il se change dans Xcode ou à la main. `Sources` y est un dossier synchronisé, sans groupe ni référence : un fichier ajouté est pris tout seul.
+- Un nouveau dossier de plateforme demande un réglage `DOSSIER_…` dans ce projet, ajouté à `EXCLUDED_SOURCE_FILE_NAMES`, sinon toutes les apps d'Apple le compilent. Une étoile ne traverse pas les sous-dossiers : il y en a une série par niveau, jusqu'à quatre.
+- Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` du projet Xcode, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`pass-build-settings-in-environment`), qui tromperaient la compilation.
 - `.kotlin(…)` de `Package.swift` : les plugins SwiftPM ne voient pas ce réglage, seul `swift package dump-package` le rend. Gradle le relit à chaque compilation.
 - Un nouveau contournement s'ajoute au tableau « Workarounds » de `README.md`, avec ce que le développeur en voit.
 - Les rappels passent par un `Proxy` Java (`Rappel.kt`) qui renvoie tout à une fonction Swift, connue par son numéro (`Rappels.swift`). Kotlin l'oublie dans `finalize`, sans quoi elle resterait en mémoire.
