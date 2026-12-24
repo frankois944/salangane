@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The screens the list leads to.
 enum Destination: Hashable, CaseIterable {
-    case drawing, animation, scrolling
+    case drawing, animation, scrolling, firestore
 }
 
 struct Home: View {
@@ -27,6 +27,7 @@ struct Home: View {
                     NavigationLink("A drawing", value: Destination.drawing)
                     NavigationLink("An animation", value: Destination.animation)
                     NavigationLink("Scrolling", value: Destination.scrolling)
+                    NavigationLink("Firestore", value: Destination.firestore)
                     Button("Open a sheet") { showsSheet = true }
                 }
                 Section("Specific to each platform") {
@@ -43,6 +44,7 @@ struct Home: View {
                 case .drawing: Drawing()
                 case .animation: Motion()
                 case .scrolling: Scrolling()
+                case .firestore: FirestoreDemo()
                 }
             }
             .onAppear { if battery == nil { platform.watchBattery { battery = $0 } } }
