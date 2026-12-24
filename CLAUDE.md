@@ -48,6 +48,8 @@ cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # la même compi
 - `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
 - `Swift/Package.swift` dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
 - Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` de `project.yml`, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`passSettings: false`), qui tromperaient la compilation.
+- `.kotlin(…)` de `Package.swift` : les plugins SwiftPM ne voient pas ce réglage, seul `swift package dump-package` le rend. Gradle le relit à chaque compilation.
+- Un nouveau contournement s'ajoute au tableau « Les contournements » de `README.md`, avec ce que le développeur en voit.
 - Les rappels passent par un `Proxy` Java (`Rappel.kt`) qui renvoie tout à une fonction Swift, connue par son numéro (`Rappels.swift`). Kotlin l'oublie dans `finalize`, sans quoi elle resterait en mémoire.
 - Une fonction Kotlin appelée par Swift et qui peut échouer porte `@Throws`, sinon l'erreur ferme l'app.
 - Les symboles d'Apple n'ont pas le droit de sortir de ses appareils : un nouveau se redessine dans `Symboles.swift`.
