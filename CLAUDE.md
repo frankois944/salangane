@@ -5,21 +5,21 @@ Des écrans SwiftUI écrits une fois : le vrai SwiftUI sur toutes les plateforme
 ## Commandes
 
 ```bash
-cd Exemple/Apple && xcodegen generate      # après avoir ajouté, déplacé ou supprimé un fichier
-xcodebuild -project Exemple/Apple/Exemple.xcodeproj -scheme Exemple -destination 'generic/platform=iOS Simulator' build
+cd Exemple && xcodegen generate      # après avoir ajouté, déplacé ou supprimé un fichier
+xcodebuild -project Exemple/Exemple.xcodeproj -scheme Exemple -destination 'generic/platform=iOS Simulator' build
 # les autres : -scheme Exemple avec 'generic/platform=macOS', 'tvOS Simulator' ou 'visionOS Simulator', et -scheme ExempleMontre avec 'watchOS Simulator'.
 # Si Xcode ne propose pas la destination (simulateur absent) : -target Exemple -sdk appletvsimulator, xrsimulator, macosx, ou -target ExempleMontre -sdk watchsimulator
-cd Exemple/Android && swift package --disable-sandbox deploy-android    # compile tout, installe et ouvre ; --build-only pour compiler seulement
+cd Exemple && swift package --disable-sandbox deploy-android    # compile tout, installe et ouvre ; --build-only pour compiler seulement
 ```
 
-`Exemple/Android/local.properties` dit où sont les outils Swift (`outils.swift`). Demander avant de télécharger un outil ou une bibliothèque. Il n'y a pas encore de tests : tout changement s'essaie des deux côtés, à l'écran.
+`Exemple/local.properties` dit où sont les outils Swift (`outils.swift`). Demander avant de télécharger un outil ou une bibliothèque. Il n'y a pas encore de tests : tout changement s'essaie des deux côtés, à l'écran.
 
 ## Règles
 
-- Un fichier de `Exemple/Commun` ne change jamais pour arranger Android. S'il ne compile pas, ou s'affiche autrement, c'est dans `Swift/` que ça se corrige. C'est toute la promesse du projet.
+- Un fichier de `Exemple/Sources/Common` ne change jamais pour arranger Android. S'il ne compile pas, ou s'affiche autrement, c'est dans `Swift/` que ça se corrige. C'est toute la promesse du projet.
 - Le code commun compile sur toutes les plateformes d'Apple et sur Android : après l'avoir changé, les compiler toutes.
-- Les écrans n'ont pas de `#if` : ce que SwiftUI n'a pas partout chez Apple va dans `Commun/Adaptations.swift`. Une taille fixe doit tenir sur une montre.
-- Ce qui est propre à une plateforme va dans son dossier `Propre`, derrière le protocole `Plateforme` : l'équivalent de expect/actual.
+- Les écrans n'ont pas de `#if` : ce que SwiftUI n'a pas partout chez Apple va dans `Common/Adaptations.swift`. Une taille fixe doit tenir sur une montre.
+- Ce qui est propre à une plateforme va dans son dossier de `Exemple/Sources` (`iOS`, `macOS`, `Android`… ; `Apple` pour toutes celles d'Apple), derrière le protocole `Plateforme` : l'équivalent de expect/actual.
 - Importer du Kotlin et du Java dans Swift est au cœur du projet, comme `cinterop` en KMP. Il passe par `swift-java` (tâche `importKotlin`), et non par du JNI écrit à la main, réservé au moteur.
 - Pas de script à lancer à la main : tout part de `swift package`, et ce qui se compile est dans les tâches Gradle.
 - `Swift/` et `Kotlin/` ne connaissent aucune app : ni nom, ni langue, ni taille, ni police. Ce qui dépend de l'app se règle (`PageSwiftUI`).
@@ -52,7 +52,7 @@ cd Exemple/Android && swift package --disable-sandbox deploy-android    # compil
 - Le `Package.swift` de la racine dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
 - Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` de `project.yml`, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`passSettings: false`), qui tromperaient la compilation.
 - `.kotlin(…)` de `Package.swift` : les plugins SwiftPM ne voient pas ce réglage, seul `swift package dump-package` le rend. Gradle le relit à chaque compilation.
-- Un nouveau contournement s'ajoute au tableau « Les contournements » de `README.md`, avec ce que le développeur en voit.
+- Un nouveau contournement s'ajoute au tableau « Workarounds » de `README.md`, avec ce que le développeur en voit.
 - Les rappels passent par un `Proxy` Java (`Rappel.kt`) qui renvoie tout à une fonction Swift, connue par son numéro (`Rappels.swift`). Kotlin l'oublie dans `finalize`, sans quoi elle resterait en mémoire.
 - Une fonction Kotlin appelée par Swift et qui peut échouer porte `@Throws`, sinon l'erreur ferme l'app.
 - Les symboles d'Apple n'ont pas le droit de sortir de ses appareils : un nouveau se redessine dans `Symboles.swift`.
@@ -60,5 +60,6 @@ cd Exemple/Android && swift package --disable-sandbox deploy-android    # compil
 
 ## Style
 
+- `README.md` est en anglais.
 - Commentaires en français, simples, qui disent pourquoi et non quoi. Pas de jargon inutile.
 - Aucun jeton, clé ni chemin personnel dans le dépôt.
