@@ -23,6 +23,7 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - Importing Kotlin and Java into Swift is at the heart of the project, like `cinterop` in KMP. It goes through `swift-java` (task `importKotlin`), not through hand-written JNI, which is reserved for the engine. The app's Kotlin arrives in the `KotlinImporter` module, an Android library in its own (`Firestore`).
 - No script to run by hand to make an app: everything starts from `swift package`, and what gets built is in the Gradle tasks. The only exception is `swift-java.sh`, for whoever maintains the project.
 - This file is updated with every feature added or changed, in the same commit: what it says must always be true.
+- The Xcode project (`Example.xcodeproj/project.xcproj`, in JSON) is the reference for the resources and their settings: Android follows it, never the other way round. It does not list files one by one: what counts is the `Sources` folder, minus its exclusions (`EXCLUDED_SOURCE_FILE_NAMES`). A setting that changes what the code can write must have the same effect on Android, as `STRING_CATALOG_GENERATE_SYMBOLS` does.
 - `Plugin/` knows no app: no name, language, size or font. What depends on the app is a setting (`SwiftUIPage`).
 - At the root, only `Package.swift`, `swift-java.sh`, `Example/`, `Plugin/` and the usual files of a repository. All the code of the tool goes in `Plugin/`.
 - The developer of an app only writes `Package.swift`, their Swift and their Kotlin. Nothing from Gradle in an app: the logic goes in `Plugin/Android/Gradle/`, the project is written by `AndroidProject.swift`.
@@ -38,6 +39,7 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - Swift only calls Kotlin (`AndroidSystem.kt`) from the main thread.
 - Translated texts are in `SalanganeTexts`, apart from `SwiftUI`: a module without screens only imports Foundation. In the app's `Package.swift`, it asks for the `SalanganeTexts` product and the `SalanganeOverrides` plugin. The reference is Apple's Foundation: `locale:` only changes the numbers and the plural rule, only `LocalizedStringResource.locale` changes the language, and a missing translation shows the key.
 - Plurals (`Plurals.swift`) follow the rules of ICU, the library Android's Foundation already contains (`_FoundationICU`), as on Apple's side: every language works, with no table to maintain. A `zero` written in the catalog is used in every language.
+- Typed keys (`Text(.sheetHint)`) are written by Xcode's own tool, `xcstringstool`, which `Plugin/AddOverrides` calls for the catalogs that have keys added by hand (`"extractionState" : "manual"`): only those need Xcode. Only the app's module has them, because only its catalogs reach the device. Without an Xcode project next to `Package.swift`, they are always written.
 - The Swift app lives as long as the process. Android can recreate the page (language, memory): the new one finds the same `Host`, and the numbers of the texts (`Texts`) must stay valid.
 
 ## Pitfalls already met
@@ -47,6 +49,7 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - `UserDefaults` crashes on Android when writing some lists: `SavedDefaults` replaces it.
 - A name declared in the app's module wins over Foundation's; in another module, it would be ambiguous. That is why `Plugin/Android/Overrides` is compiled inside the app, copied by the build plugin `Plugin/AddOverrides` (product `SalanganeOverrides`), which `androidSettings` asks for: the app has nothing to declare. A quick test is misleading: on a Mac, or with a member that only our type has, the ambiguity does not show.
 - The device's languages come from `LocaleList.getDefault()`: the list in `resources.configuration` is reordered according to the translations of the Android libraries, and Welsh became English.
+- SwiftPM from swift.org points `DEVELOPER_DIR` at itself: a build plugin that calls `xcrun` must first forget it.
 - A function in `Overrides` only hides Foundation's with exactly the same signature: otherwise both remain, and the call is ambiguous (`NSLocalizedString`).
 - A closed page must no longer ask for frames: it would swallow the first drawing of the next one, which would stay empty (`Screen.onDetachedFromWindow`).
 - A module named after one of Apple's misleads `canImport` in every library built with it: `os` made `swift-java` fail. Hence its separate product, `SalanganeOS`. `UIKit`, `SwiftUI` and `CoreGraphics` can do the same with others.

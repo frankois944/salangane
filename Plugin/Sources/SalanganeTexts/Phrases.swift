@@ -24,7 +24,12 @@ public struct Phrase: Hashable, Sendable, ExpressibleByStringInterpolation {
         public mutating func appendInterpolation(_ value: String) { add("%@", .text(value)) }
         public mutating func appendInterpolation(_ value: Substring) { add("%@", .text(String(value))) }
         public mutating func appendInterpolation(_ value: Int) { add("%lld", .int(value)) }
-        public mutating func appendInterpolation(_ value: Double) { add("%lf", .double(value)) }
+        // The type of the number is part of the key: "%d" for an `Int32`, "%llu" for a `UInt`…
+        public mutating func appendInterpolation<N: BinaryInteger>(_ value: N) { appendInterpolation(value, specifier: (value.bitWidth > 32 ? "%ll" : "%") + (N.isSigned ? "d" : "u")) }
+        public mutating func appendInterpolation<N: BinaryFloatingPoint>(_ value: N) { appendInterpolation(value, specifier: N.self == Float.self ? "%f" : "%lf") }
+        /// "%.2f"… as written in the catalog.
+        public mutating func appendInterpolation<N: BinaryInteger>(_ value: N, specifier: String) { add(specifier, Int(exactly: value).map(Argument.int) ?? .text("\(value)")) }
+        public mutating func appendInterpolation<N: BinaryFloatingPoint>(_ value: N, specifier: String) { add(specifier, .double(Double(value))) }
         public mutating func appendInterpolation(_ value: Phrase) { add("%@", .phrase(value, table: nil)) }
         public mutating func appendInterpolation(_ value: LocalizedStringResource) { add("%@", .phrase(value.phrase, table: value.table)) }
         public mutating func appendInterpolation<F: FormatStyle>(_ value: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String { add("%@", .formatted(Formatted { format.locale($0).format(value) })) }

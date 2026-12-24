@@ -59,6 +59,8 @@ struct ExampleSheet: View {
         VStack(spacing: 24) {
             Image(systemName: "sparkles").font(.system(size: 60)).foregroundStyle(.orange)
             Text("A sheet").font(.title.bold())
+            // A typed key: "sheet.hint" in the catalog. A misspelled one does not build.
+            Text(.sheetHint)
             Text("The button was used \(count) times.").foregroundStyle(.secondary)
             Button("Reset") { count = 0 }.buttonStyle(.bordered)
             Button("Close") { dismiss() }.buttonStyle(.borderedProminent)

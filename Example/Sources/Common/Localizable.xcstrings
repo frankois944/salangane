@@ -89,6 +89,18 @@
     "Scrolling" : {
 
     },
+    "sheet.hint" : {
+      "comment" : "Under the title of the sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Written once, for every platform."
+          }
+        }
+      }
+    },
     "Specific to each platform" : {
 
     },
