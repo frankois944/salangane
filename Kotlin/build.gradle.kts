@@ -6,7 +6,7 @@ android {
     namespace = "io.github.frankois944.salangane"
     compileSdk = 37
     defaultConfig {
-        minSdk = 28
+        minSdk = 24
         consumerProguardFiles("proguard.pro")
     }
 }

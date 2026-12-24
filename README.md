@@ -19,7 +19,21 @@ C'est une ébauche qui marche, pas un produit. Ce qui a été essayé, et rien d
 - **Mac** : une vraie app Mac, sans Catalyst, ouverte sous macOS 27.3 ; la liste et le dessin y marchent.
 - **iPhone** : compilé avec l'iPad, jamais ouvert.
 - **Apple TV, Apple Watch, Vision Pro** : compilés pour leurs simulateurs, jamais ouverts.
-- **Android** : dans deux émulateurs sous Android 17, une tablette et un téléphone. Jamais sur un vrai appareil, ni sur une version plus ancienne (le minimum déclaré est Android 9).
+- **Android** : dans deux émulateurs sous Android 17, une tablette et un téléphone. Jamais sur un vrai appareil, ni sur une version plus ancienne.
+
+### Les versions minimales
+
+| | Minimum déclaré | Ce qui empêche de descendre |
+|---|---|---|
+| iPhone, iPad | iOS 16 | `NavigationStack`, dont l'exemple se sert |
+| Mac, Apple TV, Apple Watch, Vision Pro | macOS 13, tvOS 16, watchOS 9, visionOS 1 | les versions sœurs d'iOS 16 |
+| Android | Android 7 (API 24) | la lecture des langues de l'appareil |
+
+Tout compile avec ces minimums, et `lint` ne trouve aucun appel Android trop récent. Mais rien n'a encore tourné sur un système aussi ancien.
+
+- Chez Apple, le minimum est celui de l'app : un écran qui se sert d'une nouveauté de SwiftUI le remonte.
+- Avant Android 9, la police du système n'a que six épaisseurs, et les autres polices que le normal et le gras.
+- Avant Android 9, Android peut dessiner des tracés moins nets quand ils sont agrandis, et tout l'écran l'est.
 
 ## Structure
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compile pour Android (ARM 64 bits, Android 9 au minimum) le paquet Swift d'une app :
+# Compile pour Android (ARM 64 bits, Android 7 au minimum) le paquet Swift d'une app :
 #   construire.sh <dossier du paquet> <nom de sa bibliothèque> <dossier de sortie>
 #
 # OUTILS_ANDROID dit où sont les trois outils qu'il faut :
@@ -20,7 +20,7 @@ done
 macros=$PWD/.build/macros/libEntryMacros.dylib
 Macros/construire.sh "$outils/swift-6.4.4-RELEASE/usr" "$macros"
 
-options=(--package-path "$paquet" -c release --swift-sdks-path "$outils/sdk" --swift-sdk swift-6.4.4-RELEASE_android --triple aarch64-unknown-linux-android28
+options=(--package-path "$paquet" -c release --swift-sdks-path "$outils/sdk" --swift-sdk swift-6.4.4-RELEASE_android --triple aarch64-unknown-linux-android24
     --static-swift-stdlib -Xswiftc -load-plugin-library -Xswiftc "$macros" -Xswiftc -enforce-exclusivity=unchecked)
 "$swift" build "${options[@]}"
 produit=$("$swift" build "${options[@]}" --show-bin-path)/lib$nom.so

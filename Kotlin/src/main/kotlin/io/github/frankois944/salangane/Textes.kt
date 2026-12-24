@@ -3,6 +3,7 @@ package io.github.frankois944.salangane
 import android.content.res.AssetManager
 import android.graphics.Canvas
 import android.graphics.Typeface
+import android.os.Build
 import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
@@ -68,8 +69,24 @@ internal class Textes(private val fichiers: AssetManager) {
     }
 
     fun police(epaisseur: Int, style: Int): Typeface = polices.getOrPut(epaisseur + style * 1_024) {
-        val base = rapportees[style shr 8] ?: if (style and 8 != 0) Typeface.SERIF else Typeface.SANS_SERIF
-        Typeface.create(base, epaisseur, style and 1 != 0)
+        val rapportee = rapportees[style shr 8]
+        val serif = style and 8 != 0
+        val italique = style and 1 != 0
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(rapportee ?: if (serif) Typeface.SERIF else Typeface.SANS_SERIF, epaisseur, italique)
+        else ancienne(rapportee, serif, epaisseur, italique)
+    }
+
+    /** Avant Android 9, une épaisseur ne se demande pas par un nombre : la police du système en a six, sous des noms à part, et les autres n'ont que le gras. */
+    private fun ancienne(rapportee: Typeface?, serif: Boolean, epaisseur: Int, italique: Boolean): Typeface {
+        val penche = if (italique) Typeface.ITALIC else Typeface.NORMAL
+        if (rapportee == null && !serif) when {
+            epaisseur < 200 -> return Typeface.create("sans-serif-thin", penche)
+            epaisseur < 350 -> return Typeface.create("sans-serif-light", penche)
+            epaisseur in 450..549 -> return Typeface.create("sans-serif-medium", penche)
+            epaisseur >= 800 -> return Typeface.create("sans-serif-black", penche)
+        }
+        val gras = if (italique) Typeface.BOLD_ITALIC else Typeface.BOLD
+        return Typeface.create(rapportee ?: if (serif) Typeface.SERIF else Typeface.SANS_SERIF, if (epaisseur >= 550) gras else penche)
     }
 
     private class Style(val taille: Float, val police: Typeface, val memeLargeur: Boolean, val couleur: Int) : MetricAffectingSpan() {
