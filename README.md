@@ -29,10 +29,9 @@ Swift/            le paquet Swift réutilisable, pour Android seulement
   Sources/…             CoreGraphics, Charts, UIKit, os : juste ce qu'il faut autour (`os` se demande à part : produit `SalanganeOS`)
   Sources/PontAndroid   le passage entre Swift et Kotlin
   Sources/SalanganeKotlin   les rappels de Kotlin vers Swift, et `suspend`
-  Macros                @Entry et #Preview
+  Sources/EntryMacros   @Entry et #Preview
+  Plugins               la commande `swift package deploy-android`
   Remplacements         ce qui remplace un nom de Foundation, compilé dans l'app
-  construire.sh         compile le paquet d'une app pour Android
-  importer.sh           fait entrer du Kotlin et du Java dans Swift
 Kotlin/           la bibliothèque Android (module Gradle) : dessins, textes, clavier, page
 Exemple/
   Commun/               les écrans, les mêmes fichiers des deux côtés
@@ -84,7 +83,7 @@ appareil.getModele()
 
 Ce Swift-là va dans `Propre/`, l'équivalent d'`androidMain`. Les écrans communs n'en voient que le protocole `Plateforme` : un `import KotlinImporte` dans `Commun/` ne compilerait pas chez Apple.
 
-Gradle fait le reste (tâche `importKotlin`) : il donne à `Swift/importer.sh` les classes de l'app, d'Android et de toutes les bibliothèques. Ce qui n'a pas pu entrer est noté dans `KotlinImporte/Genere/journal.txt`. Une classe entre aussi avec les fonctions dont les types sont dans la liste ; les autres sont laissées de côté.
+Gradle fait le reste (tâche `importKotlin`) : il donne à swift-java les classes de l'app, d'Android et de toutes les bibliothèques. Ce qui n'a pas pu entrer est noté dans `KotlinImporte/Genere/journal.txt`. Une classe entre aussi avec les fonctions dont les types sont dans la liste ; les autres sont laissées de côté.
 
 **Une bibliothèque tierce** s'importe pareil : l'ajouter dans Gradle, puis nommer ses classes. Essayé avec Firestore 27.3.0, dans l'émulateur et sans réseau : ouvrir Firebase, écrire un document, le relire, attraper une erreur, suivre un document avec un écouteur. Cet essai n'est pas resté dans l'exemple. Jamais essayé avec un vrai projet Firebase.
 
@@ -135,31 +134,43 @@ object Attente {
 }
 ```
 
-La première compilation télécharge et construit swift-java : une dizaine de minutes. Les suivantes sont rapides.
+La première compilation télécharge et construit swift-java : une dizaine de minutes. L'outil est ensuite gardé dans `~/Library/Caches/Salangane`, un dossier par version, et sert à toutes les apps du Mac. La bibliothèque swift-java et les macros, elles, se compilent une fois par app. Les compilations suivantes sont rapides : une dizaine de secondes ici, quand rien n'a changé, installation comprise.
 
 ## Construire l'exemple
 
 **Apple** : ouvrir `Exemple/Apple/Exemple.xcodeproj`. La cible `Exemple` sert à tout, sauf à la montre, qui a la sienne (`ExempleMontre`). Il est généré par [XcodeGen](https://github.com/yonaskolb/XcodeGen) : après avoir ajouté un fichier, lancer `xcodegen generate` dans `Exemple/Apple`.
 
-**Android** : il faut, dans un même dossier, le Swift 6.4.4 de swift.org (`swift-6.4.4-RELEASE`), son SDK pour Android (`sdk`) et le NDK r30 (`android-ndk-r30`). Dire où dans `Exemple/Android/local.properties`, qui reste hors du dépôt :
+**Android** : il faut, dans un même dossier, le Swift 6.4.4 de swift.org (`swift-6.4.4-RELEASE`), son SDK pour Android (`sdk`) et le NDK r30 (`android-ndk-r30`). Essayé avec Java 17 et 21. Dire où sont ces outils dans `Exemple/Android/local.properties`, qui reste hors du dépôt :
 
 ```
 sdk.dir=/chemin/vers/Android/sdk
 outils.swift=/chemin/vers/ces/trois/outils
 ```
 
-Puis, dans `Exemple/Android` :
+Puis, dans `Exemple/Android/ecrans`, une seule commande compile tout, installe l'app et l'ouvre :
 
 ```bash
-./gradlew :app:assembleDebug
+swift package --disable-sandbox deploy-android
 ```
+
+| Option | Effet |
+|---|---|
+| `--build-only` | compile sans installer |
+| `--device <nom>` | choisit l'appareil, s'il y en a plusieurs |
+| `--project <dossier>` | le projet Gradle ; sinon, le premier trouvé en remontant depuis le paquet |
+| `--module <nom>` | le module de l'app dans Gradle ; sinon, `app` |
+| `-- <options>` | le reste va à Gradle, par exemple `-- --offline` |
+
+`--disable-sandbox` est obligatoire : Gradle écrit hors du paquet, ce que SwiftPM interdit à ses plugins. Sans lui, la commande s'arrête et le rappelle.
+
+La commande lance Gradle, qui lance lui-même SwiftPM et swift-java. `./gradlew :app:assembleDebug`, dans `Exemple/Android`, fait donc la même compilation.
 
 Seuls les Mac peuvent compiler pour l'instant, et seulement pour les processeurs ARM 64 bits.
 
 ## S'en servir dans une autre app
 
-1. Un paquet Swift dont la cible dépend de `Salangane` et contient les écrans, un `@main struct … : App`, et un lien vers `Swift/Remplacements`. Voir `Exemple/Android/ecrans`.
-2. Dans Gradle, le module `Kotlin/` et les tâches `importKotlin` et `buildSwift` de `Exemple/Android/app/build.gradle.kts`.
+1. Un paquet Swift dont la cible dépend de `Salangane` et contient les écrans, un `@main struct … : App`, et un lien vers `Swift/Remplacements`. Voir `Exemple/Android/ecrans`. La commande `deploy-android` vient avec `Salangane`.
+2. Dans Gradle, le module `Kotlin/` et les tâches `importKotlin`, `buildSwift` et `copyResources` de `Exemple/Android/app/build.gradle.kts`.
 3. Une page, qui donne le nom de la bibliothèque Swift :
 
 ```kotlin

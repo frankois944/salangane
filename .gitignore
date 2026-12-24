@@ -6,5 +6,5 @@ build/
 local.properties
 xcuserdata/
 DerivedData/
-# Fabriqué par Swift/importer.sh
+# Fabriqué par la tâche Gradle importKotlin
 Genere/

@@ -9,7 +9,8 @@ cd Exemple/Apple && xcodegen generate      # après avoir ajouté, déplacé ou 
 xcodebuild -project Exemple/Apple/Exemple.xcodeproj -scheme Exemple -destination 'generic/platform=iOS Simulator' build
 # les autres : -scheme Exemple avec 'generic/platform=macOS', 'tvOS Simulator' ou 'visionOS Simulator', et -scheme ExempleMontre avec 'watchOS Simulator'.
 # Si Xcode ne propose pas la destination (simulateur absent) : -target Exemple -sdk appletvsimulator, xrsimulator, macosx, ou -target ExempleMontre -sdk watchsimulator
-cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # compile aussi le Swift
+cd Exemple/Android/ecrans && swift package --disable-sandbox deploy-android -- --offline    # compile tout, installe et ouvre ; --build-only pour compiler seulement
+cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # la même compilation, sans SwiftPM devant
 ```
 
 `Exemple/Android/local.properties` dit où sont les outils Swift (`outils.swift`). Demander avant de télécharger un outil ou une bibliothèque. Il n'y a pas encore de tests : tout changement s'essaie des deux côtés, à l'écran.
@@ -20,7 +21,8 @@ cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # compile aussi 
 - Le code commun compile sur toutes les plateformes d'Apple et sur Android : après l'avoir changé, les compiler toutes.
 - Les écrans n'ont pas de `#if` : ce que SwiftUI n'a pas partout chez Apple va dans `Commun/Adaptations.swift`. Une taille fixe doit tenir sur une montre.
 - Ce qui est propre à une plateforme va dans son dossier `Propre`, derrière le protocole `Plateforme` : l'équivalent de expect/actual.
-- Importer du Kotlin et du Java dans Swift est au cœur du projet, comme `cinterop` en KMP. Il passe par `swift-java` (`Swift/importer.sh`), et non par du JNI écrit à la main, réservé au moteur.
+- Importer du Kotlin et du Java dans Swift est au cœur du projet, comme `cinterop` en KMP. Il passe par `swift-java` (tâche `importKotlin`), et non par du JNI écrit à la main, réservé au moteur.
+- Pas de script à lancer à la main : tout part de `swift package`, et ce qui se compile est dans les tâches Gradle.
 - `Swift/` et `Kotlin/` ne connaissent aucune app : ni nom, ni langue, ni taille, ni police. Ce qui dépend de l'app se règle (`PageSwiftUI`).
 - N'écrire dans `README.md` que ce qui a été essayé, et dire où.
 - L'émulateur « Tablette DoReMi » et le simulateur « iPad Tests DoReMi » servent aussi à une autre app : ne pas les arrêter, et vérifier que l'exemple est devant avant d'envoyer un geste.
@@ -41,7 +43,10 @@ cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # compile aussi 
 - Un nom déclaré dans le module de l'app passe avant celui de Foundation ; dans un autre module, il serait ambigu. C'est pourquoi `Swift/Remplacements` se compile dans l'app, par un lien.
 - Une page fermée ne doit plus demander d'image : elle avalerait le premier dessin de la suivante, qui resterait vide (`Ecran.onDetachedFromWindow`).
 - Un module qui porte le nom d'un module d'Apple trompe `canImport` dans toutes les bibliothèques compilées avec : `os` faisait échouer `swift-java`. D'où son produit à part, `SalanganeOS`. `UIKit`, `SwiftUI` et `CoreGraphics` peuvent faire de même avec d'autres.
-- `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version est écrite dans `importer.sh` et dans le `Package.swift` de l'app : les changer ensemble.
+- `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version est écrite dans le `Package.swift` de l'app et dans celui de `Swift/` : les changer ensemble.
+- Gradle compile le Swift dans `ecrans/.build/android` et non dans `.build` : `swift package deploy-android` tient déjà `.build`, et un second SwiftPM y attendrait sans fin.
+- `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
+- `Swift/Package.swift` dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
 - Les rappels passent par un `Proxy` Java (`Rappel.kt`) qui renvoie tout à une fonction Swift, connue par son numéro (`Rappels.swift`). Kotlin l'oublie dans `finalize`, sans quoi elle resterait en mémoire.
 - Une fonction Kotlin appelée par Swift et qui peut échouer porte `@Throws`, sinon l'erreur ferme l'app.
 - Les symboles d'Apple n'ont pas le droit de sortir de ses appareils : un nouveau se redessine dans `Symboles.swift`.

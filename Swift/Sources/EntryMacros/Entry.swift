@@ -1,3 +1,4 @@
+import SwiftCompilerPlugin
 import SwiftSyntax
 import SwiftSyntaxMacros
 
@@ -21,3 +22,5 @@ public struct EntryMacro: AccessorMacro, PeerMacro {
 public struct PreviewMacro: DeclarationMacro {
     public static func expansion(of node: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) throws -> [DeclSyntax] { [] }
 }
+
+@main struct EntryMacros: CompilerPlugin { let providingMacros: [any Macro.Type] = [EntryMacro.self, PreviewMacro.self] }
