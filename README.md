@@ -153,6 +153,8 @@ Puis, dans `Exemple/Android/ecrans`, une seule commande compile tout, installe l
 swift package --disable-sandbox deploy-android
 ```
 
+**Depuis Xcode** : dans `Exemple/Apple/Exemple.xcodeproj`, choisir le schéma `Android` et lancer (⌘R). C'est une cible de type « External Build System », qui appelle cette même commande ; il n'y a pas de script. Les erreurs Swift y arrivent avec leur fichier et leur ligne. Essayé avec `xcodebuild`, pas encore dans la fenêtre de Xcode.
+
 | Option | Effet |
 |---|---|
 | `--build-only` | compile sans installer |

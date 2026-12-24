@@ -42,6 +42,17 @@ targets:
         TARGETED_DEVICE_FAMILY: "4"
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKWatchOnly: YES
+  # Pas une app d'Apple : ⌘R appelle le plugin SwiftPM, qui compile l'app Android, l'installe et l'ouvre.
+  Android:
+    type: ""
+    platform: macOS
+    legacy:
+      toolPath: /usr/bin/xcrun
+      arguments: swift package --disable-sandbox deploy-android
+      workingDirectory: ../Android/ecrans
+      # Les réglages d'Apple (SDKROOT…) tromperaient la compilation pour Android.
+      passSettings: false
 schemes:
   Exemple: { build: { targets: { Exemple: all } } }
   ExempleMontre: { build: { targets: { ExempleMontre: all } } }
+  Android: { build: { targets: { Android: all } } }

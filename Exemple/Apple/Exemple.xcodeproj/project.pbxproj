@@ -94,6 +94,26 @@
 		};
 /* End PBXGroup section */
 
+/* Begin PBXLegacyTarget section */
+		8AFBBA0FFA0A44293E956682 /* Android */ = {
+			isa = PBXLegacyTarget;
+			buildArgumentsString = "swift package --disable-sandbox deploy-android";
+			buildConfigurationList = C0B2D19A29F30AC182B40245 /* Build configuration list for PBXLegacyTarget "Android" */;
+			buildPhases = (
+				5D2CE8F17B2EE35195CE8839 /* Sources */,
+			);
+			buildToolPath = /usr/bin/xcrun;
+			buildWorkingDirectory = ../Android/ecrans;
+			dependencies = (
+			);
+			name = Android;
+			packageProductDependencies = (
+			);
+			passBuildSettingsInEnvironment = 0;
+			productName = Android;
+		};
+/* End PBXLegacyTarget section */
+
 /* Begin PBXNativeTarget section */
 		2C399911FD1C2C74F8330A24 /* Exemple */ = {
 			isa = PBXNativeTarget;
@@ -159,6 +179,7 @@
 			targets = (
 				2C399911FD1C2C74F8330A24 /* Exemple */,
 				A4BA693300C721334103A4A2 /* ExempleMontre */,
+				8AFBBA0FFA0A44293E956682 /* Android */,
 			);
 		};
 /* End PBXProject section */
@@ -198,6 +219,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5D2CE8F17B2EE35195CE8839 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		ABA54C3D2D9E27B1923BE7E5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -228,6 +256,18 @@
 				TARGETED_DEVICE_FAMILY = 4;
 			};
 			name = Debug;
+		};
+		1930B2833A96D9F8C511AC9F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				SDKROOT = macosx;
+			};
+			name = Release;
 		};
 		66C7BBF524A6512A52DF8B87 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -352,6 +392,18 @@
 			};
 			name = Release;
 		};
+		DBF954440F62A516FCDD34D0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
 		F999EFAA6DBA3484FC71A6DF /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -431,6 +483,15 @@
 			buildConfigurations = (
 				F999EFAA6DBA3484FC71A6DF /* Debug */,
 				66C7BBF524A6512A52DF8B87 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C0B2D19A29F30AC182B40245 /* Build configuration list for PBXLegacyTarget "Android" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DBF954440F62A516FCDD34D0 /* Debug */,
+				1930B2833A96D9F8C511AC9F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

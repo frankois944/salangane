@@ -117,7 +117,21 @@ struct DeployAndroid: CommandPlugin {
         let process = Process()
         process.executableURL = tool
         process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
         try process.run()
+        // Sans les couleurs : elles empêchent Xcode de reconnaître une erreur et d'ouvrir le bon fichier.
+        var line = Data()
+        func show() {
+            let text = String(decoding: line, as: UTF8.self).replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+            FileHandle.standardOutput.write(Data(text.utf8))
+            line.removeAll()
+        }
+        while case let data = pipe.fileHandleForReading.availableData, !data.isEmpty {
+            for byte in data { line.append(byte); if byte == 0x0A { show() } }
+        }
+        show()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw Failure("\(tool.lastPathComponent) a échoué (code \(process.terminationStatus))") }
     }
