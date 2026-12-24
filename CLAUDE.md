@@ -47,7 +47,7 @@ cd Exemple/Android && swift package --disable-sandbox deploy-android    # compil
 - `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version n'est écrite que dans le `Package.swift` de la racine.
 - Gradle compile le Swift dans `~/Library/Caches/Salangane`, commun à toutes les apps, et non dans `.build` : `swift package deploy-android` tient déjà `.build`, et un second SwiftPM y attendrait sans fin.
 - Les réglages `ANDROID_…` et `KOTLIN_IMPORT` passent par un réglage du C, réservé à OpenBSD pour que le compilateur ne les lise pas : une apostrophe dans le nom le gênait.
-- Les extensions au bas du `Package.swift` d'une app viennent de `Swift/Modele/Extensions.swift` : c'est lui qu'on change, `deploy-android` recopie. Ajouter plutôt que renommer, sinon les apps existantes doivent corriger leur manifeste.
+- Les extensions au bas du `Package.swift` d'une app viennent de `Swift/Plugins/DeployAndroid/Template/Extensions.swift` : c'est lui qu'on change, `deploy-android` recopie. Ajouter plutôt que renommer, sinon les apps existantes doivent corriger leur manifeste.
 - `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
 - Le `Package.swift` de la racine dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
 - Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` de `project.yml`, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`passSettings: false`), qui tromperaient la compilation.

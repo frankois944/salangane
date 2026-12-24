@@ -39,6 +39,8 @@ let package = Package(
         .target(name: "PontAndroid", dependencies: ["CJNI", "CoreGraphics", "SwiftUI"], path: "Swift/Sources/PontAndroid", swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "SalanganeKotlin", dependencies: [.product(name: "SwiftJavaStatic", package: "swift-java"), .product(name: "JavaUtil", package: "swift-java")], path: "Swift/Sources/SalanganeKotlin", swiftSettings: [.swiftLanguageMode(.v6)]),
         // Aucune permission demandée : Gradle a besoin de plus que ce que SwiftPM sait accorder, d'où `--disable-sandbox`.
-        .plugin(name: "DeployAndroid", capability: .command(intent: .custom(verb: "deploy-android", description: "Compile l'app Android avec Gradle, l'installe et l'ouvre")), path: "Swift/Plugins/DeployAndroid"),
+        .plugin(name: "DeployAndroid", capability: .command(intent: .custom(verb: "deploy-android", description: "Compile l'app Android avec Gradle, l'installe et l'ouvre")), path: "Swift/Plugins/DeployAndroid",
+                // Le modèle est du code pour le `Package.swift` des apps, pas pour le plugin.
+                exclude: ["Template"]),
     ]
 )
