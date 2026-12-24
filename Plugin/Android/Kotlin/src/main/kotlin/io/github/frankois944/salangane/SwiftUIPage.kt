@@ -2,6 +2,7 @@ package io.github.frankois944.salangane
 
 import android.graphics.Color
 import android.os.Bundle
+import android.os.LocaleList
 import android.util.SizeF
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -29,7 +30,8 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
         Salangane.context = applicationContext
         System.loadLibrary(library)
         screen = Screen(this, minimumSize)
-        val languages = resources.configuration.locales
+        // In the order the user chose. The list in `resources` puts first a language the Android libraries are translated into, not ours.
+        val languages = LocaleList.getDefault()
         Bridge.prepare(AndroidSystem(this, screen), library, filesDir.path, cacheDir.path, extractFiles().path, (0 until languages.size()).joinToString(",") { languages[it].toLanguageTag() })
         setContentView(screen)
         screen.setOnApplyWindowInsetsListener { _, insets -> screen.post { screen.measureSpace() }; insets }

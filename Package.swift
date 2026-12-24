@@ -14,7 +14,9 @@ let package = Package(
     // For the macros, which run on the Mac. Without it, SwiftPM targets an old macOS and linking fails (Swift 6.4.4).
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "Salangane", targets: ["SwiftUI", "AndroidBridge", "Charts", "UIKit", "CoreGraphics"]),
+        .library(name: "Salangane", targets: ["SwiftUI", "SalanganeTexts", "AndroidBridge", "Charts", "UIKit", "CoreGraphics"]),
+        // Translated texts alone, for a module without screens. It also needs the `SalanganeOverrides` plugin; its code then only imports Foundation.
+        .library(name: "SalanganeTexts", targets: ["SalanganeTexts"]),
         // Call Kotlin and Java, and answer them. Brings `swift-java`, already built, which the app does not have to declare. An app without Kotlin can skip it.
         .library(name: "SalanganeKotlin", targets: ["SalanganeKotlin"]),
         // Separate: with an `os` module, other libraries (`swift-java`) believe they are on an Apple platform and no longer build.
@@ -30,7 +32,8 @@ let package = Package(
         // `@Entry` and `#Preview`. Builds for the computer, not for Android.
         .macro(name: "EntryMacros", dependencies: ["SwiftSyntaxMac"], path: "Plugin/Sources/EntryMacros"),
         .target(name: "CoreGraphics", path: "Plugin/Sources/CoreGraphics", swiftSettings: old),
-        .target(name: "SwiftUI", dependencies: ["CoreGraphics", "EntryMacros"], path: "Plugin/Sources/SwiftUI", swiftSettings: old),
+        .target(name: "SalanganeTexts", dependencies: ["CoreGraphics"], path: "Plugin/Sources/SalanganeTexts", swiftSettings: old),
+        .target(name: "SwiftUI", dependencies: ["CoreGraphics", "SalanganeTexts", "EntryMacros"], path: "Plugin/Sources/SwiftUI", swiftSettings: old),
         .target(name: "UIKit", dependencies: ["SwiftUI"], path: "Plugin/Sources/UIKit", swiftSettings: old),
         .target(name: "Charts", dependencies: ["SwiftUI"], path: "Plugin/Sources/Charts", swiftSettings: old),
         .target(name: "AndroidBridge", dependencies: ["CJNI", "CoreGraphics", "SwiftUI"], path: "Plugin/Sources/AndroidBridge", swiftSettings: [.swiftLanguageMode(.v6)]),

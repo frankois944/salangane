@@ -52,6 +52,9 @@ extension CGRect {
     }
 }
 
+/// Internet requests, made by Kotlin. It answers only once: the status, or 0 if nothing came.
+public enum Network { nonisolated(unsafe) public static var fetch: @Sendable (_ url: String, _ seconds: Double, _ answer: @escaping @Sendable (Int, Data) -> Void) -> Void = { _, _, answer in answer(0, Data()) } }
+
 /// The app's folders. Kotlin provides them at launch, before anything else.
 public enum Folders { nonisolated(unsafe) public static var files = URL(filePath: "/"), cache = URL(filePath: "/"), resources = URL(filePath: "/") }
 extension URL {

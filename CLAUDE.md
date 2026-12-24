@@ -22,6 +22,7 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - What is specific to a platform goes in its folder of `Example/Sources` (`Android`, with the Kotlin in `Android/Kotlin`; `Apple` for all of Apple's, and inside it `iOS`, `macOS`…; inside `iOS`, `iOSDevice` and `iOSSimulator` if needed), behind the `Platform` protocol: the equivalent of expect/actual.
 - Importing Kotlin and Java into Swift is at the heart of the project, like `cinterop` in KMP. It goes through `swift-java` (task `importKotlin`), not through hand-written JNI, which is reserved for the engine. The app's Kotlin arrives in the `KotlinImporter` module, an Android library in its own (`Firestore`).
 - No script to run by hand to make an app: everything starts from `swift package`, and what gets built is in the Gradle tasks. The only exception is `swift-java.sh`, for whoever maintains the project.
+- This file is updated with every feature added or changed, in the same commit: what it says must always be true.
 - `Plugin/` knows no app: no name, language, size or font. What depends on the app is a setting (`SwiftUIPage`).
 - At the root, only `Package.swift`, `swift-java.sh`, `Example/`, `Plugin/` and the usual files of a repository. All the code of the tool goes in `Plugin/`.
 - The developer of an app only writes `Package.swift`, their Swift and their Kotlin. Nothing from Gradle in an app: the logic goes in `Plugin/Android/Gradle/`, the project is written by `AndroidProject.swift`.
@@ -35,6 +36,8 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - `Bridge.swift` and `Bridge.kt` are tied by their names, Java package included (`io_github_frankois944_salangane`). Renaming the project means changing both.
 - The app's `@main` generates a `main` function, which `Bridge.swift` calls at launch: it stores the app in `Launch.root`.
 - Swift only calls Kotlin (`AndroidSystem.kt`) from the main thread.
+- Translated texts are in `SalanganeTexts`, apart from `SwiftUI`: a module without screens only imports Foundation. In the app's `Package.swift`, it asks for the `SalanganeTexts` product and the `SalanganeOverrides` plugin. The reference is Apple's Foundation: `locale:` only changes the numbers and the plural rule, only `LocalizedStringResource.locale` changes the language, and a missing translation shows the key.
+- Plurals (`Plurals.swift`) follow the rules of ICU, the library Android's Foundation already contains (`_FoundationICU`), as on Apple's side: every language works, with no table to maintain. A `zero` written in the catalog is used in every language.
 - The Swift app lives as long as the process. Android can recreate the page (language, memory): the new one finds the same `Host`, and the numbers of the texts (`Texts`) must stay valid.
 
 ## Pitfalls already met
@@ -43,6 +46,8 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - The eventfd of Dispatch's main queue is drained on every wake-up (`CJNI.c`), otherwise the processor spins for nothing.
 - `UserDefaults` crashes on Android when writing some lists: `SavedDefaults` replaces it.
 - A name declared in the app's module wins over Foundation's; in another module, it would be ambiguous. That is why `Plugin/Android/Overrides` is compiled inside the app, copied by the build plugin `Plugin/AddOverrides` (product `SalanganeOverrides`), which `androidSettings` asks for: the app has nothing to declare. A quick test is misleading: on a Mac, or with a member that only our type has, the ambiguity does not show.
+- The device's languages come from `LocaleList.getDefault()`: the list in `resources.configuration` is reordered according to the translations of the Android libraries, and Welsh became English.
+- A function in `Overrides` only hides Foundation's with exactly the same signature: otherwise both remain, and the call is ambiguous (`NSLocalizedString`).
 - A closed page must no longer ask for frames: it would swallow the first drawing of the next one, which would stay empty (`Screen.onDetachedFromWindow`).
 - A module named after one of Apple's misleads `canImport` in every library built with it: `os` made `swift-java` fail. Hence its separate product, `SalanganeOS`. `UIKit`, `SwiftUI` and `CoreGraphics` can do the same with others.
 - `swift-java` 0.7.0: one `--cp` per path, or it crashes; it needs every library, even indirect ones. Its version is only written in the addresses of the root `Package.swift`: `swift-java.sh` takes the latest one published, or the one given with `--version`.

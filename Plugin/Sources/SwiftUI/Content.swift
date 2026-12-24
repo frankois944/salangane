@@ -4,6 +4,10 @@ import CoreGraphics
 
 public enum TextAlignment: Int, Sendable { case leading, center, trailing }
 
+extension LocalizedStringKey.StringInterpolation {
+    public mutating func appendInterpolation(_ value: Text) { appendInterpolation(value.plain) }
+}
+
 public struct Text: Equatable, Sendable {
     struct Run: Equatable, Sendable { var text: String, font: Font? = nil, color: Color? = nil, weight: Int32? = nil, isItalic = false, hasFixedDigits = false }
     var runs: [Run]
@@ -11,7 +15,8 @@ public struct Text: Equatable, Sendable {
     var timer: Date?
 
     init(plain: String) { runs = [Run(text: plain)] }
-    public init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil) { self.init(plain: key.text(table: tableName.map(Catalog.named) ?? .app)) }
+    public init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: AppBundle? = nil, comment: StaticString? = nil) { self.init(plain: key.text(table: tableName)) }
+    @_disfavoredOverload public init(_ resource: LocalizedStringResource) { self.init(plain: String(localized: resource)) }
     @_disfavoredOverload public init(_ text: some StringProtocol) { self.init(plain: String(text)) }
     public init(verbatim: String) { self.init(plain: verbatim) }
     public init<F: FormatStyle>(_ value: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String { self.init(plain: format.locale(Catalog.locale).format(value)) }

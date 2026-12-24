@@ -1,5 +1,6 @@
 @_exported import CoreGraphics
 @_exported import Observation
+@_exported import SalanganeTexts
 
 // Paths. Android draws and combines them; here, they are only described.
 
