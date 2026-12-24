@@ -103,7 +103,7 @@
 				5D2CE8F17B2EE35195CE8839 /* Sources */,
 			);
 			buildToolPath = /usr/bin/xcrun;
-			buildWorkingDirectory = ../Android/ecrans;
+			buildWorkingDirectory = ../Android;
 			dependencies = (
 			);
 			name = Android;

@@ -9,8 +9,7 @@ cd Exemple/Apple && xcodegen generate      # après avoir ajouté, déplacé ou 
 xcodebuild -project Exemple/Apple/Exemple.xcodeproj -scheme Exemple -destination 'generic/platform=iOS Simulator' build
 # les autres : -scheme Exemple avec 'generic/platform=macOS', 'tvOS Simulator' ou 'visionOS Simulator', et -scheme ExempleMontre avec 'watchOS Simulator'.
 # Si Xcode ne propose pas la destination (simulateur absent) : -target Exemple -sdk appletvsimulator, xrsimulator, macosx, ou -target ExempleMontre -sdk watchsimulator
-cd Exemple/Android/ecrans && swift package --disable-sandbox deploy-android -- --offline    # compile tout, installe et ouvre ; --build-only pour compiler seulement
-cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # la même compilation, sans SwiftPM devant
+cd Exemple/Android && swift package --disable-sandbox deploy-android    # compile tout, installe et ouvre ; --build-only pour compiler seulement
 ```
 
 `Exemple/Android/local.properties` dit où sont les outils Swift (`outils.swift`). Demander avant de télécharger un outil ou une bibliothèque. Il n'y a pas encore de tests : tout changement s'essaie des deux côtés, à l'écran.
@@ -24,6 +23,8 @@ cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # la même compi
 - Importer du Kotlin et du Java dans Swift est au cœur du projet, comme `cinterop` en KMP. Il passe par `swift-java` (tâche `importKotlin`), et non par du JNI écrit à la main, réservé au moteur.
 - Pas de script à lancer à la main : tout part de `swift package`, et ce qui se compile est dans les tâches Gradle.
 - `Swift/` et `Kotlin/` ne connaissent aucune app : ni nom, ni langue, ni taille, ni police. Ce qui dépend de l'app se règle (`PageSwiftUI`).
+- Le développeur d'une app n'écrit que `Package.swift`, son Swift et son Kotlin. Rien de Gradle dans une app : la logique va dans `Gradle/`, le projet est écrit par `AndroidProject.swift`.
+- Tout ce qui est fabriqué reste dans `.build` : `.build/gradle` pour le projet, `.build/Generated` pour le Swift importé. Jamais dans les sources.
 - N'écrire dans `README.md` que ce qui a été essayé, et dire où.
 - L'émulateur « Tablette DoReMi » et le simulateur « iPad Tests DoReMi » servent aussi à une autre app : ne pas les arrêter, et vérifier que l'exemple est devant avant d'envoyer un geste.
 
@@ -44,7 +45,8 @@ cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # la même compi
 - Une page fermée ne doit plus demander d'image : elle avalerait le premier dessin de la suivante, qui resterait vide (`Ecran.onDetachedFromWindow`).
 - Un module qui porte le nom d'un module d'Apple trompe `canImport` dans toutes les bibliothèques compilées avec : `os` faisait échouer `swift-java`. D'où son produit à part, `SalanganeOS`. `UIKit`, `SwiftUI` et `CoreGraphics` peuvent faire de même avec d'autres.
 - `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version est écrite dans le `Package.swift` de l'app et dans celui de `Swift/` : les changer ensemble.
-- Gradle compile le Swift dans `ecrans/.build/android` et non dans `.build` : `swift package deploy-android` tient déjà `.build`, et un second SwiftPM y attendrait sans fin.
+- Gradle compile le Swift dans `~/Library/Caches/Salangane`, commun à toutes les apps, et non dans `.build` : `swift package deploy-android` tient déjà `.build`, et un second SwiftPM y attendrait sans fin.
+- Les réglages `ANDROID_…` et `KOTLIN_IMPORT` sont aussi lus par le compilateur C : pas d'apostrophe ni de guillemet, d'où le codage du nom.
 - `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
 - `Swift/Package.swift` dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
 - Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` de `project.yml`, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`passSettings: false`), qui tromperaient la compilation.
