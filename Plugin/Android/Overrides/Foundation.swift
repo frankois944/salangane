@@ -2,7 +2,7 @@ import CoreGraphics
 import SwiftUI
 import Foundation
 
-// Ce que Foundation range ailleurs, ou n'a pas, sur Android. Ce fichier se compile dans l'app elle-même, par un lien :
+// Ce que Foundation range ailleurs, ou n'a pas, sur Android. Ce fichier se compile dans l'app elle-même, où `Plugin/AddOverrides` le copie :
 // un nom déclaré dans le module de l'app passe avant celui de Foundation, même si l'écran écrit `import Foundation`.
 
 /// `UserDefaults` d'Android plante en écrivant certaines listes.

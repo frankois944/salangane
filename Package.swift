@@ -19,6 +19,8 @@ let package = Package(
         .library(name: "SalanganeKotlin", targets: ["SalanganeKotlin"]),
         // À part : avec un module `os`, d'autres bibliothèques (`swift-java`) se croient chez Apple et ne compilent plus.
         .library(name: "SalanganeOS", targets: ["os"]),
+        // Ce qui passe devant Foundation, ajouté au module de l'app. `androidSettings` le demande tout seul.
+        .plugin(name: "SalanganeOverrides", targets: ["SalanganeOverrides"]),
         // La commande `deploy-android`, offerte à tout paquet qui dépend de celui-ci.
         .plugin(name: "DeployAndroid", targets: ["DeployAndroid"]),
     ],
@@ -38,6 +40,7 @@ let package = Package(
         .target(name: "Charts", dependencies: ["SwiftUI"], path: "Plugin/Sources/Charts", swiftSettings: old),
         .target(name: "PontAndroid", dependencies: ["CJNI", "CoreGraphics", "SwiftUI"], path: "Plugin/Sources/PontAndroid", swiftSettings: [.swiftLanguageMode(.v6)]),
         .target(name: "SalanganeKotlin", dependencies: [.product(name: "SwiftJavaStatic", package: "swift-java"), .product(name: "JavaUtil", package: "swift-java")], path: "Plugin/Sources/SalanganeKotlin", swiftSettings: [.swiftLanguageMode(.v6)]),
+        .plugin(name: "SalanganeOverrides", capability: .buildTool(), path: "Plugin/AddOverrides"),
         // Aucune permission demandée : Gradle a besoin de plus que ce que SwiftPM sait accorder, d'où `--disable-sandbox`.
         .plugin(name: "DeployAndroid", capability: .command(intent: .custom(verb: "deploy-android", description: "Compile l'app Android avec Gradle, l'installe et l'ouvre")), path: "Plugin/DeployAndroid",
                 // Le modèle est du code pour le `Package.swift` des apps, pas pour le plugin.
