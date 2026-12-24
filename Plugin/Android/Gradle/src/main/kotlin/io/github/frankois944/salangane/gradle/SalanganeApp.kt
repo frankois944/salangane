@@ -70,7 +70,7 @@ class SalanganeApp : Plugin<Project> {
             library.set(swift.library)
             swiftPackage.set(screens)
             sources.from(
-                SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Swift")) { exclude(".build/**") },
+                SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Plugin/Sources")), fileTree(SalanganeSettings.root.resolve("Plugin/Android/Remplacements")),
                 screens.asFileTree.matching { include("Package.swift"); include(swift.sources.ifEmpty { listOf("") }.map { "${swift.folder}/$it/**/*.swift".replace("//", "/") }) },
                 importKotlin.map { it.output },
             )

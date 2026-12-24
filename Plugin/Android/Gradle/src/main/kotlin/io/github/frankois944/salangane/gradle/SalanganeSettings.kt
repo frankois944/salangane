@@ -13,7 +13,7 @@ class SalanganeSettings : Plugin<Settings> {
             @Suppress("UnstableApiUsage") repositories { google(); mavenCentral() }
         }
         settings.include(":salangane")
-        settings.project(":salangane").projectDir = root.resolve("Kotlin")
+        settings.project(":salangane").projectDir = root.resolve("Plugin/Android/Kotlin")
     }
 
     companion object {

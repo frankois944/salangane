@@ -16,14 +16,15 @@ cd Exemple && swift package --disable-sandbox deploy-android    # compile tout, 
 
 ## Règles
 
-- Un fichier de `Exemple/Sources/Common` ne change jamais pour arranger Android. S'il ne compile pas, ou s'affiche autrement, c'est dans `Swift/` que ça se corrige. C'est toute la promesse du projet.
+- Un fichier de `Exemple/Sources/Common` ne change jamais pour arranger Android. S'il ne compile pas, ou s'affiche autrement, c'est dans `Plugin/Sources/` que ça se corrige. C'est toute la promesse du projet.
 - Le code commun compile sur toutes les plateformes d'Apple et sur Android : après l'avoir changé, les compiler toutes.
 - Les écrans n'ont pas de `#if` : ce que SwiftUI n'a pas partout chez Apple va dans `Common/Adaptations.swift`. Une taille fixe doit tenir sur une montre.
 - Ce qui est propre à une plateforme va dans son dossier de `Exemple/Sources` (`iOS`, `macOS`, `Android`… ; `Apple` pour toutes celles d'Apple), derrière le protocole `Plateforme` : l'équivalent de expect/actual.
 - Importer du Kotlin et du Java dans Swift est au cœur du projet, comme `cinterop` en KMP. Il passe par `swift-java` (tâche `importKotlin`), et non par du JNI écrit à la main, réservé au moteur.
 - Pas de script à lancer à la main : tout part de `swift package`, et ce qui se compile est dans les tâches Gradle.
-- `Swift/` et `Kotlin/` ne connaissent aucune app : ni nom, ni langue, ni taille, ni police. Ce qui dépend de l'app se règle (`PageSwiftUI`).
-- Le développeur d'une app n'écrit que `Package.swift`, son Swift et son Kotlin. Rien de Gradle dans une app : la logique va dans `Gradle/`, le projet est écrit par `AndroidProject.swift`.
+- `Plugin/` ne connaît aucune app : ni nom, ni langue, ni taille, ni police. Ce qui dépend de l'app se règle (`PageSwiftUI`).
+- À la racine, seulement `Package.swift`, `Exemple/`, `Plugin/` et les fichiers habituels d'un dépôt. Tout le code de l'outil va dans `Plugin/`.
+- Le développeur d'une app n'écrit que `Package.swift`, son Swift et son Kotlin. Rien de Gradle dans une app : la logique va dans `Plugin/Android/Gradle/`, le projet est écrit par `AndroidProject.swift`.
 - Tout ce qui est fabriqué reste dans `.build` : `.build/gradle` pour le projet, `.build/Generated` pour le Swift importé. Jamais dans les sources.
 - N'écrire dans `README.md` que ce qui a été essayé, et dire où.
 - L'émulateur « Tablette DoReMi » et le simulateur « iPad Tests DoReMi » servent aussi à une autre app : ne pas les arrêter, et vérifier que l'exemple est devant avant d'envoyer un geste.
@@ -41,13 +42,13 @@ cd Exemple && swift package --disable-sandbox deploy-android    # compile tout, 
 - Un contenu que SwiftUI appelle en différé (`ForEach`, `GeometryReader`, une feuille) se lit dans `node.tracking`, sinon l'écran ne se refait pas quand une valeur change.
 - L'eventfd de la file principale de Dispatch se vide à chaque réveil (`CJNI.c`), sinon le processeur tourne à vide.
 - `UserDefaults` plante sur Android en écrivant certaines listes : `SavedDefaults` le remplace.
-- Un nom déclaré dans le module de l'app passe avant celui de Foundation ; dans un autre module, il serait ambigu. C'est pourquoi `Swift/Remplacements` se compile dans l'app, par un lien.
+- Un nom déclaré dans le module de l'app passe avant celui de Foundation ; dans un autre module, il serait ambigu. C'est pourquoi `Plugin/Android/Remplacements` se compile dans l'app, par un lien.
 - Une page fermée ne doit plus demander d'image : elle avalerait le premier dessin de la suivante, qui resterait vide (`Ecran.onDetachedFromWindow`).
 - Un module qui porte le nom d'un module d'Apple trompe `canImport` dans toutes les bibliothèques compilées avec : `os` faisait échouer `swift-java`. D'où son produit à part, `SalanganeOS`. `UIKit`, `SwiftUI` et `CoreGraphics` peuvent faire de même avec d'autres.
 - `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version n'est écrite que dans le `Package.swift` de la racine.
 - Gradle compile le Swift dans `~/Library/Caches/Salangane`, commun à toutes les apps, et non dans `.build` : `swift package deploy-android` tient déjà `.build`, et un second SwiftPM y attendrait sans fin.
 - Les réglages `ANDROID_…` et `KOTLIN_IMPORT` passent par un réglage du C, réservé à OpenBSD pour que le compilateur ne les lise pas : une apostrophe dans le nom le gênait.
-- Les extensions au bas du `Package.swift` d'une app viennent de `Swift/Plugins/DeployAndroid/Template/Extensions.swift` : c'est lui qu'on change, `deploy-android` recopie. Ajouter plutôt que renommer, sinon les apps existantes doivent corriger leur manifeste.
+- Les extensions au bas du `Package.swift` d'une app viennent de `Plugin/DeployAndroid/Template/Extensions.swift` : c'est lui qu'on change, `deploy-android` recopie. Ajouter plutôt que renommer, sinon les apps existantes doivent corriger leur manifeste.
 - `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
 - Le `Package.swift` de la racine dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
 - Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` de `project.yml`, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`passSettings: false`), qui tromperaient la compilation.
@@ -56,7 +57,7 @@ cd Exemple && swift package --disable-sandbox deploy-android    # compile tout, 
 - Les rappels passent par un `Proxy` Java (`Rappel.kt`) qui renvoie tout à une fonction Swift, connue par son numéro (`Rappels.swift`). Kotlin l'oublie dans `finalize`, sans quoi elle resterait en mémoire.
 - Une fonction Kotlin appelée par Swift et qui peut échouer porte `@Throws`, sinon l'erreur ferme l'app.
 - Les symboles d'Apple n'ont pas le droit de sortir de ses appareils : un nouveau se redessine dans `Symboles.swift`.
-- Hors ligne, les versions des bibliothèques Android sont fixées dans `Kotlin/build.gradle.kts`, en `api`.
+- Hors ligne, les versions des bibliothèques Android sont fixées dans `Plugin/Android/Kotlin/build.gradle.kts`, en `api`.
 
 ## Style
 
