@@ -70,7 +70,7 @@ class SalanganeApp : Plugin<Project> {
             library.set(swift.library)
             swiftPackage.set(screens)
             sources.from(
-                fileTree(SalanganeSettings.root.resolve("Swift")) { exclude(".build/**") },
+                SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Swift")) { exclude(".build/**") },
                 screens.asFileTree.matching { include("Package.swift", "Sources/**/*.swift") },
                 importKotlin.map { it.output },
             )

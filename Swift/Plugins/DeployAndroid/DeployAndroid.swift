@@ -24,7 +24,7 @@ struct DeployAndroid: CommandPlugin {
         guard options.remainingArguments.isEmpty else { throw Failure("Option inconnue : \(options.remainingArguments.joined(separator: " "))\n\n\(Self.usage)") }
 
         let package = context.package.directoryURL
-        guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL.deletingLastPathComponent() else { throw Failure("Ce paquet ne dépend pas de Salangane") }
+        guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL else { throw Failure("Ce paquet ne dépend pas de Salangane") }
         try checkSandbox(package)
         let project = try AndroidProject(package: package, salangane: salangane, description: read(URL(filePath: "/usr/bin/env"), [
             // À part : cette commande tient déjà `.build`.

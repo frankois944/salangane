@@ -8,9 +8,7 @@ let package = Package(
     name: "Ecrans",
     products: [.library(name: "Exemple", type: .dynamic, targets: ["Exemple"])],
     dependencies: [
-        .package(name: "Salangane", path: "../../Swift"),
-        // Le module et l'outil qui importe Kotlin (tâche Gradle `importKotlin`).
-        .package(url: "https://github.com/swiftlang/swift-java", exact: "0.7.0"),
+        .package(name: "Salangane", path: "../.."),
     ],
     targets: [
         .target(name: "Exemple", dependencies: ["KotlinImporte", "Firestore", .product(name: "Salangane", package: "Salangane"), .product(name: "SalanganeKotlin", package: "Salangane")], exclude: ["Commun/Localizable.xcstrings", "Kotlin"],
@@ -30,7 +28,7 @@ extension Target {
         // Le Swift fabriqué reste caché dans `.build`. SwiftPM refuse un module sans dossier, et le sien se remplit plus tard.
         let folder = ".build/Generated/\(name)"
         try? FileManager.default.createDirectory(atPath: "\(Context.packageDirectory)/\(folder)", withIntermediateDirectories: true)
-        return .target(name: name, dependencies: (libraries.isEmpty ? [] : ["KotlinImporte"]) + [.product(name: "SwiftJavaStatic", package: "swift-java"), .product(name: "JavaUtil", package: "swift-java"), .product(name: "SalanganeKotlin", package: "Salangane")],
+        return .target(name: name, dependencies: (libraries.isEmpty ? [] : ["KotlinImporte"]) + [.product(name: "SalanganeKotlin", package: "Salangane")],
                        path: folder, cSettings: (libraries.isEmpty ? ["app"] : libraries).map { .define("KOTLIN_IMPORT", to: $0) }, swiftSettings: [.swiftLanguageMode(.v5)])
     }
 }
