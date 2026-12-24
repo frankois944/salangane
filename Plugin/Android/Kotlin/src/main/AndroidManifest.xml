@@ -2,11 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <provider
-            android:name=".Fichiers"
-            android:authorities="${applicationId}.swiftui.fichiers"
+            android:name=".SharedFiles"
+            android:authorities="${applicationId}.swiftui.files"
             android:exported="false"
             android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/swiftui_fichiers" />
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/swiftui_files" />
         </provider>
     </application>
 </manifest>

@@ -1,0 +1,31 @@
+import SwiftUI
+
+// What SwiftUI does not have everywhere, even on Apple's platforms. Screens use these names, and the `#if`s stay here.
+
+extension View {
+    /// A small title in the bar. Mac and Apple TV only have one kind of title.
+    func pageTitle(_ title: LocalizedStringKey) -> some View {
+        #if os(macOS) || os(tvOS)
+        navigationTitle(title)
+        #else
+        navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+
+/// A number to choose: a slider, or two buttons on Apple TV, which has no slider.
+struct NumberPicker: View {
+    @Binding var number: Double
+    let bounds: ClosedRange<Double>
+
+    var body: some View {
+        #if os(tvOS)
+        HStack(spacing: 40) {
+            Button { number = max(number - 1, bounds.lowerBound) } label: { Image(systemName: "minus") }
+            Button { number = min(number + 1, bounds.upperBound) } label: { Image(systemName: "plus") }
+        }
+        #else
+        Slider(value: $number, in: bounds, step: 1)
+        #endif
+    }
+}
