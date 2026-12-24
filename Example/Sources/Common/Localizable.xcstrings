@@ -7,6 +7,9 @@
     "%@ petals" : {
 
     },
+    "%@, from Swift" : {
+
+    },
     "%lld %%" : {
 
     },
@@ -35,6 +38,9 @@
     "A drawing" : {
 
     },
+    "A note" : {
+
+    },
     "A sheet" : {
 
     },
@@ -56,6 +62,9 @@
     "Example" : {
 
     },
+    "Firestore" : {
+
+    },
     "Hello, %@!" : {
 
     },
@@ -74,6 +83,9 @@
     "Read" : {
 
     },
+    "Read back from %@" : {
+
+    },
     "Reset" : {
 
     },
@@ -81,6 +93,9 @@
 
     },
     "Row %lld" : {
+
+    },
+    "Save" : {
 
     },
     "Screens" : {

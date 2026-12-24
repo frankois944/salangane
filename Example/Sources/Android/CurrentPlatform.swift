@@ -4,6 +4,7 @@ import SalanganeKotlin
 struct CurrentPlatform: Platform {
     /// A Kotlin class of the app (`Device.kt`), called like a Swift class.
     private let device = Device(try! JavaClass<Salangane>().getContext())
+    let notes: any NoteStore = FirestoreNotes()
 
     var system: String { device.getSystem() }
     var model: String { device.getModel() }
