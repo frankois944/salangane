@@ -1,0 +1,436 @@
+# Development plan
+
+What is planned for the plugin and not done yet. A finished step is checked here, and what it changes is described in `CLAUDE.md`, in the same commit.
+
+Goal: any usual SwiftUI screen builds on Android without a change, looks as close as possible to iOS, and is as smooth as a native app.
+
+## Order
+
+1. **Tests first** (section 1): unit tests for what already exists, then compared screenshots and measured speed. Nothing big starts before that.
+2. **Speed of the engine** (section 2): lists and drawing. The components built afterwards rely on it.
+3. **What is ignored today** (section 3): it builds, but does nothing, so nobody is warned.
+4. **Components and modifiers** (sections 4 and 5), by priority: **P1** almost every app needs it, **P2** common, **P3** rare.
+5. **Accessibility** (section 6): its first step comes right after the speed of the engine, then every new component arrives with its own.
+6. **Android views inside SwiftUI** (4.8): among the first P1, since they give access to everything the plugin does not have yet.
+
+A feature is done when:
+
+- [ ] it has unit tests, and a screen in the gallery (1.2), in `Common`, that builds on every Apple platform and on Android;
+- [ ] its screenshots pass on both sides, light and dark, with normal and large text;
+- [ ] it can be read and used with TalkBack;
+- [ ] it does not slow down the measurements of 1.4;
+- [ ] what it does not support is written here.
+
+These boxes are a reminder for each feature: they are never checked here.
+
+## 1. Tests (first)
+
+There are none today. iOS is always the reference: when both sides differ, Android changes.
+
+### 1.1 Unit tests: catch up on what exists
+
+The plugin was written without any. What already works is covered first, before anything is added or rewritten: section 2 changes the layout and the lists in depth, and only these tests will tell whether something broke.
+
+Where they run, to be settled first:
+
+- [ ] Our `SwiftUI` and `CoreGraphics` modules have the same names as Apple's: find out whether they can be tested on a Mac. Otherwise, the tests run on the emulator.
+- [ ] One `swift package` command starts them all, Swift and Kotlin.
+- [ ] A fake `Platform`, with texts of a known size, so that the layout can be tested without Android.
+- [ ] Expected values come from the real SwiftUI whenever possible, not from what our code returns today: a test must not freeze a mistake.
+
+To catch up, in this order:
+
+- [ ] **P1** Layout (`Boxes.swift`): stacks, spacers, priorities, frames, padding, alignments and baselines, `Grid`, `LazyVGrid`, `ViewThatFits`, `Layout`, safe areas.
+- [ ] **P1** State (`View.swift`): `@State`, `@Binding`, `@Observable`, environment, `ForEach` identities. A changed value rebuilds what reads it, and nothing else, including inside `node.tracking`.
+- [ ] **P1** Lists and scrolling (`Lists.swift`, `Gestures.swift`): places of rows and sections, limits of the scrolling, fling, `scrollTo`.
+- [ ] **P1** Gestures (`Gestures.swift`): tap, drag, scroll, several fingers, cancelled by the system, played from a recorded list of fingers.
+- [ ] **P1** Texts (`SalanganeTexts`): catalogs, languages, missing translations, typed keys, plurals in several languages, `zero`, compared with Apple's Foundation.
+- [ ] **P1** Bridge: `Bridge.swift` and `Bridge.kt` have the same functions, and `Renderer` and `Drawings.kt` agree on every command.
+- [ ] **P1** Navigation and windows (`Windows.swift`): path, back button, sheets, popovers, alerts, menus, and what closes them.
+- [ ] **P2** Controls (`Controls.swift`): `Button`, `Toggle`, `Picker`, `Slider` with its steps and limits, `Stepper`, `TextField` and its focus.
+- [ ] **P2** Lifecycle: order of `onAppear`, `onDisappear`, `task` and `onChange`, compared with iOS.
+- [ ] **P2** Animation (`Host.swift`): curves, springs, a change in the middle of a movement, transitions, reduced motion.
+- [ ] **P2** Shapes and colors (`Paths.swift`, `Colors.swift`): operations on paths, trimming, gradients, light and dark.
+- [ ] **P2** Kotlin: measured texts (`Texts.kt`), replayed drawings (`Drawings.kt`), the text field (`Screen.kt`).
+- [ ] **P2** Life of the page: rotation, language change, background, page recreated by Android with the same `Host`.
+- [ ] **P2** `SavedDefaults`, `Overrides`, `@Entry`, callbacks from Kotlin (`Callbacks.swift`).
+- [ ] **P2** The tool: `AndroidProject.swift`, `ManifestBlock.swift`, reading the Xcode project, `ImportKotlin.kt`.
+- [ ] **P3** `Charts`, and the views written for UIKit.
+- [ ] One test for each pitfall listed in `CLAUDE.md` that can be reproduced.
+
+From then on: a new feature comes with its tests, and a fixed bug with the test that shows it.
+
+- [ ] Measure the coverage, to find what was forgotten. No percentage to reach.
+
+### 1.2 A gallery of screens
+
+- [ ] A `Gallery` folder in `Example/Sources/Common`: one small screen per component, showing all its states (normal, pressed, disabled, selected, empty, long text).
+- [ ] Open a given screen directly at launch, on both sides, without going through the menu. The way to do it is behind the `Platform` protocol.
+- [ ] Fixed content: no current date, no random value, no network.
+- [ ] A fixed clock: `Host.frame(at:)` already receives the time, so an animation can be stopped at a chosen moment on Android. Find the equivalent for iOS, or only compare its start and end.
+- [ ] A few complete screens as well (settings, form, long list, chat, detail page): components can each be right and still be wrong together.
+
+### 1.3 Screenshots: iOS against Android
+
+- [ ] One `swift package` command that builds both apps, opens every screen, takes the pictures and compares them. No script to run by hand.
+- [ ] Pictures from `simctl` and `adb`, which need no new library.
+- [ ] The same size in points on both sides, and the same safe areas. The system bars are left out of the comparison.
+- [ ] Three comparisons, because fonts and symbols can never be identical:
+  - **Places**: the frame of each named element, on both sides. Proposed limit: 1 point, 2 for texts. This is the most reliable one.
+  - **Picture**: a perceptual difference, with a limit per screen, written next to it with its reason.
+  - **Android against its previous picture**: almost no tolerance. It catches what breaks without anyone noticing.
+- [ ] A variant with the same free font on both sides (`Font.custom`), so that a difference in layout is not hidden by a difference in letters.
+- [ ] A report in HTML: iOS, Android, the difference, sorted from worst to best.
+- [ ] Decide where the reference pictures live: in the repository, or outside if they become too heavy.
+
+Variants, on a chosen set of screens and not on all of them:
+
+- [ ] light and dark;
+- [ ] small, normal and largest accessibility text;
+- [ ] phone and tablet, portrait and landscape;
+- [ ] a long language (German), a right-to-left one (Arabic), one without spaces (Japanese);
+- [ ] Android 7, the oldest supported, and the latest.
+
+### 1.4 Speed
+
+Measured on a real device, with an app in `release`: an emulator says little about speed. The comparison is the same screen written in Compose, on the same device.
+
+- [ ] Choose two devices: a recent one at 120 Hz, and a slow one.
+- [ ] Measure separately, for each frame: Swift (update, layout, drawing list), the passage through JNI, the replay in Kotlin, the graphics card.
+- [ ] Tools: `dumpsys gfxinfo`, Perfetto, and markers in the code that cost nothing when off.
+- [ ] Results kept from one version to the next, with a warning when one gets worse by more than 10 %.
+
+| What | Proposed goal |
+| --- | --- |
+| Frame while scrolling | under 16.6 ms at 60 Hz, 8.3 ms at 120 Hz, for 99 % of frames |
+| List of 10 000 rows, opening | close to a list of 100 rows |
+| List of 10 000 rows, memory | does not grow with the number of rows |
+| Late frames | no more than the Compose version |
+| Finger to screen | no more than one frame behind the Compose version |
+| Nothing moves | no frame computed, processor at rest |
+| Cold start | measured first, goal set afterwards |
+| Size of the app | measured first, goal set afterwards |
+
+Screens to measure:
+
+- [ ] lists of 100, 1 000 and 10 000 rows, with rows of varying heights, then with images;
+- [ ] a grid of images;
+- [ ] a value that changes 60 times a second in a large screen;
+- [ ] a hundred views animated together;
+- [ ] a `Canvas` with thousands of strokes;
+- [ ] opening a page and a sheet;
+- [ ] typing in a long form;
+- [ ] ten minutes of use, to find memory that is never given back.
+
+### 1.5 Running them automatically
+
+- [ ] On every pull request: builds of all platforms, unit tests, screenshots of a small set.
+- [ ] Every night: all the screenshots, all the variants.
+- [ ] Before a release: speed, on real devices.
+
+New libraries or tools (test runner, benchmark) must be agreed on before they are downloaded.
+
+## 2. Speed of the engine
+
+Known today, from reading the code. To be measured (1.4) before and after each change.
+
+- [ ] **P1** Real lazy containers: `LazyVStack` and `LazyHStack` are other names for `VStack` and `HStack`, and `List` and `LazyVGrid` build every row in advance. Only build what is visible, plus a margin, with estimated heights corrected as they become known.
+- [ ] **P1** Keep the state of a row that leaves the screen, as SwiftUI does, and keep the scroll position steady when a height is corrected.
+- [ ] **P1** `scrollTo` towards a row that is not built yet.
+- [ ] **P1** Do not draw what is outside the screen: `ScrollBox` clips, but still sends all its content to Kotlin.
+- [ ] **P1** Do not rebuild the whole drawing when only the scrolling moves: keep the drawing of each part (`RenderNode` from Android 10, another solution before).
+- [ ] **P2** Only send through JNI what changed, in a buffer that is reused: a new `IntArray` is created for each drawing.
+- [ ] **P2** `Drawings.kt` computes a fingerprint of every path and gradient on every frame: give them a stable number instead.
+- [ ] **P2** Animate offset, scale, rotation and opacity without going through the views again.
+- [ ] **P2** `saveLayer` without bounds takes the whole screen: give it a size, and avoid it for the opacity of a single shape.
+- [ ] **P2** `Card` and `ListBox` add up the height of all rows, several times per pass: keep the positions.
+- [ ] **P2** Rebuild less: skip a view whose values have not changed.
+- [ ] **P3** Measure texts ahead of time, outside the main thread.
+- [ ] **P3** Ask for the screen's highest refresh rate while something moves.
+
+## 3. Accepted, but without effect today
+
+These build and silently do nothing, or only part of it. The most misleading ones first.
+
+- [ ] **P1** `shadow`.
+- [ ] **P1** `onTapGesture(count:)`: the count is ignored, a double tap reacts to the first one.
+- [ ] **P1** `submitLabel`, `autocorrectionDisabled`, `textInputAutocapitalization`: `Screen.edit` always asks for the same keyboard.
+- [ ] **P1** `navigationBarTitleDisplayMode`: large titles that shrink while scrolling.
+- [ ] **P1** `Font` designs `rounded` and `monospaced`: only `serif` is known.
+- [ ] **P2** `scrollDismissesKeyboard`, `scrollBounceBehavior`.
+- [ ] **P2** `contentTransition`, `toolbarBackground`, `presentationCompactAdaptation`.
+- [ ] **P2** `blendMode`: always multiplies, whatever the mode.
+- [ ] **P2** `lineLimit(_:reservesSpace:)`, the lower bound of `lineLimit(_:)` with a range, and `TextField(axis:)`.
+- [ ] **P2** `foregroundStyle` with two styles: the second one is ignored.
+- [ ] **P2** `RadialGradient`: `startRadius` is ignored.
+- [ ] **P3** `RoundedCornerStyle.continuous`: corners are plain arcs, visible on large shapes.
+- [ ] **P3** `Color` spaces: `displayP3` and `sRGBLinear` are treated as `sRGB`.
+- [ ] **P1** Every `accessibility…` modifier: see section 6.
+- [ ] A test that lists these functions, so that a new one cannot be added without being written here.
+
+## 4. Components
+
+Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picker`, `Menu`, `Slider`, `Stepper`, `ProgressView` (spinning), `TextField`, `LabeledContent`, `List`, `Section`, `Form`, stacks, `Grid`, `LazyVGrid`, `ScrollView`, `ViewThatFits`, `NavigationStack`, sheets, popovers, alerts, toolbars, shapes, `Canvas`, `TimelineView`, line charts.
+
+### 4.1 Texts and typing
+
+- [ ] **P1** `TextField` on several lines, with a value and a format, and a keyboard type (`keyboardType`).
+- [ ] **P1** `SecureField`.
+- [ ] **P1** `TextEditor`.
+- [ ] **P1** Move the content above the keyboard: `Screen` does not follow the keyboard's size today.
+- [ ] **P1** `AttributedString`, Markdown and links in `Text`.
+- [ ] **P1** `underline`, `strikethrough`, `kerning`, `tracking`, `lineSpacing`, `baselineOffset`, `textCase`, `truncationMode`.
+- [ ] **P2** `textSelection`, copy and paste.
+- [ ] **P2** `textContentType`, connected to Android's autofill.
+- [ ] **P2** `Text` with dates (`relative`, `offset`, `date`, `time`): only `timer` exists.
+- [ ] **P2** Images inside a `Text`.
+- [ ] **P3** `TextRenderer`, selection inside a `TextField`.
+
+### 4.2 Images and media
+
+- [ ] **P1** `Image("name")` from the Xcode asset catalog, with its scales and dark versions. Only symbols work today.
+- [ ] **P1** Colors from the asset catalog, `Color("name")` and generated names (`Color(.brand)`).
+- [ ] **P1** `AsyncImage`, with a cache and decoding outside the main thread.
+- [ ] **P1** `renderingMode`, `interpolation`, `resizable(capInsets:)`, `Image(decorative:)`, `scaledToFill`.
+- [ ] **P1** More symbols, `symbolRenderingMode`, `symbolVariant`, `imageScale`. A missing symbol must be reported at build time.
+- [ ] **P2** `Image` in a `Canvas`, `Image(uiImage:)`, vector images.
+- [ ] **P2** `PhotosPicker`, `fileImporter`, `fileExporter`.
+- [ ] **P2** `VideoPlayer`, `Map`, `WebView`: through Android's own views (4.8).
+
+### 4.3 Choosing and showing a value
+
+- [ ] **P1** `DatePicker`, all its styles.
+- [ ] **P1** `ProgressView` with a value, and its styles.
+- [ ] **P1** Other styles: `pickerStyle(.wheel)`, `.navigationLink`, `.palette`, `toggleStyle(.button)`.
+- [ ] **P1** `Slider`: `onEditingChanged`, labels at both ends. `Stepper`: any number, and custom actions.
+- [ ] **P2** `ColorPicker`, `Gauge`, `ShareLink`, `Link`, `EditButton`, `RenameButton`, `PasteButton`.
+- [ ] **P2** `ControlGroup`, `GroupBox`, `DisclosureGroup`, `OutlineGroup`, and their styles.
+- [ ] **P2** `ContentUnavailableView`, `badge`, `redacted` (loading placeholders).
+- [ ] **P2** `Menu`: submenus, sections, a primary action. `contextMenu`, with its preview.
+- [ ] **P3** `MultiDatePicker`, `SignInWithAppleButton` (to be decided: no equivalent on Android).
+
+### 4.4 Lists and scrolling
+
+- [ ] **P1** `List` with a selection, `onDelete`, `onMove`, `swipeActions`, `editMode`.
+- [ ] **P1** `refreshable`.
+- [ ] **P1** `searchable`, with suggestions and scopes.
+- [ ] **P1** `listStyle`: `plain`, `grouped`, `insetGrouped`, `sidebar`. Only the iPad's `insetGrouped` exists.
+- [ ] **P1** `listRowInsets`, `listRowBackground`, `listRowSeparator`, `listRowSpacing`, `listSectionSpacing`.
+- [ ] **P1** `Form` with its own look: it is another name for `List` today.
+- [ ] **P1** Headers that stay at the top (`pinnedViews`), collapsible sections.
+- [ ] **P1** `LazyHGrid`.
+- [ ] **P1** The physics of scrolling: same slowing down as iOS, bounce at the ends.
+- [ ] **P2** `ScrollView` in both directions at once: only one works today.
+- [ ] **P2** `scrollPosition`, `scrollTargetBehavior` (paging), `scrollTargetLayout`, `scrollTransition`, `containerRelativeFrame`, `onScrollGeometryChange`, `scrollClipDisabled`, `scrollDisabled`.
+- [ ] **P3** `Table`, for tablets.
+
+### 4.5 Navigation and windows
+
+- [ ] **P1** `TabView`: tabs with badges, and pages to swipe (`.page`).
+- [ ] **P1** `NavigationLink` with a direct destination, `NavigationPath`, `navigationDestination(isPresented:)` and `(item:)`. The path is only an array of one type today.
+- [ ] **P1** Animated page changes, and going back by swiping from the edge, together with Android's predictive back.
+- [ ] **P1** `NavigationSplitView`, for tablets and foldables.
+- [ ] **P1** `presentationDetents`, `presentationDragIndicator`, and dragging a sheet down to close it.
+- [ ] **P1** `confirmationDialog`.
+- [ ] **P2** `toolbar`: bottom bar, `ToolbarItemGroup`, buttons above the keyboard, title menu.
+- [ ] **P2** `inspector`, `TextField` inside an `alert`, `presentationCornerRadius`, `presentationBackgroundInteraction`.
+- [ ] **P2** `onOpenURL`, connected to Android's links, and `handlesExternalEvents`.
+- [ ] **P3** Several windows, `Settings`, `openWindow`, `DocumentGroup`.
+
+### 4.6 Shapes, colors and effects
+
+- [ ] **P1** Materials (`.ultraThinMaterial`…): real blur from Android 12, a translucent color before.
+- [ ] **P1** `blur` on a view, `mask`, `cornerRadius`, `border`, `clipShape` with a style.
+- [ ] **P1** The missing system colors (`teal`, `mint`, `cyan`, `indigo`) and the levels after `tertiary`. The existing colors do not change in dark mode, unlike iOS.
+- [ ] **P2** `AngularGradient`, `EllipticalGradient`, `MeshGradient`, `Color.gradient`, `ImagePaint`.
+- [ ] **P2** All the blend modes, `compositingGroup`, `drawingGroup`.
+- [ ] **P2** `brightness`, `contrast`, `saturation`, `grayscale`, `hueRotation`, `colorInvert`, `colorMultiply`.
+- [ ] **P2** `rotation3DEffect`, `projectionEffect`, `transformEffect`, `visualEffect`.
+- [ ] **P2** `ContainerRelativeShape`, `Shape` operations (`intersection`, `offset`, `scale`), `Path` from a text.
+- [ ] **P2** `glassEffect`: an approximation, to be decided from the screenshots.
+- [ ] **P3** `colorEffect`, `distortionEffect`, `layerEffect`: Metal has no equivalent, only Android 13 has shaders, written in another language.
+
+### 4.7 Charts
+
+- [ ] **P2** `BarMark`, `AreaMark`, `RectangleMark`, `SectorMark`, `RuleMark` on both axes.
+- [ ] **P2** Dates and texts on the axes, colors by series, legends, scales, scrolling, selection.
+
+### 4.8 Android views inside a SwiftUI screen
+
+Put a real Android component, a `View` or a Compose function, in the middle of a SwiftUI screen. Compose Multiplatform does the same on iOS with `UIKitView`; here it is the other way round. Maps, videos, web pages, the camera and advertising depend on it.
+
+Already there to build on: `Screen` is a `FrameLayout`, and places an `EditText` on top of the drawing while typing.
+
+**How it is written.** A protocol made like `UIViewRepresentable`, so that there is nothing new to learn. Names to be decided:
+
+```swift
+struct MapView: AndroidViewRepresentable {
+    let city: String
+    func makeView(context: Context) -> MapCard { MapCard(context.android) }   // The app's Kotlin, imported by swift-java.
+    func updateView(_ view: MapCard, context: Context) { view.show(city) }
+}
+```
+
+It lives in the app's `Android` folder. A screen in `Common` reaches it through the `Platform` protocol, which gives a `UIViewRepresentable` on iOS: still no `#if` in the screens.
+
+First version:
+
+- [ ] **P1** The protocol: `makeView`, `updateView`, `dismantleView`, `sizeThatFits`, `Coordinator`. `updateView` is called when a value it reads changes.
+- [ ] **P1** Pass an Android view from Kotlin to Swift and back through swift-java, and give Swift the page's `Context`.
+- [ ] **P1** Size: Android measures the view, SwiftUI decides. `frame`, `padding` and stacks work as with any other view, and a view that changes size by itself asks for a new layout.
+- [ ] **P1** Place: the view follows its box in the same frame as the drawing, without lagging behind while scrolling.
+- [ ] **P1** Order: `Screen` draws everything, then its children on top, so a sheet or an `overlay` would go under the Android view. Cut the drawing into several layers, with the Android views between them.
+- [ ] **P1** Clipping: a view that leaves a `ScrollView`, or sits in a rounded shape, is cut like the rest.
+- [ ] **P1** Fingers: the view receives its own, and gives them back when the page has to scroll. A map keeps them, a button does not prevent scrolling. `disabled` and `allowsHitTesting` are respected.
+- [ ] **P1** Life: created when it appears, released when it goes away. When Android recreates the page, the views are created again with the new `Context`, while the Swift state stays.
+- [ ] **P1** Events from the view to Swift, through the existing callbacks (`SwiftCallback.kt`), and `@Binding` in both directions.
+
+Then:
+
+- [ ] **P2** Compose: a composable function used in the same way, placed in a `ComposeView`. Compose is only added to the apps that ask for it, and the app still writes nothing from Gradle.
+- [ ] **P2** `opacity`, `offset`, `scaleEffect`, `rotationEffect` and transitions applied to the Android view.
+- [ ] **P2** Theme, text size, language and direction of the SwiftUI environment passed on to the view.
+- [ ] **P2** Focus and keyboard, going from SwiftUI fields to Android ones and back.
+- [ ] **P2** Accessibility: the view's own elements appear at the right place in the tree of section 6.
+- [ ] **P2** In a lazy list: reuse the views of the rows that left the screen.
+- [ ] **P2** Ready-made views, the same on both sides: web page, video, map.
+- [ ] **P2** The opposite: a SwiftUI screen inside an existing Android app. Only a whole page is possible today.
+- [ ] **P3** A whole Android page (`Activity`) opened from SwiftUI, with its result.
+
+To try, on both sides:
+
+- [ ] A gallery screen with a native view in a stack, in a scrolling page, under a sheet, and in a rounded shape.
+- [ ] Unit tests: size, place, creation and release, a page recreated by Android.
+- [ ] Speed: a list with an Android view in each row, compared with the same one in Compose.
+
+What will remain different: a view drawn on its own surface (`SurfaceView`, used by some videos and maps) cannot always be clipped, rotated or made translucent. Use its `TextureView` version when there is one.
+
+## 5. Everything around the components
+
+### 5.1 State and data
+
+- [ ] **P1** `@AppStorage` for `Bool`, `Int`, `Double`, `String`, `Data`, `URL` and optionals: only text enumerations work today.
+- [ ] **P1** `@FocusState` with several fields: only `Bool` works today. `focused(_:equals:)`, `defaultFocus`.
+- [ ] **P1** `ObservableObject`, `@Published`, `@StateObject`, `@ObservedObject`, `@EnvironmentObject`: still found in most apps. To be decided: they come from Combine, which Android does not have.
+- [ ] **P2** `@SceneStorage`, `@Namespace`, `onPreferenceChange`, `onReceive`, `transformEnvironment`.
+- [ ] **P2** The missing environment values: size classes, `layoutDirection`, `displayScale`, `calendar`, `timeZone`, `isPresented`, `refresh`, `colorSchemeContrast`.
+- [ ] **P3** SwiftData (`@Query`): outside the plugin's scope for now.
+
+### 5.2 Layout
+
+- [ ] **P1** Right to left: leading is always on the left today. `layoutDirection`, `flipsForRightToLeftLayoutDirection`.
+- [ ] **P1** Size classes, foldables and split screen.
+- [ ] **P2** `safeAreaInset` on the sides, `safeAreaPadding`, `zIndex`, `gridCellColumns` and the other cell modifiers, custom alignments, `layoutValue`.
+
+### 5.3 Gestures and input
+
+- [ ] **P1** `LongPressGesture`, `onLongPressGesture`, `TapGesture`.
+- [ ] **P1** `MagnifyGesture`, `RotateGesture`.
+- [ ] **P1** `sequenced`, `exclusively`, `simultaneously`, `highPriorityGesture`.
+- [ ] **P2** `sensoryFeedback`: vibrations.
+- [ ] **P2** `draggable`, `dropDestination`, `onDrag`, `onDrop`.
+- [ ] **P2** Mouse, trackpad and keyboard: `onHover`, `keyboardShortcut`, `onKeyPress`.
+
+### 5.4 Animation
+
+- [ ] **P1** `animation` as `repeatForever`, `repeatCount`, `speed`, `timingCurve`, `interactiveSpring`.
+- [ ] **P1** Animate a view that leaves: a transition only plays when it arrives today. `transition(.asymmetric)`, `.slide`, `.push`.
+- [ ] **P1** `matchedGeometryEffect`.
+- [ ] **P2** `withAnimation` with a completion, `withTransaction`, `transaction`, `Transition`, `CustomAnimation`.
+- [ ] **P2** `PhaseAnimator`, `KeyframeAnimator`.
+- [ ] **P2** `navigationTransition(.zoom)`.
+- [ ] **P2** All the `symbolEffect`: only an approximate pulse and bounce exist.
+- [ ] **P2** Compare the curves with iOS, frame by frame: springs above all.
+
+### 5.5 System
+
+- [ ] **P1** Deep links, permissions, and notifications: decide what belongs to the plugin and what stays in the app's Kotlin.
+- [ ] **P2** `Settings` of the system: bold text, high contrast, 12 or 24 hours.
+- [ ] **P2** Emulators and devices other than 64-bit ARM: only `arm64-v8a` is built.
+- [ ] **P3** Android widgets, Wear OS, Android TV, ChromeOS.
+
+### 5.6 For the developer
+
+- [ ] **P1** A list of what is supported, generated from the code and compared with Apple's SwiftUI.
+- [ ] **P1** A clear message when a function is missing, instead of the compiler's long error.
+- [ ] **P2** A shorter time between a change and the result on the device.
+- [ ] **P2** Swift crashes that can be read (symbols kept aside).
+
+## 6. Accessibility on Android
+
+Goal: a screen written once can be used with TalkBack, as it is with VoiceOver. Nothing to do on Apple's side, where it is the real SwiftUI.
+
+The idea: Swift builds an accessibility tree from the boxes already placed (`Box`), and Kotlin shows it to Android as virtual views.
+
+### Today
+
+- Already works: the text size (`fontScale` becomes `dynamicTypeSize`) and reduced motion.
+- Builds, but does nothing: every `accessibility…` modifier (`Modifiers.swift`) returns `self`, and `AccessibilityNotification.Announcement` (`Controls.swift`) is empty.
+- So TalkBack sees nothing: `Screen` is a single drawn surface. Only the `EditText` exists for Android, while typing.
+
+### 6.1 Read and activate
+
+The base of everything else, to be done alone first: it proves the design.
+
+- [ ] Swift, new file `Accessibility.swift`: goes through the boxes and returns elements, each with a stable number, a frame on screen, a text, a role, a state and actions.
+- [ ] `Text`, `Image` and `Button` are covered without any modifier. A button merges its content into one element.
+- [ ] Only the top window is read (`layers.last`), without the hidden pages.
+- [ ] Kotlin: an `AccessibilityNodeProvider` in `Screen`, with no new library. It handles touch exploration, focus and activation.
+- [ ] `Bridge.swift` and `Bridge.kt`: two functions, one to read the tree, one to run an action. The tree is only computed when an accessibility service is on.
+
+Done when: the home screen of the example can be read and its buttons activated with TalkBack.
+
+### 6.2 Modifiers
+
+- [ ] `accessibilityLabel`, `accessibilityValue`, `accessibilityHint`, `accessibilityHidden`.
+- [ ] `accessibilityElement(children:)`: `ignore`, `combine`, `contain`.
+- [ ] Traits, added and removed, and `accessibilityRespondsToUserInteraction`.
+- [ ] `accessibilityAction`, named or not, `accessibilityAdjustableAction`, `accessibilitySortPriority`.
+
+Their signatures do not change.
+
+Done when: each modifier has the same effect with VoiceOver and TalkBack.
+
+### 6.3 Controls
+
+- [ ] `Toggle`: on or off, merged with its label.
+- [ ] `Slider` and `Stepper`: a value that can be adjusted. `Slider` is only a `DragGesture` today, which TalkBack cannot use.
+- [ ] `Picker`: one element per choice, with the chosen one marked. Today a single `PressBox` covers them all.
+- [ ] `TextField`: present even without the focus, when no `EditText` exists.
+- [ ] `ProgressView`.
+
+Done when: every control can be read and changed without seeing the screen.
+
+### 6.4 Scrolling and navigation
+
+- [ ] Scroll with TalkBack, and bring an element on screen when it receives the focus (`ScrollBox.show`).
+- [ ] Tell Android when a page, a sheet, an alert or a menu opens or closes, and put the focus in the right place.
+- [ ] Close a window with TalkBack, when it can be dismissed.
+- [ ] Mark the titles of pages and sections as headings.
+- [ ] Send the announcements (`AccessibilityNotification.Announcement`).
+
+Done when: all the screens of the example can be visited, there and back.
+
+### 6.5 Finishing touches
+
+- [ ] Focus with a keyboard.
+- [ ] `UIView`: `isAccessibilityElement`, `accessibilityLabel`, `accessibilityTraits`.
+- [ ] `Canvas` and `Charts`.
+- [ ] The system's high contrast and bold text.
+
+### Watch out for
+
+- The numbers must follow the `Node`: otherwise TalkBack loses the focus each time a view is rebuilt.
+- During an animation, frames change on every image: notifications sent to Android must be limited.
+- `Plugin/` contains no language, so no built-in text. Proposed: the back button reads the title of the previous page; a symbol without a label is skipped when alone, and a button that only holds one is announced as a button.
+
+### Checking
+
+- A new "Accessibility" screen in `Example/Sources/Common`, compared between VoiceOver and TalkBack.
+- `adb shell uiautomator dump` shows the tree Android receives, without having to listen to it.
+
+## Not planned
+
+- Copying Material Design: the screens keep the look of iOS.
+- Being identical to the pixel: Apple's font and symbols may not leave its devices.
+- What only exists on a Mac, Apple TV, Apple Watch or Vision Pro, such as `MenuBarExtra` or `ImmersiveSpace`.
