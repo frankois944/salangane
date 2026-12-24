@@ -68,10 +68,12 @@ public struct Button<Label: View>: Primitive {
 }
 extension Button where Label == Text {
     public init(_ title: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { Text(title) } }
+    @_disfavoredOverload public init(_ title: LocalizedStringResource, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { Text(title) } }
     @_disfavoredOverload public init(_ title: some StringProtocol, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { Text(title) } }
 }
 extension Button where Label == SwiftUI.Label<Text, Image> {
     public init(_ title: LocalizedStringKey, systemImage: String, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { SwiftUI.Label(title, systemImage: systemImage) } }
+    @_disfavoredOverload public init(_ title: LocalizedStringResource, systemImage: String, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { SwiftUI.Label(title, systemImage: systemImage) } }
 }
 private struct MenuRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -104,6 +106,7 @@ public struct Label<Title: View, Icon: View>: Primitive {
 }
 extension Label where Title == Text, Icon == Image {
     public init(_ title: LocalizedStringKey, systemImage: String) { self.init { Text(title) } icon: { Image(systemName: systemImage) } }
+    @_disfavoredOverload public init(_ title: LocalizedStringResource, systemImage: String) { self.init { Text(title) } icon: { Image(systemName: systemImage) } }
     @_disfavoredOverload public init(_ title: some StringProtocol, systemImage: String) { self.init { Text(title) } icon: { Image(systemName: systemImage) } }
 }
 
@@ -147,6 +150,7 @@ public struct Toggle<Label: View>: Primitive {
     }
 }
 extension Toggle where Label == Text { public init(_ title: LocalizedStringKey, isOn: Binding<Bool>) { self.init(isOn: isOn) { Text(title) } } }
+extension Toggle where Label == Text { @_disfavoredOverload public init(_ title: LocalizedStringResource, isOn: Binding<Bool>) { self.init(isOn: isOn) { Text(title) } } }
 
 // MARK: Choosing
 
@@ -234,6 +238,7 @@ public struct Picker<Label: View, Selection: Hashable, Content: View>: View {
     }
 }
 extension Picker where Label == Text { public init(_ title: LocalizedStringKey, selection: Binding<Selection>, @ViewBuilder content: () -> Content) { self.init(selection: selection, content: content) { Text(title) } } }
+extension Picker where Label == Text { @_disfavoredOverload public init(_ title: LocalizedStringResource, selection: Binding<Selection>, @ViewBuilder content: () -> Content) { self.init(selection: selection, content: content) { Text(title) } } }
 
 public struct Menu<Label: View, Content: View>: View {
     let content: Content, label: Label
@@ -380,6 +385,7 @@ extension Host {
 public struct TextField: Primitive {
     let prompt: String, text: Binding<String>
     public init(_ title: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil, axis: Axis = .horizontal) { self.prompt = prompt?.plain ?? title.text(); self.text = text }
+    @_disfavoredOverload public init(_ title: LocalizedStringResource, text: Binding<String>, prompt: Text? = nil, axis: Axis = .horizontal) { self.prompt = prompt?.plain ?? String(localized: title); self.text = text }
     public static func _update(_ node: Node, _ view: Self) {
         let box: FieldBox
         if let known = node.box as? FieldBox { box = known } else { box = FieldBox(node); node.onRemove.append { [weak box] in box?.resign() } }

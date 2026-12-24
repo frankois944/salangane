@@ -1,22 +1,23 @@
+#if os(Android)
 import CoreGraphics
-import SwiftUI
 import Foundation
+// `LocalizedStringResource` and `String(localized:)`, for all the files of the module: they only have to import Foundation, as on Apple's side.
+@_exported import SalanganeTexts
 
-// What Foundation keeps elsewhere, or lacks, on Android. This file is compiled inside the app itself, where `Plugin/AddOverrides` copies it:
+// What Foundation keeps elsewhere, or lacks, on Android. This file is compiled inside the app itself, and inside its modules that ask for it, where `Plugin/AddOverrides` copies it:
 // a name declared in the app's module wins over Foundation's, even if the screen writes `import Foundation`.
 
 /// Android's `UserDefaults` crashes when writing some lists.
 typealias UserDefaults = SavedDefaults
 
-/// The app's files, taken out of the APK by Kotlin (`assets/app`).
-struct Bundle: Sendable {
-    static let main = Bundle()
-    func url(forResource name: String, withExtension type: String) -> URL? {
-        let url = Folders.resources.appending(path: "\(name).\(type)")
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-    func localizedString(forKey key: String, value: String?, table: String?) -> String { String(localized: String.LocalizationValue(key), table: table) }
-}
+/// The app's files, and its translated texts.
+typealias Bundle = AppBundle
+
+/// Foundation's looks for `.strings` files, which Android does not have: this one reads the catalog.
+/// The same signature, to the letter: otherwise it would not hide Foundation's, and `bundle: .main` would be ambiguous.
+func NSLocalizedString(_ key: String, tableName: String? = nil, bundle: Foundation.Bundle = Foundation.Bundle.main, value: String = "", comment: String) -> String { Bundle.main.localizedString(forKey: key, value: value, table: tableName) }
+/// When the code writes `Bundle.main` in full, which is ours.
+@_disfavoredOverload func NSLocalizedString(_ key: String, tableName: String? = nil, bundle: Bundle, value: String = "", comment: String) -> String { bundle.localizedString(forKey: key, value: value, table: tableName) }
 
 /// Android makes the Internet requests: it knows the certificates and the network of the device.
 struct URLRequest: Sendable {
@@ -56,3 +57,4 @@ extension Duration {
 extension Sequence {
     func formatted<F: FormatStyle>(_ format: F) -> F.FormatOutput where F.FormatInput == Self { format.locale(Catalog.locale).format(self) }
 }
+#endif

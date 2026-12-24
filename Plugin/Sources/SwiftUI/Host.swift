@@ -31,9 +31,6 @@ import CoreGraphics
     }
 }
 
-/// Internet requests, made by Kotlin. It answers only once: the status, or 0 if nothing came.
-public enum Network { nonisolated(unsafe) public static var fetch: @Sendable (_ url: String, _ seconds: Double, _ answer: @escaping @Sendable (Int, Data) -> Void) -> Void = { _, _, answer in answer(0, Data()) } }
-
 /// What the device imposes on the whole app.
 public struct SystemLook: Equatable, Sendable {
     let isDark: Bool, reducesMotion: Bool, textScale: CGFloat

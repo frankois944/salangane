@@ -163,6 +163,15 @@ extension View {
         alert(title, isPresented: isPresented, actions: { data.map(actions) }, message: { data.map(message) })
     }
     public func alert<T, A: View>(_ title: LocalizedStringKey, isPresented: Binding<Bool>, presenting data: T?, @ViewBuilder actions: @escaping (T) -> A) -> some View { alert(title, isPresented: isPresented, actions: { data.map(actions) }) }
+    @_disfavoredOverload public func alert<A: View, M: View>(_ title: LocalizedStringResource, isPresented: Binding<Bool>, @ViewBuilder actions: @escaping () -> A, @ViewBuilder message: @escaping () -> M) -> some View {
+        Presented(content: self, kind: .alert, isPresented: isPresented.wrappedValue, key: nil, close: { isPresented.wrappedValue = false }, onDismiss: nil, canDismiss: false,
+                  inside: { AlertCard(title: Text(title), actions: actions(), message: message(), close: { isPresented.wrappedValue = false }) })
+    }
+    @_disfavoredOverload public func alert<A: View>(_ title: LocalizedStringResource, isPresented: Binding<Bool>, @ViewBuilder actions: @escaping () -> A) -> some View { alert(title, isPresented: isPresented, actions: actions, message: { EmptyView() }) }
+    @_disfavoredOverload public func alert<T, A: View, M: View>(_ title: LocalizedStringResource, isPresented: Binding<Bool>, presenting data: T?, @ViewBuilder actions: @escaping (T) -> A, @ViewBuilder message: @escaping (T) -> M) -> some View {
+        alert(title, isPresented: isPresented, actions: { data.map(actions) }, message: { data.map(message) })
+    }
+    @_disfavoredOverload public func alert<T, A: View>(_ title: LocalizedStringResource, isPresented: Binding<Bool>, presenting data: T?, @ViewBuilder actions: @escaping (T) -> A) -> some View { alert(title, isPresented: isPresented, actions: { data.map(actions) }) }
 
     public func presentationSizing(_ sizing: some PresentationSizing) -> some View { _Touched(content: self, before: { node, _ in node.layer?.sizing = sizing }) }
     public func presentationBackground<S: ShapeStyle>(_ style: S) -> some View { _Touched(content: self, before: { node, _ in node.layer?.background = style }) }
@@ -313,6 +322,7 @@ public struct NavigationLink<Label: View>: View {
 }
 extension NavigationLink where Label == Text {
     public init<V: Hashable>(_ title: LocalizedStringKey, value: V) { self.init(value: value) { Text(title) } }
+    @_disfavoredOverload public init<V: Hashable>(_ title: LocalizedStringResource, value: V) { self.init(value: value) { Text(title) } }
     @_disfavoredOverload public init<V: Hashable>(_ title: some StringProtocol, value: V) { self.init(value: value) { Text(title) } }
 }
 extension View {
@@ -327,6 +337,7 @@ extension View {
         _Touched(content: self, after: { node in if let page = node.env.page, page.title != title { page.title = title; node.env.navigation?.contentChanged() } })
     }
     public func navigationTitle(_ title: LocalizedStringKey) -> some View { navigationTitle(Text(title)) }
+    @_disfavoredOverload public func navigationTitle(_ title: LocalizedStringResource) -> some View { navigationTitle(Text(title)) }
     @_disfavoredOverload public func navigationTitle(_ title: some StringProtocol) -> some View { navigationTitle(Text(title)) }
     public func navigationBarTitleDisplayMode(_ mode: NavigationBarItem.TitleDisplayMode) -> some View { self }
     public func toolbar<T: ToolbarContent>(@ToolbarContentBuilder content: () -> T) -> some View { WithToolbar(content: self, items: content()) }

@@ -71,7 +71,7 @@ class SalanganeApp : Plugin<Project> {
             swiftPackage.set(screens)
             sources.from(
                 SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Plugin/Sources")), fileTree(SalanganeSettings.root.resolve("Plugin/Android/Overrides")), fileTree(SalanganeSettings.root.resolve("Plugin/AddOverrides")),
-                screens.asFileTree.matching { include("Package.swift"); include(swift.sources.ifEmpty { listOf("") }.map { "${swift.folder}/$it/**/*.swift".replace("//", "/") }) },
+                screens.asFileTree.matching { include("Package.swift"); include(swift.sources.ifEmpty { listOf("") }.map { "${swift.folder}/$it/**/*.swift".replace("//", "/") }); include(swift.modules.map { "$it/**/*.swift" }) },
                 importKotlin.map { it.output },
             )
         }

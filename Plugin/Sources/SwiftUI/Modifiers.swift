@@ -162,12 +162,15 @@ extension View {
     // Android's accessibility does not read these screens yet.
     public func accessibilityLabel(_ label: Text) -> some View { self }
     public func accessibilityLabel(_ label: LocalizedStringKey) -> some View { self }
+    @_disfavoredOverload public func accessibilityLabel(_ label: LocalizedStringResource) -> some View { self }
     @_disfavoredOverload public func accessibilityLabel(_ label: some StringProtocol) -> some View { self }
     public func accessibilityValue(_ value: Text) -> some View { self }
     public func accessibilityValue(_ value: LocalizedStringKey) -> some View { self }
+    @_disfavoredOverload public func accessibilityValue(_ value: LocalizedStringResource) -> some View { self }
     @_disfavoredOverload public func accessibilityValue(_ value: some StringProtocol) -> some View { self }
     public func accessibilityHint(_ hint: Text) -> some View { self }
     public func accessibilityHint(_ hint: LocalizedStringKey) -> some View { self }
+    @_disfavoredOverload public func accessibilityHint(_ hint: LocalizedStringResource) -> some View { self }
     @_disfavoredOverload public func accessibilityHint(_ hint: some StringProtocol) -> some View { self }
     public func accessibilityHidden(_ hidden: Bool) -> some View { self }
     public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { self }
