@@ -24,7 +24,8 @@ C'est une ébauche qui marche, pas un produit. Ce qui a été essayé, et rien d
 ## Structure
 
 ```
-Swift/            le paquet Swift réutilisable, pour Android seulement
+Package.swift     le paquet à ajouter à une app : la commande, le remplaçant de SwiftUI et l'import de Kotlin
+Swift/            son code, pour Android seulement
   Sources/SwiftUI       le remplaçant de SwiftUI
   Sources/…             CoreGraphics, Charts, UIKit, os : juste ce qu'il faut autour (`os` se demande à part : produit `SalanganeOS`)
   Sources/PontAndroid   le passage entre Swift et Kotlin
@@ -197,7 +198,15 @@ Seuls les Mac peuvent compiler pour l'instant, et seulement pour les processeurs
 
 ## S'en servir dans une autre app
 
-Un paquet Swift suffit, sans fichier Gradle ni manifeste. Partir de `Exemple/Android/Package.swift` :
+Un paquet Swift suffit, sans fichier Gradle ni manifeste. Copier ce dépôt sur le Mac, puis partir de `Exemple/Android/Package.swift`. Salangane est la seule dépendance à déclarer ; `swift-java` et la commande `deploy-android` viennent avec :
+
+```swift
+.package(name: "Salangane", path: "../salangane"),
+```
+
+L'ajouter par son adresse git (`url:`) ne marche pas : ce dépôt a des empreintes SHA-256, que SwiftPM (Swift 6.4) refuse avec « expected an object hash ».
+
+Il faut ensuite :
 
 1. Une bibliothèque de type `.dynamic`, dont la cible dépend de `Salangane` et contient les écrans, un `@main struct … : App`, et un lien vers `Swift/Remplacements`.
 2. L'app elle-même, dans les réglages de cette cible :

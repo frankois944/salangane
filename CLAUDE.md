@@ -44,11 +44,11 @@ cd Exemple/Android && swift package --disable-sandbox deploy-android    # compil
 - Un nom déclaré dans le module de l'app passe avant celui de Foundation ; dans un autre module, il serait ambigu. C'est pourquoi `Swift/Remplacements` se compile dans l'app, par un lien.
 - Une page fermée ne doit plus demander d'image : elle avalerait le premier dessin de la suivante, qui resterait vide (`Ecran.onDetachedFromWindow`).
 - Un module qui porte le nom d'un module d'Apple trompe `canImport` dans toutes les bibliothèques compilées avec : `os` faisait échouer `swift-java`. D'où son produit à part, `SalanganeOS`. `UIKit`, `SwiftUI` et `CoreGraphics` peuvent faire de même avec d'autres.
-- `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version est écrite dans le `Package.swift` de l'app et dans celui de `Swift/` : les changer ensemble.
+- `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version n'est écrite que dans le `Package.swift` de la racine.
 - Gradle compile le Swift dans `~/Library/Caches/Salangane`, commun à toutes les apps, et non dans `.build` : `swift package deploy-android` tient déjà `.build`, et un second SwiftPM y attendrait sans fin.
 - Les réglages `ANDROID_…` et `KOTLIN_IMPORT` sont aussi lus par le compilateur C : pas d'apostrophe ni de guillemet, d'où le codage du nom.
 - `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
-- `Swift/Package.swift` dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
+- Le `Package.swift` de la racine dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
 - Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` de `project.yml`, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`passSettings: false`), qui tromperaient la compilation.
 - `.kotlin(…)` de `Package.swift` : les plugins SwiftPM ne voient pas ce réglage, seul `swift package dump-package` le rend. Gradle le relit à chaque compilation.
 - Un nouveau contournement s'ajoute au tableau « Les contournements » de `README.md`, avec ce que le développeur en voit.
