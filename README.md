@@ -43,6 +43,7 @@ Everything builds with these minimums, but nothing has run on systems that old y
 
 Only Macs can build for now, and only for 64-bit ARM Android devices. You need:
 
+- a Mac with Apple silicon: the prebuilt swift-java and swift-syntax are not made for Intel;
 - Xcode, the Android SDK, and Java 17 or later, set in `JAVA_HOME` (required by swift-java; tried with 17 and 21);
 - in one folder: Swift 6.4.4 from swift.org (`swift-6.4.4-RELEASE`), its Android SDK (`sdk`) and NDK r30 (`android-ndk-r30`);
 - a copy of this repository.
@@ -114,7 +115,7 @@ let package = Package(
 // salangane:fin
 ```
 
-Salangane is the only dependency to declare: `swift-java` and the `deploy-android` command come with it. Add `exclude: ["Common/Localizable.xcstrings"]` before `androidSettings` if you have a string catalog.
+Salangane is the only dependency to declare: `swift-java`, already built, and the `deploy-android` command come with it. Add `exclude: ["Common/Localizable.xcstrings"]` before `androidSettings` if you have a string catalog.
 
 The block at the very end provides `.kotlin(…)` and `androidSettings`. Copy it from the example the first time: without it, SwiftPM rejects the file before the plugin can run. After that the plugin takes care of it (see [Updating Salangane](#updating-salangane)).
 
@@ -136,7 +137,7 @@ It builds everything, installs the app and opens it.
 
 `--disable-sandbox` is required: Gradle writes outside the package, which SwiftPM forbids to its plugins. Without it, the command stops and says so.
 
-The very first build on a Mac took about 8 minutes, because it also builds the `swift-java` tool. With that tool already cached, a first build takes 3 to 6 minutes. After that, builds take from a few seconds to about a minute, depending on what changed.
+With nothing built yet, the example took 1 min 11 s on an Apple silicon Mac, Gradle's own downloads already there. swift-java and swift-syntax are downloaded already built (20 MB), not compiled. After that, builds take from a few seconds to about a minute, depending on what changed.
 
 **From Xcode**: the example project has an `Android` scheme. It is an "External Build System" target that calls the same command; there is no script. Swift errors show up with their file and line. Tried with `xcodebuild`, not yet with ⌘R in the Xcode window.
 
@@ -269,6 +270,7 @@ Tried in the emulator: a lambda called from another thread, 20,000 callbacks in 
 
 ```
 Package.swift     the package to add to an app
+swift-java.sh     builds and publishes the swift-java and swift-syntax binaries; only for a new version
 Exemple/          a complete app that uses it: copy it to start yours
 Plugin/           the tool itself; you never need to open it
   DeployAndroid/        the `deploy-android` command, and the template of the block in `Package.swift`
@@ -285,6 +287,22 @@ Plugin/           the tool itself; you never need to open it
 
 To build the example for Apple's platforms, open `Exemple/Exemple.xcodeproj`. The `Exemple` target covers everything except the watch, which has its own (`ExempleMontre`). The project uses Xcode's JSON format (`project.xcproj`): it needs Xcode 27 or later, and was tried with Xcode 27.3.
 
+### A new version of swift-java
+
+The binaries only work with the exact Swift version that built them. After changing the version of swift-java, Swift or the NDK, at the top of `swift-java.sh` (and in `SwiftTask.kt` for the last two):
+
+```bash
+./swift-java.sh
+```
+
+It builds everything into `.build/swift-java`, in about ten minutes, with swift-syntax at the version swift-java uses. To try the result, point the three `.binaryTarget` of `Package.swift` to it with `path:`. Then, to publish those same files as a GitHub release and write their address and checksum in `Package.swift`:
+
+```bash
+./swift-java.sh --publish --no-build
+```
+
+`./swift-java.sh --publish` does both at once. It needs `gh`, signed in. A published release is never replaced: `--tag` gives another name.
+
 ### Workarounds
 
 Everything that is not the normal way of doing things, and what you see of it:
@@ -297,7 +315,9 @@ Everything that is not the normal way of doing things, and what you see of it:
 | Gradle project written to `.build/gradle` on every run | you should not need to know Gradle | nothing; changes made there are lost |
 | `Package.swift` creates the module folders | SwiftPM rejects a module without a folder | two warnings on the first build |
 | `Remplacements` as a link | a name must be declared in the app to win over Foundation's | one link to create |
-| All Android Swift is built in `~/Library/Caches/Salangane`, shared by all apps | SwiftPM's lock, and swift-java is not published prebuilt | about 1 GB on disk. Meant to spare each new app the long wait, but **moving the example to another folder still rebuilt almost everything**, in 6 minutes |
+| All Android Swift is built in `~/Library/Caches/Salangane`, shared by all apps | SwiftPM's lock, and builds that take minutes | several hundred MB on disk. Meant to spare each new app the long wait, but **moving the example to another folder still rebuilt almost everything**, in 6 minutes |
+| swift-java, and swift-syntax for Salangane's macros, are published prebuilt in this repository's releases; Gradle shows their Swift modules and the macro to the compiler | building it took minutes, and SwiftPM binary libraries only know C headers | nothing with `deploy-android`; a plain `swift build` for Android does not find `SwiftJava` nor `SwiftSyntax` |
+| `SalanganeKotlin` has its own `JNI_OnLoad`, which calls swift-java's | linked from a prebuilt archive, swift-java's own is hidden from Java, and Java then finds no class of the app | nothing. The other functions swift-java offers to Java (`SwiftObjects`…) are not visible; Salangane does not use them |
 | Main package guessed from the library name | nothing says which classes are the API | a class from another package may be missing, with no setting to add it |
 | Classes that crash swift-java are found and removed | a flaw in swift-java 0.7.0 | they are missing; `journal.txt` names them |
 | Generated Swift is patched, then built to remove what is rejected | flaws in swift-java 0.7.0 | functions are missing; `journal.txt` names them |

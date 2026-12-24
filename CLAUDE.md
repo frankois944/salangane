@@ -20,9 +20,9 @@ cd Exemple && swift package --disable-sandbox deploy-android    # compile tout, 
 - Les écrans n'ont pas de `#if` : ce que SwiftUI n'a pas partout chez Apple va dans `Common/Adaptations.swift`. Une taille fixe doit tenir sur une montre.
 - Ce qui est propre à une plateforme va dans son dossier de `Exemple/Sources` (`iOS`, `macOS`, `Android`… ; `Apple` pour toutes celles d'Apple), derrière le protocole `Plateforme` : l'équivalent de expect/actual.
 - Importer du Kotlin et du Java dans Swift est au cœur du projet, comme `cinterop` en KMP. Il passe par `swift-java` (tâche `importKotlin`), et non par du JNI écrit à la main, réservé au moteur.
-- Pas de script à lancer à la main : tout part de `swift package`, et ce qui se compile est dans les tâches Gradle.
+- Pas de script à lancer à la main pour faire une app : tout part de `swift package`, et ce qui se compile est dans les tâches Gradle. Seule exception, `swift-java.sh`, pour qui entretient le projet.
 - `Plugin/` ne connaît aucune app : ni nom, ni langue, ni taille, ni police. Ce qui dépend de l'app se règle (`PageSwiftUI`).
-- À la racine, seulement `Package.swift`, `Exemple/`, `Plugin/` et les fichiers habituels d'un dépôt. Tout le code de l'outil va dans `Plugin/`.
+- À la racine, seulement `Package.swift`, `swift-java.sh`, `Exemple/`, `Plugin/` et les fichiers habituels d'un dépôt. Tout le code de l'outil va dans `Plugin/`.
 - Le développeur d'une app n'écrit que `Package.swift`, son Swift et son Kotlin. Rien de Gradle dans une app : la logique va dans `Plugin/Android/Gradle/`, le projet est écrit par `AndroidProject.swift`.
 - Tout ce qui est fabriqué reste dans `.build` : `.build/gradle` pour le projet, `.build/Generated` pour le Swift importé. Jamais dans les sources.
 - N'écrire dans `README.md` que ce qui a été essayé, et dire où.
@@ -44,11 +44,14 @@ cd Exemple && swift package --disable-sandbox deploy-android    # compile tout, 
 - Un nom déclaré dans le module de l'app passe avant celui de Foundation ; dans un autre module, il serait ambigu. C'est pourquoi `Plugin/Android/Remplacements` se compile dans l'app, par un lien.
 - Une page fermée ne doit plus demander d'image : elle avalerait le premier dessin de la suivante, qui resterait vide (`Ecran.onDetachedFromWindow`).
 - Un module qui porte le nom d'un module d'Apple trompe `canImport` dans toutes les bibliothèques compilées avec : `os` faisait échouer `swift-java`. D'où son produit à part, `SalanganeOS`. `UIKit`, `SwiftUI` et `CoreGraphics` peuvent faire de même avec d'autres.
-- `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version n'est écrite que dans le `Package.swift` de la racine.
+- `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version n'est écrite que dans `swift-java.sh`.
 - Gradle compile le Swift dans `~/Library/Caches/Salangane`, commun à toutes les apps, et non dans `.build` : `swift package deploy-android` tient déjà `.build`, et un second SwiftPM y attendrait sans fin.
 - Les réglages `ANDROID_…` et `KOTLIN_IMPORT` passent par un réglage du C, réservé à OpenBSD pour que le compilateur ne les lise pas : une apostrophe dans le nom le gênait.
 - Les extensions au bas du `Package.swift` d'une app viennent de `Plugin/DeployAndroid/Template/Extensions.swift` : c'est lui qu'on change, `deploy-android` recopie. Ajouter plutôt que renommer, sinon les apps existantes doivent corriger leur manifeste.
-- `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
+- swift-java, et swift-syntax à la version qu'il utilise, viennent en binaire d'une release GitHub (`binaryTarget`), pour Mac Apple Silicon seulement. Changer sa version, celle de Swift ou celle du NDK demande de relancer `./swift-java.sh --publish` : un module Swift ne se relit qu'avec le compilateur qui l'a écrit.
+- SwiftPM ne connaît que les en-têtes C d'une bibliothèque binaire : `SwiftTask.android()` montre au compilateur les modules Swift et la macro. Ce doit rester une fonction : Gradle lit les propriétés d'une tâche avant de l'exécuter, et y lancer SwiftPM fait échouer son cache.
+- D'une archive, aucune fonction `Java_…` ni `JNI_OnLoad` ne sort de l'app. `Chargement.swift` offre donc `JNI_OnLoad` : sans elle, l'accueil marche, mais Firestore plante (`NoClassDefFoundError`). Après un changement de binaires, essayer aussi `EssaiFirestore`.
+- Pour essayer un changement de swift-java, vider ou mettre de côté `~/Library/Caches/Salangane` : d'anciens modules y masqueraient un échec.
 - Le `Package.swift` de la racine dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
 - Le projet Xcode est au format JSON (`Exemple.xcodeproj/project.xcproj`), sans XcodeGen : il se change dans Xcode ou à la main. `Sources` y est un dossier synchronisé, sans groupe ni référence : un fichier ajouté est pris tout seul.
 - Un nouveau dossier de plateforme demande un réglage `DOSSIER_…` dans ce projet, ajouté à `EXCLUDED_SOURCE_FILE_NAMES`, sinon toutes les apps d'Apple le compilent. Une étoile ne traverse pas les sous-dossiers : il y en a une série par niveau, jusqu'à quatre.
