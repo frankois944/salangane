@@ -1,0 +1,53 @@
+# Salangane
+
+Des écrans SwiftUI écrits une fois : le vrai SwiftUI sur toutes les plateformes d'Apple (iPhone, iPad, Mac, Apple TV, Apple Watch, Vision Pro), un remplaçant en Swift sur Android, dessiné par Kotlin. `README.md` dit la structure, ce qui est couvert et ce qui manque : le tenir à jour dans le même travail.
+
+## Commandes
+
+```bash
+cd Exemple/Apple && xcodegen generate      # après avoir ajouté, déplacé ou supprimé un fichier
+xcodebuild -project Exemple/Apple/Exemple.xcodeproj -scheme Exemple -destination 'generic/platform=iOS Simulator' build
+# les autres : -scheme Exemple avec 'generic/platform=macOS', 'tvOS Simulator' ou 'visionOS Simulator', et -scheme ExempleMontre avec 'watchOS Simulator'.
+# Si Xcode ne propose pas la destination (simulateur absent) : -target Exemple -sdk appletvsimulator, xrsimulator, macosx, ou -target ExempleMontre -sdk watchsimulator
+cd Exemple/Android && ./gradlew --offline :app:assembleDebug    # compile aussi le Swift
+```
+
+`Exemple/Android/local.properties` dit où sont les outils Swift (`outils.swift`). Demander avant de télécharger un outil ou une bibliothèque. Il n'y a pas encore de tests : tout changement s'essaie des deux côtés, à l'écran.
+
+## Règles
+
+- Un fichier de `Exemple/Commun` ne change jamais pour arranger Android. S'il ne compile pas, ou s'affiche autrement, c'est dans `Swift/` que ça se corrige. C'est toute la promesse du projet.
+- Le code commun compile sur toutes les plateformes d'Apple et sur Android : après l'avoir changé, les compiler toutes.
+- Les écrans n'ont pas de `#if` : ce que SwiftUI n'a pas partout chez Apple va dans `Commun/Adaptations.swift`. Une taille fixe doit tenir sur une montre.
+- Ce qui est propre à une plateforme va dans son dossier `Propre`, derrière le protocole `Plateforme` : l'équivalent de expect/actual.
+- Importer du Kotlin et du Java dans Swift est au cœur du projet, comme `cinterop` en KMP. Il passe par `swift-java` (`Swift/importer.sh`), et non par du JNI écrit à la main, réservé au moteur.
+- `Swift/` et `Kotlin/` ne connaissent aucune app : ni nom, ni langue, ni taille, ni police. Ce qui dépend de l'app se règle (`PageSwiftUI`).
+- N'écrire dans `README.md` que ce qui a été essayé, et dire où.
+- L'émulateur « Tablette DoReMi » et le simulateur « iPad Tests DoReMi » servent aussi à une autre app : ne pas les arrêter, et vérifier que l'exemple est devant avant d'envoyer un geste.
+
+## Comment ça marche sur Android
+
+- Swift calcule tout : l'arbre des vues (`Node`), leur place (`Box`), puis une liste de nombres (`Renderer`, dans `Hote.swift`). `Dessins.kt` la rejoue. Les ordres sont les mêmes des deux côtés : les changer ensemble.
+- `Pont.swift` et `Pont.kt` se tiennent par leurs noms, paquet Java compris (`io_github_frankois944_salangane`). Renommer le projet demande de changer les deux.
+- Le `@main` de l'app fabrique une fonction `main`, que `Pont.swift` appelle au lancement : elle range l'app dans `Launch.root`.
+- Swift n'appelle Kotlin (`Systeme.kt`) que depuis le fil de l'écran.
+- L'app Swift vit aussi longtemps que le processus. Android peut refaire la page (langue, mémoire) : la nouvelle retrouve le même `Host`, et les numéros des textes (`Textes`) doivent rester valables.
+
+## Pièges déjà rencontrés
+
+- Un contenu que SwiftUI appelle en différé (`ForEach`, `GeometryReader`, une feuille) se lit dans `node.tracking`, sinon l'écran ne se refait pas quand une valeur change.
+- L'eventfd de la file principale de Dispatch se vide à chaque réveil (`CJNI.c`), sinon le processeur tourne à vide.
+- `UserDefaults` plante sur Android en écrivant certaines listes : `SavedDefaults` le remplace.
+- Un nom déclaré dans le module de l'app passe avant celui de Foundation ; dans un autre module, il serait ambigu. C'est pourquoi `Swift/Remplacements` se compile dans l'app, par un lien.
+- Une page fermée ne doit plus demander d'image : elle avalerait le premier dessin de la suivante, qui resterait vide (`Ecran.onDetachedFromWindow`).
+- Un module qui porte le nom d'un module d'Apple trompe `canImport` dans toutes les bibliothèques compilées avec : `os` faisait échouer `swift-java`. D'où son produit à part, `SalanganeOS`. `UIKit`, `SwiftUI` et `CoreGraphics` peuvent faire de même avec d'autres.
+- `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version est écrite dans `importer.sh` et dans le `Package.swift` de l'app : les changer ensemble.
+- Les rappels passent par un `Proxy` Java (`Rappel.kt`) qui renvoie tout à une fonction Swift, connue par son numéro (`Rappels.swift`). Kotlin l'oublie dans `finalize`, sans quoi elle resterait en mémoire.
+- Une fonction Kotlin appelée par Swift et qui peut échouer porte `@Throws`, sinon l'erreur ferme l'app.
+- Les symboles d'Apple n'ont pas le droit de sortir de ses appareils : un nouveau se redessine dans `Symboles.swift`.
+- Hors ligne, les versions des bibliothèques Android sont fixées dans `Kotlin/build.gradle.kts`, en `api`.
+
+## Style
+
+- Commentaires en français, simples, qui disent pourquoi et non quoi. Pas de jargon inutile.
+- Aucun jeton, clé ni chemin personnel dans le dépôt.
