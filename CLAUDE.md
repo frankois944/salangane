@@ -24,6 +24,7 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - No script to run by hand to make an app: everything starts from `swift package`, and what gets built is in the Gradle tasks. The only exception is `swift-java.sh`, for whoever maintains the project.
 - This file is updated with every feature added or changed, in the same commit: what it says must always be true.
 - The Xcode project (`Example.xcodeproj/project.xcproj`, in JSON) is the reference for the resources and their settings: Android follows it, never the other way round. It does not list files one by one: what counts is the `Sources` folder, minus its exclusions (`EXCLUDED_SOURCE_FILE_NAMES`). A setting that changes what the code can write must have the same effect on Android, as `STRING_CATALOG_GENERATE_SYMBOLS` does.
+- What is planned and not done yet is in `Plugin/PLAN.md`: check off a step there in the commit that finishes it.
 - `Plugin/` knows no app: no name, language, size or font. What depends on the app is a setting (`SwiftUIPage`).
 - At the root, only `Package.swift`, `swift-java.sh`, `Example/`, `Plugin/` and the usual files of a repository. All the code of the tool goes in `Plugin/`.
 - The developer of an app only writes `Package.swift`, their Swift and their Kotlin. Nothing from Gradle in an app: the logic goes in `Plugin/Android/Gradle/`, the project is written by `AndroidProject.swift`.
