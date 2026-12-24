@@ -1,67 +1,67 @@
 # Salangane
 
-Des écrans SwiftUI écrits une fois : le vrai SwiftUI sur toutes les plateformes d'Apple (iPhone, iPad, Mac, Apple TV, Apple Watch, Vision Pro), un remplaçant en Swift sur Android, dessiné par Kotlin. `README.md` dit la structure, ce qui est couvert et ce qui manque : le tenir à jour dans le même travail.
+SwiftUI screens written once: the real SwiftUI on every Apple platform (iPhone, iPad, Mac, Apple TV, Apple Watch, Vision Pro), a replacement in Swift on Android, drawn by Kotlin. `README.md` describes the structure, what is covered and what is missing: keep it up to date in the same piece of work.
 
-## Commandes
+## Commands
 
 ```bash
-xcodebuild -project Exemple/Exemple.xcodeproj -scheme Exemple -destination 'generic/platform=iOS Simulator' build
-# les autres : -scheme Exemple avec 'generic/platform=macOS', 'tvOS Simulator' ou 'visionOS Simulator', et -scheme ExempleMontre avec 'watchOS Simulator'.
-# Si Xcode ne propose pas la destination (simulateur absent) : -target Exemple -sdk appletvsimulator, xrsimulator, macosx, ou -target ExempleMontre -sdk watchsimulator
-cd Exemple && swift package --disable-sandbox deploy-android    # compile tout, installe et ouvre ; --build-only pour compiler seulement
+xcodebuild -project Example/Example.xcodeproj -scheme Example -destination 'generic/platform=iOS Simulator' build
+# the others: -scheme Example with 'generic/platform=macOS', 'tvOS Simulator' or 'visionOS Simulator', and -scheme ExampleWatch with 'watchOS Simulator'.
+# If Xcode does not offer the destination (missing simulator): -target Example -sdk appletvsimulator, xrsimulator, macosx, or -target ExampleWatch -sdk watchsimulator
+cd Example && swift package --disable-sandbox deploy-android    # builds everything, installs and opens; --build-only to only build
 ```
 
-`Exemple/local.properties` dit où sont les outils Swift (`outils.swift`). Demander avant de télécharger un outil ou une bibliothèque. Il n'y a pas encore de tests : tout changement s'essaie des deux côtés, à l'écran.
+`Example/local.properties` says where the Swift tools are (`swift.tools`). Ask before downloading a tool or a library. There are no tests yet: every change is tried on both sides, on screen.
 
-## Règles
+## Rules
 
-- Un fichier de `Exemple/Sources/Common` ne change jamais pour arranger Android. S'il ne compile pas, ou s'affiche autrement, c'est dans `Plugin/Sources/` que ça se corrige. C'est toute la promesse du projet.
-- Le code commun compile sur toutes les plateformes d'Apple et sur Android : après l'avoir changé, les compiler toutes.
-- Les écrans n'ont pas de `#if` : ce que SwiftUI n'a pas partout chez Apple va dans `Common/Adaptations.swift`. Une taille fixe doit tenir sur une montre.
-- Ce qui est propre à une plateforme va dans son dossier de `Exemple/Sources` (`Android`, avec le Kotlin dans `Android/Kotlin` ; `Apple` pour toutes celles d'Apple, et dedans `iOS`, `macOS`… ; dans `iOS`, `iOSDevice` et `iOSSimulator` si besoin), derrière le protocole `Plateforme` : l'équivalent de expect/actual.
-- Importer du Kotlin et du Java dans Swift est au cœur du projet, comme `cinterop` en KMP. Il passe par `swift-java` (tâche `importKotlin`), et non par du JNI écrit à la main, réservé au moteur.
-- Pas de script à lancer à la main : tout part de `swift package`, et ce qui se compile est dans les tâches Gradle.
-- `Plugin/` ne connaît aucune app : ni nom, ni langue, ni taille, ni police. Ce qui dépend de l'app se règle (`PageSwiftUI`).
-- À la racine, seulement `Package.swift`, `Exemple/`, `Plugin/` et les fichiers habituels d'un dépôt. Tout le code de l'outil va dans `Plugin/`.
-- Le développeur d'une app n'écrit que `Package.swift`, son Swift et son Kotlin. Rien de Gradle dans une app : la logique va dans `Plugin/Android/Gradle/`, le projet est écrit par `AndroidProject.swift`.
-- Tout ce qui est fabriqué reste dans `.build` : `.build/gradle` pour le projet, `.build/Generated` pour le Swift importé. Jamais dans les sources.
-- N'écrire dans `README.md` que ce qui a été essayé, et dire où.
-- L'émulateur « Tablette DoReMi » et le simulateur « iPad Tests DoReMi » servent aussi à une autre app : ne pas les arrêter, et vérifier que l'exemple est devant avant d'envoyer un geste.
+- Everything is in English: code, comments, file names, strings, messages, documentation. No French.
+- A file in `Example/Sources/Common` never changes to suit Android. If it does not build, or looks different, the fix goes in `Plugin/Sources/`. That is the whole promise of the project.
+- Common code builds on every Apple platform and on Android: after changing it, build them all.
+- Screens have no `#if`: what SwiftUI does not have everywhere on Apple's side goes in `Common/Adaptations.swift`. A fixed size must fit on a watch.
+- What is specific to a platform goes in its folder of `Example/Sources` (`Android`, with the Kotlin in `Android/Kotlin`; `Apple` for all of Apple's, and inside it `iOS`, `macOS`…; inside `iOS`, `iOSDevice` and `iOSSimulator` if needed), behind the `Platform` protocol: the equivalent of expect/actual.
+- Importing Kotlin and Java into Swift is at the heart of the project, like `cinterop` in KMP. It goes through `swift-java` (task `importKotlin`), not through hand-written JNI, which is reserved for the engine.
+- No script to run by hand: everything starts from `swift package`, and what gets built is in the Gradle tasks.
+- `Plugin/` knows no app: no name, language, size or font. What depends on the app is a setting (`SwiftUIPage`).
+- At the root, only `Package.swift`, `Example/`, `Plugin/` and the usual files of a repository. All the code of the tool goes in `Plugin/`.
+- The developer of an app only writes `Package.swift`, their Swift and their Kotlin. Nothing from Gradle in an app: the logic goes in `Plugin/Android/Gradle/`, the project is written by `AndroidProject.swift`.
+- Everything generated stays in `.build`: `.build/gradle` for the project, `.build/Generated` for the imported Swift. Never in the sources.
+- Only write in `README.md` what has been tried, and say where.
+- The "Tablette DoReMi" emulator and the "iPad Tests DoReMi" simulator are also used by another app: do not stop them, and check that the example is in front before sending a gesture.
 
-## Comment ça marche sur Android
+## How it works on Android
 
-- Swift calcule tout : l'arbre des vues (`Node`), leur place (`Box`), puis une liste de nombres (`Renderer`, dans `Hote.swift`). `Dessins.kt` la rejoue. Les ordres sont les mêmes des deux côtés : les changer ensemble.
-- `Pont.swift` et `Pont.kt` se tiennent par leurs noms, paquet Java compris (`io_github_frankois944_salangane`). Renommer le projet demande de changer les deux.
-- Le `@main` de l'app fabrique une fonction `main`, que `Pont.swift` appelle au lancement : elle range l'app dans `Launch.root`.
-- Swift n'appelle Kotlin (`Systeme.kt`) que depuis le fil de l'écran.
-- L'app Swift vit aussi longtemps que le processus. Android peut refaire la page (langue, mémoire) : la nouvelle retrouve le même `Host`, et les numéros des textes (`Textes`) doivent rester valables.
+- Swift computes everything: the view tree (`Node`), their place (`Box`), then a list of numbers (`Renderer`, in `Host.swift`). `Drawings.kt` replays it. The commands are the same on both sides: change them together.
+- `Bridge.swift` and `Bridge.kt` are tied by their names, Java package included (`io_github_frankois944_salangane`). Renaming the project means changing both.
+- The app's `@main` generates a `main` function, which `Bridge.swift` calls at launch: it stores the app in `Launch.root`.
+- Swift only calls Kotlin (`AndroidSystem.kt`) from the main thread.
+- The Swift app lives as long as the process. Android can recreate the page (language, memory): the new one finds the same `Host`, and the numbers of the texts (`Texts`) must stay valid.
 
-## Pièges déjà rencontrés
+## Pitfalls already met
 
-- Un contenu que SwiftUI appelle en différé (`ForEach`, `GeometryReader`, une feuille) se lit dans `node.tracking`, sinon l'écran ne se refait pas quand une valeur change.
-- L'eventfd de la file principale de Dispatch se vide à chaque réveil (`CJNI.c`), sinon le processeur tourne à vide.
-- `UserDefaults` plante sur Android en écrivant certaines listes : `SavedDefaults` le remplace.
-- Un nom déclaré dans le module de l'app passe avant celui de Foundation ; dans un autre module, il serait ambigu. C'est pourquoi `Plugin/Android/Overrides` se compile dans l'app, copié par le plugin de compilation `Plugin/AddOverrides`. Un essai rapide trompe : sur Mac, ou avec un membre que seul notre type possède, l'ambiguïté ne se voit pas.
-- Une page fermée ne doit plus demander d'image : elle avalerait le premier dessin de la suivante, qui resterait vide (`Ecran.onDetachedFromWindow`).
-- Un module qui porte le nom d'un module d'Apple trompe `canImport` dans toutes les bibliothèques compilées avec : `os` faisait échouer `swift-java`. D'où son produit à part, `SalanganeOS`. `UIKit`, `SwiftUI` et `CoreGraphics` peuvent faire de même avec d'autres.
-- `swift-java` 0.7.0 : un `--cp` par chemin, sinon il plante ; il lui faut toutes les bibliothèques, même indirectes. Sa version n'est écrite que dans le `Package.swift` de la racine.
-- Gradle compile le Swift dans `~/Library/Caches/Salangane`, commun à toutes les apps, et non dans `.build` : `swift package deploy-android` tient déjà `.build`, et un second SwiftPM y attendrait sans fin.
-- Les réglages `ANDROID_…` et `KOTLIN_IMPORT` passent par un réglage du C, réservé à OpenBSD pour que le compilateur ne les lise pas : une apostrophe dans le nom le gênait.
-- Les extensions au bas du `Package.swift` d'une app viennent de `Plugin/DeployAndroid/Template/Extensions.swift` : c'est lui qu'on change, `deploy-android` recopie. Ajouter plutôt que renommer, sinon les apps existantes doivent corriger leur manifeste.
-- `importKotlin` garde l'outil swift-java dans `~/Library/Caches/Salangane`. Le dossier porte sa version et celle de Swift : changer l'une ou l'autre le recompile.
-- Le `Package.swift` de la racine dit une version de macOS, pour les macros seulement : sans elle, leur édition des liens échoue.
-- Le projet Xcode est au format JSON (`Exemple.xcodeproj/project.xcproj`), sans XcodeGen : il se change dans Xcode ou à la main. `Sources` y est un dossier synchronisé, sans groupe ni référence : un fichier ajouté est pris tout seul.
-- Un nouveau dossier de plateforme demande un réglage `DOSSIER_…` dans ce projet, ajouté à `EXCLUDED_SOURCE_FILE_NAMES` de chaque SDK qui n'en veut pas, sinon il le compile. Pas de `INCLUDED_SOURCE_FILE_NAMES` : il passe avant les exclusions, et reprendrait `iOSDevice` sur le simulateur. Une étoile ne traverse pas les sous-dossiers : il y en a une série par niveau, jusqu'à quatre.
-- Dans Xcode, un plugin de paquet lancé par le menu reste dans le bac à sable, où Gradle ne marche pas : d'où la cible `Android` du projet Xcode, qui appelle `swift package`. Elle ne reçoit pas les réglages d'Apple (`pass-build-settings-in-environment`), qui tromperaient la compilation.
-- `.kotlin(…)` de `Package.swift` : les plugins SwiftPM ne voient pas ce réglage, seul `swift package dump-package` le rend. Gradle le relit à chaque compilation.
-- Un nouveau contournement s'ajoute au tableau « Workarounds » de `README.md`, avec ce que le développeur en voit.
-- Les rappels passent par un `Proxy` Java (`Rappel.kt`) qui renvoie tout à une fonction Swift, connue par son numéro (`Rappels.swift`). Kotlin l'oublie dans `finalize`, sans quoi elle resterait en mémoire.
-- Une fonction Kotlin appelée par Swift et qui peut échouer porte `@Throws`, sinon l'erreur ferme l'app.
-- Les symboles d'Apple n'ont pas le droit de sortir de ses appareils : un nouveau se redessine dans `Symboles.swift`.
-- Hors ligne, les versions des bibliothèques Android sont fixées dans `Plugin/Android/Kotlin/build.gradle.kts`, en `api`.
+- Content that SwiftUI calls later (`ForEach`, `GeometryReader`, a sheet) is read inside `node.tracking`, otherwise the screen is not rebuilt when a value changes.
+- The eventfd of Dispatch's main queue is drained on every wake-up (`CJNI.c`), otherwise the processor spins for nothing.
+- `UserDefaults` crashes on Android when writing some lists: `SavedDefaults` replaces it.
+- A name declared in the app's module wins over Foundation's; in another module, it would be ambiguous. That is why `Plugin/Android/Overrides` is compiled inside the app, copied by the build plugin `Plugin/AddOverrides`. A quick test is misleading: on a Mac, or with a member that only our type has, the ambiguity does not show.
+- A closed page must no longer ask for frames: it would swallow the first drawing of the next one, which would stay empty (`Screen.onDetachedFromWindow`).
+- A module named after one of Apple's misleads `canImport` in every library built with it: `os` made `swift-java` fail. Hence its separate product, `SalanganeOS`. `UIKit`, `SwiftUI` and `CoreGraphics` can do the same with others.
+- `swift-java` 0.7.0: one `--cp` per path, or it crashes; it needs every library, even indirect ones. Its version is only written in the root `Package.swift`.
+- Gradle builds the Swift in `~/Library/Caches/Salangane`, shared by all apps, and not in `.build`: `swift package deploy-android` already holds `.build`, and a second SwiftPM would wait there forever.
+- The `ANDROID_…` and `KOTLIN_IMPORT` settings go through a C setting, reserved for OpenBSD so that the compiler does not read them: an apostrophe in the name bothered it.
+- The extensions at the bottom of an app's `Package.swift` come from `Plugin/DeployAndroid/Template/Extensions.swift`: change that file, `deploy-android` copies it. Add rather than rename, otherwise existing apps have to fix their manifest.
+- `importKotlin` keeps the swift-java tool in `~/Library/Caches/Salangane`. The folder carries its version and Swift's: changing either rebuilds it.
+- The root `Package.swift` states a macOS version, for the macros only: without it, they fail to link.
+- The Xcode project is in the JSON format (`Example.xcodeproj/project.xcproj`), without XcodeGen: change it in Xcode or by hand. `Sources` is a synchronized folder there, with no group or reference: an added file is picked up by itself.
+- A new platform folder needs a `FOLDER_…` setting in that project, added to the `EXCLUDED_SOURCE_FILE_NAMES` of each SDK that does not want it, otherwise it gets compiled. No `INCLUDED_SOURCE_FILE_NAMES`: it takes precedence over exclusions, and would bring `iOSDevice` back on the simulator. A star does not cross subfolders: there is one series per level, up to four.
+- In Xcode, a package plugin started from the menu stays in the sandbox, where Gradle does not work: hence the `Android` target of the Xcode project, which calls `swift package`. It does not receive Apple's settings (`pass-build-settings-in-environment`), which would mislead the build.
+- `.kotlin(…)` in `Package.swift`: SwiftPM plugins do not see this setting, only `swift package dump-package` returns it. Gradle reads it again on every build.
+- A new workaround is added to the "Workarounds" table of `README.md`, with what the developer sees of it.
+- Callbacks go through a Java `Proxy` (`SwiftCallback.kt`) that forwards everything to a Swift function, known by its number (`Callbacks.swift`). Kotlin forgets it in `finalize`, otherwise it would stay in memory.
+- A Kotlin function called by Swift that can fail carries `@Throws`, otherwise the error closes the app.
+- Apple's symbols may not leave its devices: a new one is redrawn in `Symbols.swift`.
+- Offline, the versions of the Android libraries are pinned in `Plugin/Android/Kotlin/build.gradle.kts`, as `api`.
 
 ## Style
 
-- `README.md` est en anglais.
-- Commentaires en français, simples, qui disent pourquoi et non quoi. Pas de jargon inutile.
-- Aucun jeton, clé ni chemin personnel dans le dépôt.
+- Comments are simple and say why, not what. No needless jargon.
+- No token, key or personal path in the repository.

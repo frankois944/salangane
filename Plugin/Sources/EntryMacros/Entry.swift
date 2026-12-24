@@ -2,7 +2,7 @@ import SwiftCompilerPlugin
 import SwiftSyntax
 import SwiftSyntaxMacros
 
-/// `@Entry var isTight = false` : la valeur se range dans l'environnement, sous une clé écrite ici.
+/// `@Entry var isTight = false`: the value is stored in the environment, under a key written here.
 public struct EntryMacro: AccessorMacro, PeerMacro {
     private static func parts(_ declaration: some DeclSyntaxProtocol) -> (name: String, type: String, value: ExprSyntax)? {
         guard let binding = declaration.as(VariableDeclSyntax.self)?.bindings.first, let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text, let value = binding.initializer?.value else { return nil }
@@ -18,7 +18,7 @@ public struct EntryMacro: AccessorMacro, PeerMacro {
     }
 }
 
-/// Un aperçu ne sert qu'à Xcode.
+/// A preview is only useful to Xcode.
 public struct PreviewMacro: DeclarationMacro {
     public static func expansion(of node: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) throws -> [DeclSyntax] { [] }
 }

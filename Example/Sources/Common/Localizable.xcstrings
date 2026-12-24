@@ -1,0 +1,71 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%lld %%" : {},
+    "%lld petals" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld petal"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld petals"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "A drawing" : {},
+    "A sheet" : {},
+    "Add" : {},
+    "An animation" : {},
+    "Battery" : {},
+    "Close" : {},
+    "Close up" : {},
+    "Example" : {},
+    "Hello, %@!" : {},
+    "Model" : {},
+    "Open" : {},
+    "Open a sheet" : {},
+    "Reset" : {},
+    "Row %lld" : {},
+    "Screens" : {},
+    "Scrolling" : {},
+    "Specific to each platform" : {},
+    "State" : {},
+    "System" : {},
+    "The button was used %lld times." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The button was used %lld time."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The button was used %lld times."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Your name" : {}
+  },
+  "version" : "1.0"
+}
