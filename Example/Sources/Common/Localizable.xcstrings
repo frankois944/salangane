@@ -1,7 +1,15 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%lld %%" : {},
+    "%@ %%" : {
+
+    },
+    "%@ petals" : {
+
+    },
+    "%lld %%" : {
+
+    },
     "%lld petals" : {
       "localizations" : {
         "en" : {
@@ -24,25 +32,75 @@
         }
       }
     },
-    "A drawing" : {},
-    "A sheet" : {},
-    "Add" : {},
-    "An animation" : {},
-    "Battery" : {},
-    "Close" : {},
-    "Close up" : {},
-    "Example" : {},
-    "Hello, %@!" : {},
-    "Model" : {},
-    "Open" : {},
-    "Open a sheet" : {},
-    "Reset" : {},
-    "Row %lld" : {},
-    "Screens" : {},
-    "Scrolling" : {},
-    "Specific to each platform" : {},
-    "State" : {},
-    "System" : {},
+    "A drawing" : {
+
+    },
+    "A sheet" : {
+
+    },
+    "Add" : {
+
+    },
+    "An animation" : {
+
+    },
+    "Battery" : {
+
+    },
+    "Close" : {
+
+    },
+    "Close up" : {
+
+    },
+    "Example" : {
+
+    },
+    "Hello, %@!" : {
+
+    },
+    "Listener" : {
+
+    },
+    "Model" : {
+
+    },
+    "Open" : {
+
+    },
+    "Open a sheet" : {
+
+    },
+    "Read" : {
+
+    },
+    "Reset" : {
+
+    },
+    "Row %@" : {
+
+    },
+    "Row %lld" : {
+
+    },
+    "Screens" : {
+
+    },
+    "Scrolling" : {
+
+    },
+    "Specific to each platform" : {
+
+    },
+    "State" : {
+
+    },
+    "System" : {
+
+    },
+    "The button was used %@ times." : {
+
+    },
     "The button was used %lld times." : {
       "localizations" : {
         "en" : {
@@ -65,7 +123,9 @@
         }
       }
     },
-    "Your name" : {}
+    "Your name" : {
+
+    }
   },
   "version" : "1.0"
 }
