@@ -168,6 +168,8 @@ Puis, dans `Exemple/Android` :
 ./gradlew :app:assembleDebug
 ```
 
+Il faut aussi Java 17 au minimum, désigné par `JAVA_HOME` : c'est ce que demande swift-java 0.7.0. Essayé avec Java 17 et 21. Il ne sert qu'à construire, et ne change rien au minimum d'Android.
+
 Seuls les Mac peuvent compiler pour l'instant, et seulement pour les processeurs ARM 64 bits.
 
 ## S'en servir dans une autre app
