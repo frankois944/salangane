@@ -145,7 +145,8 @@ class Device:
             process = self.adb("shell", "pidof", self.app)
             if process:
                 threading.Thread(target=self.release, args=(process,), daemon=True).start()
-                return int(process.split()[0])
+                self.process = int(process.split()[0])
+                return self.process
             time.sleep(0.05)
         raise RuntimeError(f"{self.app} did not open")
 
@@ -167,6 +168,15 @@ class Device:
                 pass
             time.sleep(0.3)
 
+    def printed(self):
+        """What the app prints, line by line: `print` in Swift, `println` in Kotlin. Both are in Android's log."""
+        log = subprocess.Popen([self.adb_path, "-s", self.name, "logcat", f"--pid={self.process}", "-v", "raw", "-s", "Swift", "System.out", "System.err"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=sys.stderr)
+        self.servers.append(log)
+        for line in log.stdout:
+            if not line.startswith(b"--------- beginning of "):
+                yield line
+
     def close(self):
         for port in self.ports:
             self.adb("forward", "--remove", f"tcp:{port}")
@@ -181,6 +191,8 @@ class Link:
         self.lldb, self.device, self.mode = lldb, device, mode
         self.acknowledges = True
         self.attaching, self.pauses = False, []
+        # LLDB only accepts text from the app while it runs: the rest waits for the next "go on".
+        self.running, self.texts, self.lock = False, [], threading.Lock()
         self.server = device.serve(mode)
 
     def run(self):
@@ -221,31 +233,62 @@ class Link:
             # Otherwise LLDB resumes "every process", which lldb-server refuses, and the session ends at once.
             body = body.replace(b"multiprocess+;", b"")
         self.server.sendall(packet(body))
+        if self.mode == "gdbserver" and body.startswith((b"c", b"C", b"s", b"S", b"vCont;")):
+            with self.lock:
+                self.running = True
+                self.show()
         if body == b"QStartNoAckMode":
             self.acknowledges = False
 
     def reply(self, body):
-        self.lldb.sendall((b"+" if self.acknowledges else b"") + packet(body))
+        with self.lock:
+            self.lldb.sendall((b"+" if self.acknowledges else b"") + packet(body))
+
+    def listen(self):
+        for line in self.device.printed():
+            with self.lock:
+                self.texts.append(line)
+                self.show()
+
+    def show(self):
+        if self.running:
+            for text in self.texts:
+                self.lldb.sendall(packet(b"O" + text.hex().encode()))
+            self.texts = []
+
+    def attached(self, answer):
+        """The answer to the attachment describes the pause."""
+        self.attaching = False
+        if answer[1:2] != b"T":
+            return answer
+        threading.Thread(target=self.listen, daemon=True).start()
+        # Without the details that say why: a launch pauses on 05, an attachment on 13, which would be sent back to the app.
+        fields = [field for field in answer[4:-3].split(b";") if field and not field.startswith((b"reason:", b"jstopinfo:"))]
+        pause = b"T05" + b";".join(fields) + b";"
+        self.pauses = [pause + b"reason:exec;", pause]
+        return packet(pause)
 
     def answers(self):
         try:
             waiting = b""
             while data := self.server.recv(1 << 16):
-                if self.attaching:
-                    # The answer to the attachment, whole: it describes the pause.
-                    waiting += data
-                    start = waiting.find(b"$")
-                    end = waiting.find(b"#", start)
-                    if start < 0 or end < 0 or len(waiting) < end + 3:
-                        continue
-                    self.attaching, data = False, waiting
-                    if waiting[start + 1:start + 2] == b"T":
-                        # Without the details that say why: a launch pauses on 05, an attachment on 13, which would be sent back to the app.
-                        fields = [field for field in waiting[start + 4:end].split(b";") if field and not field.startswith((b"reason:", b"jstopinfo:"))]
-                        pause = b"T05" + b";".join(fields) + b";"
-                        self.pauses = [pause + b"reason:exec;", pause]
-                        data = waiting[:start] + packet(pause)
-                self.lldb.sendall(data)
+                waiting += data
+                # Whole packets only: what the app prints goes between two of them.
+                while waiting:
+                    if waiting[:1] != b"$":
+                        start = waiting.find(b"$")
+                        whole, waiting = (waiting, b"") if start < 0 else (waiting[:start], waiting[start:])
+                    else:
+                        end = waiting.find(b"#")
+                        if end < 0 or len(waiting) < end + 3:
+                            break
+                        whole, waiting = waiting[:end + 3], waiting[end + 3:]
+                        if self.attaching:
+                            whole = self.attached(whole)
+                    with self.lock:
+                        if self.running and whole[:2] in (b"$T", b"$S", b"$W", b"$X"):
+                            self.running = False
+                        self.lldb.sendall(whole)
             # The app is closed, or the device gone: LLDB must know.
             self.lldb.shutdown(socket.SHUT_RDWR)
         except OSError:
