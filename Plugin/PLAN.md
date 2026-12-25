@@ -361,6 +361,13 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
   - [ ] Fix it, or write here what prevents it. Done when a click leads to the Swift declaration for each of these imports, without changing how the Apple platforms build.
 - [ ] **P2** A shorter time between a change and the result on the device.
 - [ ] **P2** Swift crashes that can be read (symbols kept aside).
+- [ ] **P1** Explicit settings for the Android build, and the build settings of Xcode followed.
+  - [ ] New parameters of `androidSettings:`, relative to `path`, added without renaming anything: `kotlin:` (default `Android/Kotlin`), `resources:` (`<kotlin>/res`), `manifest:` (`<kotlin>/AndroidManifest.xml`). `path:` (`Sources`) and `sources:` (`Common`, `Android`) already exist. They replace the paths written in `Extensions.swift`, `AndroidProject.swift`, `SalanganeApp.kt` and `CopyResources`. `local.properties` and the Xcode project stay next to `Package.swift`, and what is generated stays in `.build`.
+  - [ ] Turn on `pass-build-settings-in-environment` on the `Android` target. `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `INFOPLIST_KEY_CFBundleDisplayName` give the version, the build number and the name. The identifier stays the one of `Package.swift`, unless `PRODUCT_BUNDLE_IDENTIFIER` is set on the `Android` target.
+  - [ ] Proposed, to confirm: from Xcode, its values win over `Package.swift`, as the Xcode project is already the reference; from the terminal, `Package.swift` applies. The two ways of building can then give different versions.
+  - [ ] Clean the environment before starting SwiftPM, Gradle and `adb`: Xcode also passes `SDKROOT`, `TOOLCHAINS` and `DEVELOPER_DIR`, which mislead the build. To try first: `swift package` receives them before the plugin can clean; if that gets in the way, remove them in the command of the `Android` target.
+  - [ ] A short table of the default paths in `README.md`, and `CLAUDE.md` updated, including its line on Apple's settings.
+  - [ ] Try the builds of the Apple platforms, `deploy-android --build-only`, the `Android` target in Xcode, and a Kotlin folder moved elsewhere.
 
 ## 6. Accessibility on Android
 
