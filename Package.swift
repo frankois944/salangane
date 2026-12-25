@@ -46,7 +46,7 @@ let package = Package(
         .plugin(name: "SalanganeOverrides", capability: .buildTool(), path: "Plugin/AddOverrides"),
         // No permission requested: Gradle needs more than SwiftPM can grant, hence `--disable-sandbox`.
         .plugin(name: "DeployAndroid", capability: .command(intent: .custom(verb: "deploy-android", description: "Builds the Android app with Gradle, installs it and opens it")), path: "Plugin/DeployAndroid",
-                // The template is code for the `Package.swift` of apps, not for the plugin.
-                exclude: ["Template"]),
+                // The template is code for the `Package.swift` of apps, and the debugger's is for Xcode: not for the plugin.
+                exclude: ["Template", "Debugger"]),
     ]
 )

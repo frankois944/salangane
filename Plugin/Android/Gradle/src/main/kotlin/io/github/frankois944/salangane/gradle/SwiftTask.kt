@@ -17,6 +17,8 @@ import org.gradle.process.ExecOperations
 abstract class SwiftTask @Inject constructor(private val processes: ExecOperations) : DefaultTask() {
     @get:Input abstract val tools: Property<String>
     @get:Internal abstract val swiftPackage: DirectoryProperty
+    /** `release`, or `debug` to follow the Swift step by step from Xcode: slower, but every variable can be read. */
+    @get:Input abstract val configuration: Property<String>
 
     protected fun tool(name: String): File {
         if (tools.get().isEmpty()) throw GradleException("Say where the Swift tools are: swift.tools in local.properties, or SWIFT_ANDROID_TOOLS")
@@ -62,7 +64,7 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
 
     /** Builds, and returns the folder where SwiftPM put the result. */
     protected fun build(vararg options: String): File {
-        val command = arrayOf(tool("swift-6.4.4-RELEASE/usr/bin/swift").path, "build", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", "release", *options)
+        val command = arrayOf(tool("swift-6.4.4-RELEASE/usr/bin/swift").path, "build", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", configuration.get(), *options)
         run(*command)
         val folder = ByteArrayOutputStream()
         run(*command, "--show-bin-path", output = folder)

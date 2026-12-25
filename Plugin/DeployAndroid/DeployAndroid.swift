@@ -10,6 +10,7 @@ struct DeployAndroid: CommandPlugin {
         swift package --disable-sandbox deploy-android [options] [-- Gradle options]
 
           --build-only        builds without installing
+          --debug             installs a version Xcode can debug, without opening it: the Run button does (see the "Android" scheme)
           --device <name>     the device, as "adb devices" names it; not needed if there is only one
         """
 
@@ -19,9 +20,12 @@ struct DeployAndroid: CommandPlugin {
         var options = ArgumentExtractor(own)
         let wantsHelp = options.extractFlag(named: "help") > 0
         let buildOnly = options.extractFlag(named: "build-only") > 0
+        let debug = options.extractFlag(named: "debug") > 0
         let device = options.extractOption(named: "device").last
         if wantsHelp { return print(Self.usage) }
         guard options.remainingArguments.isEmpty else { throw Failure("Unknown option: \(options.remainingArguments.joined(separator: " "))\n\n\(Self.usage)") }
+
+        guard !(buildOnly && debug) else { throw Failure("--debug needs a device: it does not go with --build-only") }
 
         let package = context.package.directoryURL
         guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL else { throw Failure("This package does not depend on Salangane") }
@@ -33,7 +37,7 @@ struct DeployAndroid: CommandPlugin {
         let adb = buildOnly ? nil : try findADB(package)
         let target = try adb.map { try chooseDevice(device, adb: $0) }
 
-        try run(salangane.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", project.path, ":app:assembleDebug"] + arguments.dropFirst(own.count + 1))
+        try run(salangane.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", project.path, ":app:assembleDebug"] + (debug ? ["-Psalangane.swift=debug"] : []) + arguments.dropFirst(own.count + 1))
 
         // Gradle writes the name of the app and of its file there.
         let output = project.appending(path: "app/build/outputs/apk/debug")
@@ -47,10 +51,41 @@ struct DeployAndroid: CommandPlugin {
         // `am start` does not find the launch page by itself: it wants one in the DEFAULT category, which it usually is not.
         let answer = try read(adb, ["-s", target, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", app.applicationId])
         guard let page = answer.split(whereSeparator: \.isNewline).last, page.contains("/") else { throw Failure("\(app.applicationId) is installed, but has no launch page") }
+        if debug {
+            try prepareDebugger(in: package.appending(path: ".build/debugger", directoryHint: .isDirectory), build: project.appending(path: "app/build/debugger.json"),
+                                salangane: salangane, adb: adb, device: target, app: app.applicationId, page: String(page))
+            return print("\(app.applicationId) is ready to be debugged on \(target)")
+        }
         // In single quotes: Android's shell reads this name, and a "$" would be a variable there.
         try run(adb, ["-s", target, "shell", "am", "start", "-n", "'\(page)'"])
         print("\(app.applicationId) is open on \(target)")
     }
+
+    /// Puts in `folder` what Xcode's debugger reads when Run is pressed. Its path never changes: the scheme refers to it.
+    private func prepareDebugger(in folder: URL, build: URL, salangane: URL, adb: URL, device: String, app: String, page: String) throws {
+        guard var settings = try JSONSerialization.jsonObject(with: Data(contentsOf: build)) as? [String: String], let server = settings["server"] else { throw Failure("\(build.path) is not readable") }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Only the app can look at its own process: it needs its own copy of the server.
+        let shared = "/data/local/tmp/salangane-lldb-server"
+        try run(adb, ["-s", device, "push", server, shared])
+        try run(adb, ["-s", device, "shell", "run-as \(app) sh -c 'rm -f lldb-server && cp \(shared) lldb-server && chmod 700 lldb-server'"])
+        // The program every Android app runs in: it is what Xcode believes it launches.
+        // Shared by all apps, because a scheme understands "~" in this path, but not "$(SRCROOT)".
+        let programs = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/Salangane/debugger", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
+        try run(adb, ["-s", device, "pull", "/system/bin/app_process64", programs.appending(path: "app_process64").path])
+
+        settings.merge(["adb": adb.path, "device": device, "app": app, "page": page]) { $1 }
+        try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: folder.appending(path: "debugger.json"))
+        try """
+            script import os; os.environ["SALANGANE_DEBUGGER"] = \(literal(folder.path))
+            command script import \(literal(salangane.appending(path: "Plugin/DeployAndroid/Debugger/salangane_lldb.py").path))
+
+            """.write(to: folder.appending(path: "lldbinit"), atomically: true, encoding: .utf8)
+    }
+
+    /// In quotes, as LLDB and Python both read them.
+    private func literal(_ text: String) -> String { "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
 
     /// After a change of Salangane version, updates the extensions at the bottom of `Package.swift`.
     private func updateManifest(of package: URL, from salangane: URL) throws {
