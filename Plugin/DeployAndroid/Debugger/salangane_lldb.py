@@ -16,8 +16,68 @@ import sys
 import threading
 import time
 
+try:
+    import lldb
+except ImportError:
+    # The relay runs outside LLDB, and does not need it.
+    lldb = None
+
 
 # MARK: - In LLDB
+
+STATE = r"^SwiftUI\\.State<.+>$"
+
+
+class State:
+    """What the debugger shows of a `@State`: its current value.
+
+    LLDB has its own way for Apple's `State`, which fails on ours. And it does not open `StateBox`, where the value is, by itself.
+    """
+
+    def __init__(self, state, _):
+        self.state, self.value = state, None
+
+    def update(self):
+        self.value = None
+        initial, box = (self.state.GetChildMemberWithName(name) for name in ("initial", "box"))
+        process, error, data = self.state.GetProcess(), lldb.SBError(), lldb.SBData()
+        # LLDB gives no number for this optional: its content is read where it is.
+        address = process.ReadPointerFromMemory(box.GetLoadAddress(), error)
+        if error.Fail():
+            return False
+        # Before the first drawing, there is no box yet. In it, `value` comes first, after the 16 bytes every Swift object starts with.
+        # Android writes a tag in the first byte of an address.
+        address = (address & 0x00FF_FFFF_FFFF_FFFF) + 16 if address else initial.GetLoadAddress()
+        content = process.ReadMemory(address, initial.GetByteSize(), error)
+        # Never the initial value instead: it would pass for the current one.
+        if error.Fail():
+            return False
+        data.SetDataWithOwnership(error, content, process.GetByteOrder(), process.GetAddressByteSize())
+        # From the bytes and not from the address, which LLDB refuses for a Swift type.
+        found = self.state.GetTarget().CreateValueFromData("wrappedValue", data, initial.GetType())
+        if found.IsValid() and found.GetError().Success():
+            self.value = found
+        return False
+
+    def num_children(self):
+        return 1 if self.value else 0
+
+    def get_child_index(self, name):
+        return 0 if name == "wrappedValue" else -1
+
+    def get_child_at_index(self, index):
+        return self.value if index == 0 else None
+
+
+def state_summary(state, _):
+    provider = State(state.GetNonSyntheticValue(), None)
+    provider.update()
+    value = provider.value
+    if not value:
+        return "unreadable"
+    # A number has a value, a text a summary; a structure has neither, and unfolds.
+    return value.GetSummary() or value.GetValue() or ""
+
 
 def __lldb_init_module(debugger, _):
     folder = os.environ["SALANGANE_DEBUGGER"]
@@ -37,6 +97,9 @@ def __lldb_init_module(debugger, _):
         "process handle SIGSTOP --notify false --pass false --stop false",
         "settings set target.process.stop-on-exec false",
         f"settings set target.exec-search-paths \"{settings['symbols']}\"",
+        f"type synthetic add --category salangane --regex \"{STATE}\" --python-class {__name__}.State",
+        f"type summary add --category salangane --regex \"{STATE}\" --expand --python-function {__name__}.state_summary",
+        "type category enable salangane",
         "platform select remote-linux",
         f"platform connect connect://127.0.0.1:{port}",
     ]:
