@@ -361,13 +361,24 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
   - [ ] Fix it, or write here what prevents it. Done when a click leads to the Swift declaration for each of these imports, without changing how the Apple platforms build.
 - [ ] **P2** A shorter time between a change and the result on the device.
 - [ ] **P2** Swift crashes that can be read (symbols kept aside).
+- [ ] **P1** An Android app project that belongs to the app, next to its Swift (`Example/AndroidApp`), and is the base of the Android build. It replaces the Gradle project generated today in `.build/gradle` and rewritten every time, so nothing in it can be changed.
+  - [ ] A basic Android project: what is needed to build, and the signing configurations. The developer changes what they want in it (dependencies, manifest, resources, signing, other Gradle plugins), and the build uses it as it is.
+  - [ ] Untouched, it builds: the developer still has nothing from Gradle to write. The logic stays in `Plugin/Android/Gradle/`, which the project only applies.
+  - [ ] Proposed: `deploy-android` creates it from a template when it is missing, and never rewrites it afterwards.
+  - [ ] To be decided: how the values of `Package.swift` (identifier, name, version, permissions) reach the project without it being generated, what is left of `AndroidProject.swift`, and who wins when the two say different things.
+  - [ ] To be decided: whether the app's Kotlin stays in `Sources/Android/Kotlin` or moves into this project.
+  - [ ] What Gradle produces while building still goes in `.build`, not in the app's project.
+  - [ ] Keys and passwords stay outside the repository: the signing configuration reads them from a file or variables of each machine.
+  - [ ] Existing apps build without a change. A newer plugin must still work with a project created by an older one.
+  - [ ] `CLAUDE.md` updated: its rules "Nothing from Gradle in an app", "the project is written by `AndroidProject.swift`" and "Everything generated stays in `.build`" (`.build/gradle` for the project) change with this step.
+  - [ ] Try `deploy-android` and the `Android` target in Xcode, with the project untouched and then changed, in debug and in release.
 - [ ] **P1** Explicit settings for the Android build, and the build settings of Xcode followed.
   - [ ] New parameters of `androidSettings:`, relative to `path`, added without renaming anything: `kotlin:` (default `Android/Kotlin`), `resources:` (`<kotlin>/res`), `manifest:` (`<kotlin>/AndroidManifest.xml`). `path:` (`Sources`) and `sources:` (`Common`, `Android`) already exist. They replace the paths written in `Extensions.swift`, `AndroidProject.swift`, `SalanganeApp.kt` and `CopyResources`. `local.properties` and the Xcode project stay next to `Package.swift`, and what is generated stays in `.build`.
   - [ ] Turn on `pass-build-settings-in-environment` on the `Android` target. `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `INFOPLIST_KEY_CFBundleDisplayName` give the version, the build number and the name. The identifier stays the one of `Package.swift`, unless `PRODUCT_BUNDLE_IDENTIFIER` is set on the `Android` target.
   - [ ] Proposed, to confirm: from Xcode, its values win over `Package.swift`, as the Xcode project is already the reference; from the terminal, `Package.swift` applies. The two ways of building can then give different versions.
   - [ ] Clean the environment before starting SwiftPM, Gradle and `adb`: Xcode also passes `SDKROOT`, `TOOLCHAINS` and `DEVELOPER_DIR`, which mislead the build. To try first: `swift package` receives them before the plugin can clean; if that gets in the way, remove them in the command of the `Android` target.
   - [ ] Debug or release. Today the app is always built with `assembleDebug`, and the `Android` target always passes `--debug`, whatever the configuration of Xcode. `CONFIGURATION` will choose: `Debug` keeps what is done today, `Release` builds the Swift and the app in release. From the terminal, a `--release` option does the same.
-  - [ ] To be decided: the signature of the release app, which Android refuses to install without one. Proposed: the debug key for trying it, and the app gives its own key to publish it.
+  - [ ] To be decided: the signature of the release app, which Android refuses to install without one. Proposed: the debug key for trying it, and the app gives its own key to publish it, in the signing configurations of its Android project (above).
   - [ ] A short table of the default paths in `README.md`, and `CLAUDE.md` updated, including its line on Apple's settings.
   - [ ] Try the builds of the Apple platforms, `deploy-android --build-only`, the `Android` target in Xcode, and a Kotlin folder moved elsewhere.
 
