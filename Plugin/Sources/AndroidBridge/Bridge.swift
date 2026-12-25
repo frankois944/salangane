@@ -152,6 +152,7 @@ public func prepare(_ env: Env, _: jobject, _ system: jobject, _ library: jstrin
         Catalog.install(catalogs, languages: languages)
         // A recreated page finds the app where it was, in the current language.
         if let host { host.update { $0.locale = Catalog.locale }; host.redraw(); return }
+        print_to_log()
         listen_to_main_queue()
         // `@main` generates a `main` function, as on iPad; here, it only says which app it is.
         guard let handle = dlopen(library, RTLD_NOW | RTLD_NOLOAD), let start = dlsym(handle, "main") else { fatalError("\(library) has no app marked @main") }
