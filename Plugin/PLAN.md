@@ -124,6 +124,7 @@ Screens to measure:
 
 ### 1.5 Running them automatically
 
+- [ ] Prepare the GitHub Actions workflows (`.github/workflows`) that run the unit tests. They call the same `swift package` command as on a developer's machine (1.1), with no logic of their own.
 - [ ] On every pull request: builds of all platforms, unit tests, screenshots of a small set.
 - [ ] Every night: all the screenshots, all the variants.
 - [ ] Before a release: speed, on real devices.
