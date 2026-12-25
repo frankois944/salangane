@@ -23,6 +23,7 @@ class SalanganeApp : Plugin<Project> {
         // Specific to each machine: `swift.tools` in local.properties, outside the repository, or SWIFT_ANDROID_TOOLS.
         val swiftTools = providers.environmentVariable("SWIFT_ANDROID_TOOLS").orElse(
             providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("swift.tools").orEmpty() }).orElse("")
+        val swiftConfiguration = providers.gradleProperty("salangane.swift").orElse("release")
         val swift = SwiftPackage.read(screens.asFile, swiftTools.get(), providers)
         val android = extensions.getByType<ApplicationAndroidComponentsExtension>()
 
@@ -54,6 +55,7 @@ class SalanganeApp : Plugin<Project> {
             versions.from(SalanganeSettings.root.resolve("Package.swift"))
             swiftPackage.set(screens)
             tools.set(swiftTools)
+            configuration.set(swiftConfiguration)
             sources.set(screens.dir(".build/Generated"))
             output.from(swift.kotlinModules.map { screens.dir(".build/Generated/${it.name}") })
             for (module in swift.kotlinModules) {
@@ -67,7 +69,9 @@ class SalanganeApp : Plugin<Project> {
         }
         val buildSwift = tasks.register<BuildSwift>("buildSwift") {
             tools.set(swiftTools)
+            configuration.set(swiftConfiguration)
             library.set(swift.library)
+            debugger.set(layout.buildDirectory.file("debugger.json"))
             swiftPackage.set(screens)
             sources.from(
                 SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Plugin/Sources")), fileTree(SalanganeSettings.root.resolve("Plugin/Android/Overrides")), fileTree(SalanganeSettings.root.resolve("Plugin/AddOverrides")),

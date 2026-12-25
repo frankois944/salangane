@@ -8,7 +8,7 @@ SwiftUI screens written once: the real SwiftUI on every Apple platform (iPhone, 
 xcodebuild -project Example/Example.xcodeproj -scheme Example -destination 'generic/platform=iOS Simulator' build
 # the others: -scheme Example with 'generic/platform=macOS', 'tvOS Simulator' or 'visionOS Simulator', and -scheme ExampleWatch with 'watchOS Simulator'.
 # If Xcode does not offer the destination (missing simulator): -target Example -sdk appletvsimulator, xrsimulator, macosx, or -target ExampleWatch -sdk watchsimulator
-cd Example && swift package --disable-sandbox deploy-android    # builds everything, installs and opens; --build-only to only build
+cd Example && swift package --disable-sandbox deploy-android    # builds everything, installs and opens; --build-only to only build, --debug to install a version Xcode can debug
 ```
 
 `Example/local.properties` says where the Swift tools are (`swift.tools`). Ask before downloading a tool or a library. There are no tests yet: every change is tried on both sides, on screen.
@@ -67,7 +67,9 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - The root `Package.swift` states a macOS version, for the macros only: without it, they fail to link.
 - The Xcode project is in the JSON format (`Example.xcodeproj/project.xcproj`), without XcodeGen: change it in Xcode or by hand; it needs Xcode 27 or later. `Sources` is a synchronized folder there, with no group or reference: an added file is picked up by itself.
 - A new platform folder needs a `FOLDER_…` setting in that project, added to the `EXCLUDED_SOURCE_FILE_NAMES` of each SDK that does not want it, otherwise it gets compiled. No `INCLUDED_SOURCE_FILE_NAMES`: it takes precedence over exclusions, and would bring `iOSDevice` back on the simulator. A star does not cross subfolders: there is one series per level, up to four.
-- In Xcode, a package plugin started from the menu stays in the sandbox, where Gradle does not work: hence the `Android` target of the Xcode project, which calls `swift package`. It does not receive Apple's settings (`pass-build-settings-in-environment`), which would mislead the build.
+- In Xcode, a package plugin started from the menu stays in the sandbox, where Gradle does not work: hence the `Android` target of the Xcode project, which calls `swift package … deploy-android --debug`. It does not receive Apple's settings (`pass-build-settings-in-environment`), which would mislead the build.
+- Run on the `Android` scheme debugs the Swift. Xcode believes it launches `~/Library/Caches/Salangane/debugger/app_process64`, the program every Android app runs in (a scheme understands `~` in this path, not `$(SRCROOT)`), and reads `.build/debugger/lldbinit`, which starts the relay `Plugin/DeployAndroid/Debugger/salangane_lldb.py` between LLDB and `lldb-server`. The scheme must keep "Launch automatically": with "Wait for the executable", Xcode stays on "Waiting to attach".
+- In Xcode, `po` and expressions do not work on Android: its LLDB refuses modules written by the Swift of swift.org. The variables panel and `v` do, except for `@State`, shown as an error (`v --raw` gives its first value).
 - `.kotlin(…)` in `Package.swift`: SwiftPM plugins do not see this setting, only `swift package dump-package` returns it. Gradle reads it again on every build.
 - Callbacks go through a Java `Proxy` (`SwiftCallback.kt`) that forwards everything to a Swift function, known by its number (`Callbacks.swift`). Kotlin forgets it in `finalize`, otherwise it would stay in memory.
 - A Kotlin function called by Swift that can fail carries `@Throws`, otherwise the error closes the app.
