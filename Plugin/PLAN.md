@@ -128,6 +128,7 @@ Screens to measure:
 - [ ] On every pull request: builds of all platforms, unit tests, screenshots of a small set.
 - [ ] Every night: all the screenshots, all the variants.
 - [ ] Before a release: speed, on real devices.
+- [ ] Every week: a scheduled workflow checks whether a newer `swift-java` than the one in `Package.swift` exists. If so, it makes a new release of the binaries as done by hand today, with `swift-java.sh` on an Apple silicon Mac: build, try them with a local `path:` (the example, `FirestoreDemo` and `@Entry`), then `./swift-java.sh --publish --no-build`, and open a pull request with the updated `Package.swift`. Nothing is published if the build or the try fails, and nothing is done if the release already exists (its pull request is still open).
 
 New libraries or tools (test runner, benchmark) must be agreed on before they are downloaded.
 
