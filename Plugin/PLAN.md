@@ -353,6 +353,10 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
 
 - [ ] **P1** A list of what is supported, generated from the code and compared with Apple's SwiftUI.
 - [ ] **P1** A clear message when a function is missing, instead of the compiler's long error.
+- [ ] **P1** In Xcode, follow the imports of the `Android` folder: a click on `import JavaUtil` (then `Firestore`, `KotlinImporter`, `SalanganeKotlin`) opens the module, and a click on one of its types or functions opens what is behind it. SourceKit does not seem to work there.
+  - [ ] Check what works today, import by import: jump to definition, completion, quick help.
+  - [ ] Debug SourceKit: read its log, and the arguments it gets for a file of this folder. First lead: every Apple SDK excludes the folder (`EXCLUDED_SOURCE_FILE_NAMES`), and the `Android` target only calls `swift package`, so Xcode may have no build settings for these files. Second lead: `JavaUtil` comes already built (`binaryTarget`), written by the Swift of swift.org, whose modules Xcode's own tools may refuse.
+  - [ ] Fix it, or write here what prevents it. Done when a click leads to the Swift declaration for each of these imports, without changing how the Apple platforms build.
 - [ ] **P2** A shorter time between a change and the result on the device.
 - [ ] **P2** Swift crashes that can be read (symbols kept aside).
 
