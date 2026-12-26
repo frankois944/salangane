@@ -1,0 +1,159 @@
+import CoreGraphics
+import Testing
+@testable import SwiftUI
+
+/// A page with a finger, a clock and texts of a known size, without Android: what `AndroidBridge` and Kotlin do in an app.
+@MainActor final class Bench {
+    let host: SwiftUI.Host
+    private(set) var time = 0.0
+    /// What the last frame shows.
+    private(set) var drawings: [Drawing] = []
+    private(set) var goesOn = false
+    private static var hosts: [SwiftUI.Host] = []
+
+    init<V: View>(_ size: CGSize = CGSize(width: 400, height: 800), safeArea: EdgeInsets = EdgeInsets(), isDark: Bool = false, textScale: CGFloat = 1, @ViewBuilder _ view: () -> V) {
+        FakeAndroid.install()
+        host = SwiftUI.Host(view(), size: size, safeArea: safeArea, look: SystemLook(isDark: isDark, reducesMotion: false, textScale: textScale)) { _ in }
+        // In an app, the host is never released, and the nodes count on it.
+        Self.hosts.append(host)
+        frame()
+        rest()
+    }
+
+    /// The next frame.
+    func frame(after delay: Double = 1.0 / 60) {
+        time += delay
+        let (words, goesOn) = host.frame(at: time)
+        self.goesOn = goesOn
+        if let words { drawings = Drawing.read(words) }
+    }
+    /// Until nothing moves, or two seconds.
+    func rest() { for _ in 0..<120 { frame(); if !goesOn { break } } }
+    /// In a test, Swift's main queue is not on the main thread: an observed change only arrives after a pause.
+    func settle() async { for _ in 0..<3 { await Task.yield(); rest() } }
+
+    // MARK: Fingers
+
+    func down(_ x: CGFloat, _ y: CGFloat, id: Int = 0) { host.fingers.down(id, CGPoint(x: x, y: y), at: time); frame() }
+    func move(_ x: CGFloat, _ y: CGFloat, id: Int = 0) { host.fingers.move([(id: id, p: CGPoint(x: x, y: y))], at: time); frame() }
+    func up(_ x: CGFloat, _ y: CGFloat, id: Int = 0) { host.fingers.up(id, CGPoint(x: x, y: y), at: time); frame() }
+    func tap(_ x: CGFloat, _ y: CGFloat) { down(x, y); up(x, y); rest() }
+    /// In ten steps, one per frame.
+    func drag(from a: CGPoint, to b: CGPoint, lifts: Bool = true) {
+        down(a.x, a.y)
+        for step in 1...10 { let t = CGFloat(step) / 10; move(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) }
+        if lifts { up(b.x, b.y) }
+    }
+    /// In the middle of a text, where a user would aim.
+    func tap(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        guard let place = place(text) else { Issue.record("\"\(text)\" is not on the screen, which shows \(texts)", sourceLocation: sourceLocation); return }
+        tap(place.midX, place.midY)
+    }
+
+    // MARK: What is on the screen
+
+    var texts: [String] { drawings.compactMap { if case .text(let id, _, _) = $0.kind { FakeAndroid.texts[id]?.text } else { nil } } }
+    func shows(_ text: String) -> Bool { texts.contains(text) }
+    func place(_ text: String) -> CGRect? { drawings.last { if case .text(let id, _, _) = $0.kind { FakeAndroid.texts[id]?.text == text } else { false } }?.bounds }
+    /// The rectangles, rounded or not, of this color.
+    func shapes(_ color: Color) -> [CGRect] { drawings.compactMap { if case .fill(let argb) = $0.kind, argb == color.argb { $0.bounds } else { nil } } }
+}
+
+/// Texts with letters as wide as half their size, on lines 1.2 times their size.
+@MainActor enum FakeAndroid {
+    struct Written { let text: String, runs: [Platform.TextRun], size: CGSize }
+    private(set) static var texts: [Int32: Written] = [:]
+    static var edited: (text: String, prompt: String, frame: CGRect)?
+    static var opened: [URL] = []
+
+    static func install() {
+        let platform = Platform.shared
+        platform.measureText = { runs, width, lines, _ in
+            let text = runs.map(\.text).joined(), size = runs.map(\.size).max() ?? 0, letter = size / 2, height = size * 1.2
+            var rows = 0, widest: CGFloat = 0
+            for paragraph in text.split(separator: "\n", omittingEmptySubsequences: false) {
+                var row: CGFloat = 0
+                rows += 1
+                for word in paragraph.split(separator: " ") {
+                    let long = CGFloat(word.count) * letter, wanted = row == 0 ? long : row + letter + long
+                    if wanted > width, row > 0 { rows += 1; row = long } else { row = wanted }
+                    widest = max(widest, min(row, width))
+                }
+            }
+            let shown = lines > 0 ? min(rows, lines) : rows, id = Int32(texts.count + 1)
+            let whole = CGSize(width: widest, height: height * CGFloat(shown))
+            texts[id] = Written(text: text, runs: runs, size: whole)
+            return .init(id: id, width: whole.width, height: whole.height, firstBaseline: size, lastBaseline: whole.height - height + size, isCut: shown < rows)
+        }
+        platform.editText = { _, text, prompt, frame, _, _, _ in edited = (text, prompt, frame) }
+        platform.stopEditing = { _ in edited = nil }
+        platform.openURL = { opened.append($0) }
+    }
+}
+
+/// One command of the list Kotlin receives, read as `Drawings.kt` reads it: what this does not understand, Kotlin would not either.
+struct Drawing {
+    enum Kind { case fill(Int32), gradient, stroke(Int32, width: Float), text(Int32, x: CGFloat, y: CGFloat) }
+    let kind: Kind, bounds: CGRect, opacity: Float, clip: CGRect?
+
+    @MainActor static func read(_ words: [Int32], sourceLocation: SourceLocation = #_sourceLocation) -> [Drawing] {
+        var at = 0, result: [Drawing] = []
+        struct State { var matrix = CGAffineTransform.identity, clip: CGRect?, opacity: Float = 1 }
+        var state = State(), saved: [State] = []
+        func int() -> Int32 { guard at < words.count else { return -99 }; defer { at += 1 }; return words[at] }
+        func number() -> CGFloat { CGFloat(Float(bitPattern: UInt32(bitPattern: int()))) }
+        func point() -> CGPoint { let x = number(); return CGPoint(x: x, y: number()) }
+        func box() -> CGRect { let a = point(), b = point(); return CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y) }
+        func path() -> CGRect {
+            switch int() {
+            case 0:
+                var points: [CGPoint] = []
+                for _ in 0..<int() { switch int() { case 0, 1: points.append(point()); case 2: _ = point(); points.append(point()); case 3: _ = point(); _ = point(); points.append(point()); case 4: break; default: Issue.record("unknown step", sourceLocation: sourceLocation) } }
+                guard let first = points.first else { return .null }
+                return points.reduce(CGRect(origin: first, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
+            case 1, 3: return box()
+            case 2: let r = box(); _ = point(); return r
+            case 4: return (0..<int()).map { _ in path() }.reduce(.null) { $0.union($1) }
+            case 5: return (0..<int()).map { _ in path() }.first ?? .null
+            default: Issue.record("unknown path", sourceLocation: sourceLocation); at = words.count; return .null
+            }
+        }
+        func paint() -> Int32? {
+            let kind = int()
+            if kind == 0 { return int() }
+            #expect(kind == 1 || kind == 2, sourceLocation: sourceLocation)
+            for _ in 0..<(kind == 1 ? 4 : 3) { _ = number() }
+            for _ in 0..<int() { _ = number(); _ = int() }
+            return nil
+        }
+        while at < words.count {
+            switch int() {
+            case 1: saved.append(state)
+            case 2: if let old = saved.popLast() { state = old } else { Issue.record("restore without save", sourceLocation: sourceLocation) }
+            case 3: let v = (0..<6).map { _ in number() }; state.matrix = CGAffineTransform(a: v[0], b: v[1], c: v[2], d: v[3], tx: v[4], ty: v[5]).concatenating(state.matrix)
+            case 4: let inverse = int() == 1, r = path().applying(state.matrix); if !inverse { state.clip = state.clip?.intersection(r) ?? r }
+            // Like `saveLayer`: a restore closes it.
+            case 5: saved.append(state); state.opacity *= Float(number()); _ = int()
+            case 6: let color = paint(); _ = number(); _ = int(); result.append(Drawing(kind: color.map(Kind.fill) ?? .gradient, bounds: path().applying(state.matrix), opacity: state.opacity, clip: state.clip))
+            case 7:
+                let color = paint(); _ = number()
+                let width = Float(number()); _ = int(); _ = int(); _ = number()
+                for _ in 0..<int() { _ = number() }
+                _ = number()
+                result.append(Drawing(kind: .stroke(color ?? 0, width: width), bounds: path().applying(state.matrix), opacity: state.opacity, clip: state.clip))
+            case 8:
+                let id = int(), p = point(), opacity = Float(number()), size = FakeAndroid.texts[id]?.size ?? .zero
+                let place = CGRect(origin: p, size: size).applying(state.matrix)
+                result.append(Drawing(kind: .text(id, x: place.minX, y: place.minY), bounds: place, opacity: state.opacity * opacity, clip: state.clip))
+            default: Issue.record("unknown drawing at word \(at - 1)", sourceLocation: sourceLocation); return result
+            }
+        }
+        // Kotlin receives 32-bit numbers: their last digits mean nothing.
+        func round(_ v: CGFloat) -> CGFloat { (v * 100).rounded() / 100 }
+        result = result.map { Drawing(kind: $0.kind, bounds: $0.bounds.isNull ? .null : CGRect(x: round($0.bounds.minX), y: round($0.bounds.minY), width: round($0.bounds.width), height: round($0.bounds.height)), opacity: $0.opacity, clip: $0.clip) }
+        #expect(saved.isEmpty, "a save is never restored", sourceLocation: sourceLocation)
+        return result
+    }
+}
+/// What the actions of a page say.
+@MainActor final class Log { var words: [String] = []; func callAsFunction(_ word: String) { words.append(word) } }

@@ -1,0 +1,209 @@
+import Foundation
+import PackagePlugin
+
+/// `swift package --disable-sandbox test-salangane`: runs the tests of the plugin, in `Plugin/Tests`.
+///
+/// On an Android device, against our SwiftUI, and at the same time in an iPhone simulator, against Apple's.
+@main
+struct TestSalangane: CommandPlugin {
+    private static let usage = """
+        swift package --disable-sandbox test-salangane [options]
+
+          --android             only on Android
+          --apple               only on Apple's side
+          --coverage            also says how much of our Swift the Android tests go through
+          --device <name>       the Android device, as "adb devices" names it; not needed if there is only one
+          --simulator <name>    the iPhone simulator; otherwise an open one, or the last of the list
+        """
+
+    func performCommand(context: PluginContext, arguments: [String]) async throws {
+        var options = ArgumentExtractor(arguments)
+        let wantsHelp = options.extractFlag(named: "help") > 0
+        let onlyAndroid = options.extractFlag(named: "android") > 0, onlyApple = options.extractFlag(named: "apple") > 0
+        let coverage = options.extractFlag(named: "coverage") > 0
+        let device = options.extractOption(named: "device").last, simulator = options.extractOption(named: "simulator").last
+        if wantsHelp { return print(Self.usage) }
+        guard options.remainingArguments.isEmpty else { throw Failure("Unknown option: \(options.remainingArguments.joined(separator: " "))\n\n\(Self.usage)") }
+        guard !(onlyAndroid && onlyApple), !(onlyApple && coverage) else { throw Failure("These options do not go together\n\n\(Self.usage)") }
+
+        let root = context.package.directoryURL, tests = root.appending(path: "Plugin/Tests")
+        try checkSandbox(root)
+        // Before building: no point in waiting to learn that there is no device.
+        let android = onlyApple ? nil : try Android(tests: tests, settings: Settings(root), device: device, coverage: coverage)
+        let apple = onlyAndroid ? nil : try Apple(tests: tests, simulator: simulator)
+
+        async let first = report("Android", android)
+        async let second = report("Apple", apple)
+        let passed = await [first, second]
+        if coverage, passed[0], let android { print(try android.measure(sources: root.appending(path: "Plugin/Sources").path)) }
+        guard !passed.contains(false) else { throw Failure("Some tests failed") }
+    }
+
+    private func report(_ side: String, _ tests: (any Side)?) async -> Bool {
+        guard let tests else { return true }
+        // On a thread of its own: it waits for other programs.
+        let (text, passed): (String, Bool) = await withCheckedContinuation { continuation in
+            Thread.detachNewThread { do { continuation.resume(returning: try tests.run()) } catch { continuation.resume(returning: ("\(error)", false)) } }
+        }
+        print("\(side): \(passed ? "passed" : "FAILED")\n\(text)\n")
+        return passed
+    }
+
+    /// The tests start other programs and write outside the package's folder.
+    private func checkSandbox(_ root: URL) throws {
+        let trial = root.appending(path: ".trial-\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: trial.path, contents: nil) else { throw Failure("The tests do not work inside SwiftPM's sandbox:\n\n    swift package --disable-sandbox test-salangane") }
+        try FileManager.default.removeItem(at: trial)
+    }
+}
+
+protocol Side: Sendable { func run() throws -> (text: String, passed: Bool) }
+
+/// Where the tools of this Mac are: the same settings as `deploy-android`, at the root or in the example.
+struct Settings: Sendable {
+    let tools: URL, adb: URL
+
+    init(_ root: URL) throws {
+        let files = ["local.properties", "Example/local.properties"].compactMap { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
+        let lines = files.flatMap { $0.split(whereSeparator: \.isNewline) }, environment = ProcessInfo.processInfo.environment
+        func written(_ name: String) -> String? { lines.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) } }
+        guard let tools = environment["SWIFT_ANDROID_TOOLS"] ?? written("swift.tools") else { throw Failure("Say where the Swift tools are: swift.tools in Example/local.properties, or SWIFT_ANDROID_TOOLS") }
+        guard let sdk = written("sdk.dir") ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in Example/local.properties") }
+        (self.tools, adb) = (URL(filePath: tools), URL(filePath: sdk).appending(path: "platform-tools/adb"))
+        for file in [self.tools, adb] where !FileManager.default.fileExists(atPath: file.path) { throw Failure("\(file.path) is missing") }
+    }
+}
+
+/// Builds the tests as programs, and runs them in Android's shell: no app is needed.
+struct Android: Side {
+    let tests: URL, settings: Settings, device: String, coverage: Bool
+    private static let version = "6.4.4", folder = "/data/local/tmp/salangane-tests", suites = ["CommonTests", "EngineTests"]
+    private var swift: URL { settings.tools.appending(path: "swift-\(Self.version)-RELEASE/usr/bin") }
+    private var ndk: URL { settings.tools.appending(path: "android-ndk-r30") }
+    /// Separate: the numbers written for the coverage are not in an ordinary build.
+    private var scratch: URL { tests.appending(path: coverage ? ".build/coverage" : ".build/android") }
+    private var products: URL { scratch.appending(path: "out/Products/Debug-android-aarch64") }
+    private var profiles: URL { scratch.appending(path: "profiles") }
+
+    init(tests: URL, settings: Settings, device wanted: String?, coverage: Bool) throws {
+        (self.tests, self.settings, self.coverage) = (tests, settings, coverage)
+        let lines = try start(settings.adb, ["devices"]).text.split(whereSeparator: \.isNewline)
+        let ready = lines.compactMap { line in let parts = line.split(separator: "\t"); return parts.count == 2 && parts[1] == "device" ? String(parts[0]) : nil }
+        if let wanted, !ready.contains(wanted) { throw Failure("\(wanted) is not ready") }
+        guard wanted != nil || ready.count == 1 else { throw Failure(ready.isEmpty ? "No Android device ready: plug one in, or open an emulator" : "Several devices: choose one with --device\n\(ready.joined(separator: "\n"))") }
+        device = wanted ?? ready[0]
+    }
+
+    func run() throws -> (text: String, passed: Bool) {
+        let environment = ["SALANGANE_TESTS": "android", "ANDROID_NDK_HOME": ndk.path], package = ["--package-path", tests.path, "--scratch-path", scratch.path]
+        let resolved = try start(swift.appending(path: "swift"), ["package"] + package + ["resolve"], environment)
+        guard resolved.status == 0 else { return (resolved.text, false) }
+        // SwiftPM links swift-syntax, which our macros need, but does not know that it also holds Swift modules.
+        let state = try JSONDecoder().decode(State.self, from: Data(contentsOf: scratch.appending(path: "workspace-state.json")))
+        guard let syntax = state.object.artifacts.first(where: { $0.targetName == "SwiftSyntaxMac" })?.path else { throw Failure("SwiftPM did not download SwiftSyntaxMac") }
+        let built = try start(swift.appending(path: "swift"), ["build", "--build-tests"] + package + ["--swift-sdks-path", settings.tools.appending(path: "sdk").path, "--swift-sdk", "swift-\(Self.version)-RELEASE_android",
+            "--triple", "aarch64-unknown-linux-android24", "-Xswiftc", "-enforce-exclusivity=unchecked", "-Xswiftc", "-I\(syntax)/include"] + (coverage ? ["--enable-code-coverage"] : []), environment)
+        guard built.status == 0 else { return (built.text.split(separator: "\n").filter { $0.contains("error:") }.joined(separator: "\n"), false) }
+
+        // `Testing` only exists as a shared library: they all go to the device, once.
+        let libraries = settings.tools.appending(path: "sdk/swift-\(Self.version)-RELEASE_android.artifactbundle/swift-android/swift-resources/usr/lib/swift-aarch64/android")
+        let common = ndk.appending(path: "toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
+        let files = try [libraries, products].flatMap { try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }.filter { $0.pathExtension == "so" || $0.lastPathComponent.hasSuffix("-test-runner") }
+        // Without `rm`, the results of the last time would be counted too.
+        try adb("shell", "mkdir -p \(Self.folder) && rm -f \(Self.folder)/*.profraw")
+        try adb(["push", "--sync"] + (files + [common, tests.appending(path: "Common/Resources/Localizable.xcstrings")]).map(\.path) + [Self.folder + "/"])
+
+        var text: [String] = [], passed = true
+        for suite in Self.suites {
+            let result = try start(settings.adb, ["-s", device, "shell", "cd \(Self.folder) && LLVM_PROFILE_FILE=\(suite).profraw LD_LIBRARY_PATH=. ./\(suite)-test-runner --testing-library swift-testing"])
+            let lines = result.text.split(separator: "\n").map(String.init), summary = lines.filter { $0.contains("Test run with") }
+            text += lines.filter { $0.contains("recorded an issue") } + summary
+            // A program that stops halfway says nothing of it: its last lines are the only trace.
+            if summary.isEmpty { text += ["\(suite) stopped before the end (code \(result.status))"] + lines.suffix(5) }
+            if result.status != 0 || summary.isEmpty { passed = false }
+        }
+        return (text.joined(separator: "\n"), passed)
+    }
+
+    /// The part of each file the tests went through, by lines.
+    func measure(sources: String) throws -> String {
+        try? FileManager.default.removeItem(at: profiles)
+        try FileManager.default.createDirectory(at: profiles, withIntermediateDirectories: true)
+        for suite in Self.suites { try adb("pull", "\(Self.folder)/\(suite).profraw", profiles.path) }
+        let merged = profiles.appending(path: "all.profdata").path
+        let merging = try start(swift.appending(path: "llvm-profdata"), ["merge", "-sparse"] + Self.suites.map { profiles.appending(path: "\($0).profraw").path } + ["-o", merged])
+        guard merging.status == 0 else { throw Failure(merging.text) }
+        let programs = try FileManager.default.contentsOfDirectory(at: products, includingPropertiesForKeys: nil).filter { $0.pathExtension == "so" && $0.lastPathComponent.contains("Tests") }.map(\.path)
+        guard let first = programs.first else { throw Failure("No test program in \(products.path)") }
+        let result = try start(swift.appending(path: "llvm-cov"), ["export", "-summary-only", "-instr-profile", merged, first] + programs.dropFirst().flatMap { ["-object", $0] })
+        guard result.status == 0, let start = result.text.firstIndex(of: "{") else { throw Failure(result.text) }
+        let files = try JSONDecoder().decode(Coverage.self, from: Data(result.text[start...].utf8)).data.flatMap(\.files).filter { $0.filename.hasPrefix(sources + "/") }.sorted { $0.filename < $1.filename }
+        func line(_ name: String, _ covered: Int, _ count: Int) -> String {
+            let percent = count == 0 ? 100 : 100 * Double(covered) / Double(count)
+            return String(format: "%6.1f %%  %5d / %5d  ", percent, covered, count) + name
+        }
+        let lines = files.map { line(String($0.filename.dropFirst(sources.count + 1)), $0.summary.lines.covered, $0.summary.lines.count) }
+        return (["Lines covered on Android"] + lines + [line("total", files.reduce(0) { $0 + $1.summary.lines.covered }, files.reduce(0) { $0 + $1.summary.lines.count })]).joined(separator: "\n")
+    }
+
+    private func adb(_ arguments: String...) throws { try adb(arguments) }
+    private func adb(_ arguments: [String]) throws {
+        let result = try start(settings.adb, ["-s", device] + arguments)
+        guard result.status == 0 else { throw Failure("adb \(arguments[0]) failed\n\(result.text.suffix(500))") }
+    }
+
+    private struct State: Decodable { struct Object: Decodable { let artifacts: [Artifact] }; struct Artifact: Decodable { let targetName: String, path: String }; let object: Object }
+    private struct Coverage: Decodable {
+        struct Part: Decodable { let files: [File] }
+        struct File: Decodable { let filename: String, summary: Summary }
+        struct Summary: Decodable { let lines: Count }
+        struct Count: Decodable { let count: Int, covered: Int }
+        let data: [Part]
+    }
+}
+
+/// The same `Common` tests, against the real SwiftUI.
+struct Apple: Side {
+    let tests: URL, simulator: String
+
+    init(tests: URL, simulator wanted: String?) throws {
+        self.tests = tests
+        let list = try start(URL(filePath: "/usr/bin/xcrun"), ["simctl", "list", "devices", "available", "--json"], forXcode: true, errors: false)
+        let phones = try JSONDecoder().decode(List.self, from: Data(list.text.utf8)).devices.filter { $0.key.contains(".iOS-") }.sorted { $0.key.compare($1.key, options: .numeric) == .orderedAscending }.flatMap(\.value)
+            .filter { wanted == nil ? $0.name.hasPrefix("iPhone") : $0.name == wanted }
+        guard let phone = phones.last(where: { $0.state == "Booted" }) ?? phones.last else { throw Failure(wanted.map { "No simulator named \($0)" } ?? "No iPhone simulator: add one in Xcode, or choose another with --simulator") }
+        simulator = phone.udid
+    }
+
+    func run() throws -> (text: String, passed: Bool) {
+        let result = try start(URL(filePath: "/usr/bin/xcodebuild"), ["test", "-scheme", "SalanganeTests-Package", "-destination", "platform=iOS Simulator,id=\(simulator)", "-derivedDataPath", ".build/apple"], in: tests, forXcode: true)
+        let lines = result.text.split(separator: "\n").map(String.init)
+        var text = lines.filter { ($0.contains("recorded an issue") || $0.contains(" error: ") || $0.contains("Test run with")) && !$0.hasPrefix(" ") }
+        if text.isEmpty { text = Array(lines.suffix(8)) }
+        return (text.joined(separator: "\n"), result.status == 0)
+    }
+
+    private struct List: Decodable { struct Device: Decodable { let name: String, udid: String, state: String }; let devices: [String: [Device]] }
+}
+
+/// What the program wrote, without colors.
+@discardableResult
+func start(_ tool: URL, _ arguments: [String], _ added: [String: String] = [:], in folder: URL? = nil, forXcode: Bool = false, errors: Bool = true) throws -> (text: String, status: Int32) {
+    let process = Process(), pipe = Pipe()
+    (process.executableURL, process.arguments, process.standardOutput) = (tool, arguments, pipe)
+    if errors { process.standardError = pipe }
+    if let folder { process.currentDirectoryURL = folder }
+    var environment = ProcessInfo.processInfo.environment.merging(added) { $1 }
+    // SwiftPM from swift.org points it at itself: Xcode's tools would no longer be found.
+    if forXcode { environment["DEVELOPER_DIR"] = nil; environment["SDKROOT"] = nil }
+    process.environment = environment
+    try process.run()
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return (String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression), process.terminationStatus)
+}
+
+struct Failure: Error, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
+}

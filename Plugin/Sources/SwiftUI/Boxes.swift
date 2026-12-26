@@ -112,16 +112,23 @@ public struct Alignment: Equatable, Sendable {
     }
     /// From the parent's coordinates to the children's.
     func inside(_ p: CGPoint) -> CGPoint { p }
+    /// The other way round.
+    func outside(_ p: CGPoint) -> CGPoint { p }
 
     /// A point of the screen, in the coordinates of this box.
-    final func local(_ p: CGPoint) -> CGPoint {
+    final func local(_ p: CGPoint) -> CGPoint { ancestors.reversed().reduce(p) { $1.inside($0) } }
+    /// The boxes around this one, the nearest first.
+    private final var ancestors: [Box] {
         var chain: [Box] = [], node = self.node.parent
         while let current = node { if let box = current.box { chain.append(box) }; node = current.isDetached ? current.owner : current.parent }
-        return chain.reversed().reduce(p) { $1.inside($0) }
+        return chain
     }
+    /// Its place on the screen. Once rotated, the rectangle around it.
     final var globalFrame: CGRect {
-        let a = local(.zero)
-        return frame.offsetBy(dx: -a.x, dy: -a.y)
+        let ancestors = ancestors
+        let corners = [CGPoint(x: frame.minX, y: frame.minY), CGPoint(x: frame.maxX, y: frame.minY), CGPoint(x: frame.minX, y: frame.maxY), CGPoint(x: frame.maxX, y: frame.maxY)].map { ancestors.reduce($0) { $1.outside($0) } }
+        let x = corners.map(\.x), y = corners.map(\.y)
+        return CGRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!)
     }
 }
 
@@ -293,6 +300,7 @@ final class EffectBox: Wrap, Moving {
         if !isFlat || isFaded { r.restore() }
     }
     override func inside(_ p: CGPoint) -> CGPoint { p.applying(matrix.inverted()) }
+    override func outside(_ p: CGPoint) -> CGPoint { p.applying(matrix) }
     override func hit(_ p: CGPoint) -> Box? { alpha < 0.01 ? nil : super.hit(inside(p)) }
 }
 
@@ -668,25 +676,55 @@ public struct GridItem: Sendable {
 }
 final class TilesBox: Box {
     var columns: [GridItem] = [], spacing: CGFloat = 8, alignment = HorizontalAlignment.center
-    private func solve(_ width: CGFloat) -> (count: Int, width: CGFloat, gap: CGFloat, height: [CGFloat]) {
-        let gap = columns.first?.spacing ?? 8
-        var count = columns.count
-        if case .adaptive(let low, _) = columns.first?.size { count = max(Int((width + gap) / (low + gap)), 1) }
-        let side = max((width - gap * CGFloat(count - 1)) / CGFloat(count), 0), kids = kids
-        let heights = stride(from: 0, to: kids.count, by: count).map { start in kids[start..<min(start + count, kids.count)].reduce(CGFloat(0)) { max($0, $1.size(ProposedViewSize(width: side, height: nil)).height) } }
-        return (count, side, gap, heights)
+    private struct Column { var width: CGFloat, gap: CGFloat, alignment: Alignment }
+
+    /// The fixed columns first; the others share the rest in order, each within its limits.
+    private func solve(_ width: CGFloat) -> [Column] {
+        var rest = width - columns.dropLast().reduce(0) { $0 + ($1.spacing ?? 8) }, others = 0
+        for item in columns { if case .fixed(let side) = item.size { rest -= side } else { others += 1 } }
+        var result: [Column] = []
+        for item in columns {
+            let gap = item.spacing ?? 8, alignment = item.alignment ?? Alignment(horizontal: alignment, vertical: .center)
+            func share(_ low: CGFloat, _ high: CGFloat) -> CGFloat {
+                let side = min(max(rest / CGFloat(others), low), max(high, low))
+                rest -= side; others -= 1
+                return side
+            }
+            switch item.size {
+            case .fixed(let side): result.append(Column(width: side, gap: gap, alignment: alignment))
+            case .flexible(let low, let high): result.append(Column(width: share(low, high), gap: gap, alignment: alignment))
+            case .adaptive(let low, let high):
+                // As many columns as its share can hold.
+                let room = share(low, .infinity), count = max(Int((room + gap) / (low + gap)), 1), side = min((room - gap * CGFloat(count - 1)) / CGFloat(count), max(high, low))
+                result += (0..<count).map { _ in Column(width: side, gap: gap, alignment: alignment) }
+            }
+        }
+        return result
+    }
+    private func whole(_ columns: [Column]) -> CGFloat { columns.reduce(0) { $0 + $1.width } + columns.dropLast().reduce(0) { $0 + $1.gap } }
+    private func heights(_ columns: [Column]) -> [CGFloat] {
+        guard !columns.isEmpty else { return [] }
+        let kids = kids
+        return stride(from: 0, to: kids.count, by: columns.count).map { start in
+            zip(kids[start...], columns).reduce(CGFloat(0)) { max($0, $1.0.size(ProposedViewSize(width: $1.1.width, height: nil)).height) }
+        }
     }
     override func measure(_ p: ProposedViewSize) -> CGSize {
-        let width = p.width == .infinity ? 1000 : p.width ?? 300, solved = solve(width)
-        return CGSize(width: width, height: solved.height.reduce(0, +) + spacing * CGFloat(max(solved.height.count - 1, 0)))
+        let columns = solve(p.width == .infinity ? 1000 : p.width ?? 300), heights = heights(columns)
+        // It takes all the width offered, even if its columns need less.
+        let whole = whole(columns), offered = p.width == .infinity ? whole : p.width ?? whole
+        return CGSize(width: max(whole, offered), height: heights.reduce(0, +) + spacing * CGFloat(max(heights.count - 1, 0)))
     }
     override func place(in rect: CGRect, _ p: ProposedViewSize) {
-        let solved = solve(rect.width)
+        let columns = solve(p.width == .infinity ? 1000 : p.width ?? 300), kids = kids
         var y = rect.minY
-        for (index, kid) in kids.enumerated() {
-            let column = index % solved.count, row = index / solved.count
-            if column == 0, row > 0 { y += solved.height[row - 1] + spacing }
-            put(kid, columns.first?.alignment ?? .center, in: CGRect(x: rect.minX + CGFloat(column) * (solved.width + solved.gap), y: y, width: solved.width, height: solved.height[row]), ProposedViewSize(width: solved.width, height: nil))
+        for (row, height) in heights(columns).enumerated() {
+            var x = rect.minX + (rect.width - whole(columns)) * alignment.part
+            for (kid, column) in zip(kids[(row * columns.count)...], columns) {
+                put(kid, column.alignment, in: CGRect(x: x, y: y, width: column.width, height: height), ProposedViewSize(width: column.width, height: nil))
+                x += column.width + column.gap
+            }
+            y += height + spacing
         }
     }
 }

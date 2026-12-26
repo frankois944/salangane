@@ -25,42 +25,42 @@ These boxes are a reminder for each feature: they are never checked here.
 
 ## 1. Tests (first)
 
-There are none today. iOS is always the reference: when both sides differ, Android changes.
+iOS is always the reference: when both sides differ, Android changes.
 
 ### 1.1 Unit tests: catch up on what exists
 
-The plugin was written without any. What already works is covered first, before anything is added or rewritten: section 2 changes the layout and the lists in depth, and only these tests will tell whether something broke.
+The plugin was written without any. `swift package --disable-sandbox test-salangane` now runs them. What already works is covered first, before anything is added or rewritten: section 2 changes the layout and the lists in depth, and only these tests will tell whether something broke.
 
 Where they run, to be settled first:
 
-- [ ] Our `SwiftUI` and `CoreGraphics` modules have the same names as Apple's: find out whether they can be tested on a Mac. Otherwise, the tests run on the emulator.
-- [ ] One `swift package` command starts them all, Swift and Kotlin.
-- [ ] A fake `Platform`, with texts of a known size, so that the layout can be tested without Android.
-- [ ] Expected values come from the real SwiftUI whenever possible, not from what our code returns today: a test must not freeze a mistake.
+- [x] Our `SwiftUI` and `CoreGraphics` modules have the same names as Apple's: find out whether they can be tested on a Mac. Otherwise, the tests run on the emulator. They cannot: they run on the emulator, and those of `Common` in the iPhone simulator too, against Apple's SwiftUI.
+- [ ] One `swift package` command starts them all, Swift and Kotlin. Done for Swift. Kotlin needs a test library, to be agreed on first.
+- [x] A fake `Platform`, with texts of a known size, so that the layout can be tested without Android.
+- [x] Expected values come from the real SwiftUI whenever possible, not from what our code returns today: a test must not freeze a mistake.
 
 To catch up, in this order:
 
-- [ ] **P1** Layout (`Boxes.swift`): stacks, spacers, priorities, frames, padding, alignments and baselines, `Grid`, `LazyVGrid`, `ViewThatFits`, `Layout`, safe areas.
-- [ ] **P1** State (`View.swift`): `@State`, `@Binding`, `@Observable`, environment, `ForEach` identities. A changed value rebuilds what reads it, and nothing else, including inside `node.tracking`.
-- [ ] **P1** Lists and scrolling (`Lists.swift`, `Gestures.swift`): places of rows and sections, limits of the scrolling, fling, `scrollTo`.
-- [ ] **P1** Gestures (`Gestures.swift`): tap, drag, scroll, several fingers, cancelled by the system, played from a recorded list of fingers.
-- [ ] **P1** Texts (`SalanganeTexts`): catalogs, languages, missing translations, typed keys, plurals in several languages, `zero`, compared with Apple's Foundation.
-- [ ] **P1** Bridge: `Bridge.swift` and `Bridge.kt` have the same functions, and `Renderer` and `Drawings.kt` agree on every command.
-- [ ] **P1** Navigation and windows (`Windows.swift`): path, back button, sheets, popovers, alerts, menus, and what closes them.
-- [ ] **P2** Controls (`Controls.swift`): `Button`, `Toggle`, `Picker`, `Slider` with its steps and limits, `Stepper`, `TextField` and its focus.
-- [ ] **P2** Lifecycle: order of `onAppear`, `onDisappear`, `task` and `onChange`, compared with iOS.
-- [ ] **P2** Animation (`Host.swift`): curves, springs, a change in the middle of a movement, transitions, reduced motion.
-- [ ] **P2** Shapes and colors (`Paths.swift`, `Colors.swift`): operations on paths, trimming, gradients, light and dark.
+- [x] **P1** Layout (`Boxes.swift`): stacks, spacers, priorities, frames, padding, alignments and baselines, `Grid`, `LazyVGrid`, `ViewThatFits`, `Layout`, safe areas.
+- [x] **P1** State (`View.swift`): `@State`, `@Binding`, `@Observable`, environment, `ForEach` identities. A changed value rebuilds what reads it, and nothing else, including inside `node.tracking`.
+- [x] **P1** Lists and scrolling (`Lists.swift`, `Gestures.swift`): places of rows and sections, limits of the scrolling, fling, `scrollTo`.
+- [x] **P1** Gestures (`Gestures.swift`): tap, drag, scroll, several fingers, cancelled by the system, played from a recorded list of fingers.
+- [ ] **P1** Texts (`SalanganeTexts`): catalogs, languages, missing translations, typed keys, plurals in several languages, `zero`, compared with Apple's Foundation. Done, except the typed keys.
+- [ ] **P1** Bridge: `Bridge.swift` and `Bridge.kt` have the same functions, and `Renderer` and `Drawings.kt` agree on every command. The names, the types and the numbers of the drawings are compared in the sources; the values of each drawing are only read by the tests' own reader, not by Kotlin.
+- [x] **P1** Navigation and windows (`Windows.swift`): path, back button, sheets, popovers, alerts, menus, and what closes them.
+- [x] **P2** Controls (`Controls.swift`): `Button`, `Toggle`, `Picker`, `Slider` with its steps and limits, `Stepper`, `TextField` and its focus.
+- [x] **P2** Lifecycle: order of `onAppear`, `onDisappear`, `task` and `onChange`, compared with iOS.
+- [ ] **P2** Animation (`Host.swift`): curves, springs, a change in the middle of a movement, transitions, reduced motion. Done, except the reduced motion and `transition` when leaving.
+- [x] **P2** Shapes and colors (`Paths.swift`, `Colors.swift`): operations on paths, trimming, gradients, light and dark.
 - [ ] **P2** Kotlin: measured texts (`Texts.kt`), replayed drawings (`Drawings.kt`), the text field (`Screen.kt`).
 - [ ] **P2** Life of the page: rotation, language change, background, page recreated by Android with the same `Host`.
-- [ ] **P2** `SavedDefaults`, `Overrides`, `@Entry`, callbacks from Kotlin (`Callbacks.swift`).
+- [ ] **P2** `SavedDefaults`, `Overrides`, `@Entry`, callbacks from Kotlin (`Callbacks.swift`). `SavedDefaults` and `@Entry` done.
 - [ ] **P2** The tool: `AndroidProject.swift`, `ManifestBlock.swift`, reading the Xcode project, `ImportKotlin.kt`.
-- [ ] **P3** `Charts`, and the views written for UIKit.
+- [x] **P3** `Charts`, and the views written for UIKit.
 - [ ] One test for each pitfall listed in `CLAUDE.md` that can be reproduced.
 
 From then on: a new feature comes with its tests, and a fixed bug with the test that shows it.
 
-- [ ] Measure the coverage, to find what was forgotten. No percentage to reach.
+- [x] Measure the coverage, to find what was forgotten. No percentage to reach. `test-salangane --coverage`: 77 % of the lines of our Swift on Android, 0 % of `AndroidBridge`.
 
 ### 1.2 A gallery of screens
 

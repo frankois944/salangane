@@ -48,5 +48,7 @@ let package = Package(
         .plugin(name: "DeployAndroid", capability: .command(intent: .custom(verb: "deploy-android", description: "Builds the Android app with Gradle, installs it and opens it")), path: "Plugin/DeployAndroid",
                 // The template is code for the `Package.swift` of apps, and the debugger's is for Xcode: not for the plugin.
                 exclude: ["Template", "Debugger"]),
+        // For whoever maintains Salangane: not a product, so apps do not see it.
+        .plugin(name: "TestSalangane", capability: .command(intent: .custom(verb: "test-salangane", description: "Runs the tests of Salangane, on Android and in the iPhone simulator")), path: "Plugin/TestSalangane"),
     ]
 )

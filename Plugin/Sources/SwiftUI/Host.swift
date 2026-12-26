@@ -199,7 +199,8 @@ public struct SystemLook: Equatable, Sendable {
         animation = nil
         if checksLifecycle {
             checksLifecycle = false
-            for item in lifecycles.values { item.check() }
+            // The outermost first, then the last of its content, as on Apple's side: the reverse of the order in which they were created.
+            for item in lifecycles.values.sorted(by: { $0.rank > $1.rank }) { item.check() }
         }
     }
 
@@ -233,8 +234,12 @@ public struct SystemLook: Equatable, Sendable {
     var taskID: AnyHashable?
     private var task: Task<Void, Never>?
     private var isShown = false
+    let rank: Int
+    private static var count = 0
     init(_ node: Node) {
         self.node = node
+        Self.count += 1
+        rank = Self.count
         let host = node.host, id = ObjectIdentifier(self)
         host.lifecycles[id] = self
         host.checksLifecycle = true
@@ -315,11 +320,21 @@ public struct Animation: Equatable, Sendable {
         guard t < duration else { return nil }
         let x = t / duration
         return switch curve {
-        case .easeIn: x * x
-        case .easeOut: 1 - (1 - x) * (1 - x)
-        case .easeInOut: x * x * (3 - 2 * x)
+        case .easeIn: Self.bezier(0.42, 1, x)
+        case .easeOut: Self.bezier(0, 0.58, x)
+        case .easeInOut: Self.bezier(0.42, 0.58, x)
         default: x
         }
+    }
+    /// The same curves as Apple: from (0, 0) to (1, 1), with the control points (a, 0) and (b, 1).
+    private static func bezier(_ a: Double, _ b: Double, _ x: Double) -> Double {
+        var low = 0.0, high = 1.0
+        // The curve gives x and y from a third number, looked for by halves: 20 times is finer than a pixel.
+        for _ in 0..<20 {
+            let t = (low + high) / 2, u = 1 - t
+            if 3 * u * u * t * a + 3 * u * t * t * b + t * t * t < x { low = t } else { high = t }
+        }
+        return low * low * (3 - 2 * low)
     }
 }
 
