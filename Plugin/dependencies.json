@@ -1,0 +1,32 @@
+{
+  "swift": {
+    "version": "6.4.4",
+    "url": "https://download.swift.org/swift-{version}-release/xcode/swift-{version}-RELEASE/swift-{version}-RELEASE-osx.pkg",
+    "checksum": "8ecb914aee986ea04776d845a1c9409293ff125e212945763bb6890756c005e1",
+    "checksumFrom": "swift.org publishes none: shasum -a 256 of a copy that 'pkgutil --check-signature' says is signed by Swift Open Source (V9AUD2URP3)"
+  },
+  "swiftSDK": {
+    "version": "6.4.4",
+    "url": "https://download.swift.org/swift-{version}-release/android-sdk/swift-{version}-RELEASE/swift-{version}-RELEASE_android.artifactbundle.tar.gz",
+    "checksum": "02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770",
+    "checksumFrom": "https://www.swift.org/api/v1/install/releases.json"
+  },
+  "ndk": {
+    "version": "r30",
+    "url": "https://dl.google.com/android/repository/android-ndk-{version}-darwin.zip",
+    "checksum": "d125634de97b26deb1e1bb1a562f9d839aa5803d1784a1e414485f5ccbe6739f",
+    "checksumFrom": "shasum -a 256 of a copy that has the SHA-1 published in https://dl.google.com/android/repository/repository2-3.xml"
+  },
+  "java": {
+    "version": "21.0.13.1",
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-{version}%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_{version}_2.tar.gz",
+    "checksum": "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14",
+    "checksumFrom": "the url, followed by .sha256.txt"
+  },
+  "androidTools": {
+    "version": "17093898",
+    "url": "https://dl.google.com/android/repository/commandlinetools-mac_arm64-{version}_latest.zip",
+    "checksum": "5b48dd166df0f8c1fd468a2420f1b763df069a9c",
+    "checksumFrom": "SHA-1 published in https://dl.google.com/android/repository/repository2-3.xml"
+  }
+}

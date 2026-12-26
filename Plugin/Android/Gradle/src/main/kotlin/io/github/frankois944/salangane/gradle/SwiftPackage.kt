@@ -15,9 +15,12 @@ class AndroidSettings(val id: String, val name: String, val version: String, val
 class SwiftPackage(val library: String, /** The app's folder, and those of its folders that go to Android. */ val folder: String, val sources: List<String>, /** Where the Swift of its other modules is. */ val modules: List<String>, val kotlinModules: List<KotlinModule>, val settings: AndroidSettings) {
     companion object {
         fun read(folder: File, tools: String, providers: ProviderFactory): SwiftPackage {
-            if (tools.isEmpty()) throw GradleException("Say where the Swift tools are: swift.tools in AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS")
+            if (tools.isEmpty()) throw GradleException("Say where the Swift tools are: swift.tools in AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS$SETUP_HINT")
+            // Read before any task: without this, a wrong folder only gives the error of a program that does not start.
+            val swift = File(tools, swiftProgram())
+            if (!swift.exists()) throw GradleException("$swift is missing$SETUP_HINT")
             val text = providers.exec {
-                commandLine("$tools/swift-6.4.4-RELEASE/usr/bin/swift", "package", "--package-path", folder.path, "--scratch-path", folder.resolve(".build/manifest").path, "dump-package")
+                commandLine(swift.path, "package", "--package-path", folder.path, "--scratch-path", folder.resolve(".build/manifest").path, "dump-package")
             }.standardOutput.asText.get()
             val content = JsonSlurper().parseText(text)
             // `"type": { "library": ["dynamic"] }`

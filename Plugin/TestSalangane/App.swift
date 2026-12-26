@@ -71,6 +71,7 @@ struct AndroidApp: Sendable {
 
 /// Runs `deploy-android` in a package, as a developer would.
 /// Without the cache of manifests: an app whose `.build` was removed is not read again, and the folder its manifest creates for Kotlin stays missing.
-func deploy(_ package: URL, _ arguments: [String], _ settings: Settings?, sandbox: Bool = false) throws -> (text: String, status: Int32) {
-    try start(URL(filePath: "/usr/bin/env"), ["swift", "package", "--package-path", package.path] + (sandbox ? [] : ["--disable-sandbox"]) + ["--manifest-cache", "none", "deploy-android"] + arguments, settings?.environment ?? ["SWIFT_ANDROID_TOOLS": "", "ANDROID_HOME": "/nowhere"], forXcode: true)
+/// `CI`: nobody answers the questions of `setup-android`.
+func deploy(_ package: URL, _ arguments: [String], _ settings: Settings?, sandbox: Bool = false, command: String = "deploy-android") throws -> (text: String, status: Int32) {
+    try start(URL(filePath: "/usr/bin/env"), ["swift", "package", "--package-path", package.path] + (sandbox ? [] : ["--disable-sandbox"]) + ["--manifest-cache", "none", command] + arguments, (settings?.environment ?? ["SWIFT_ANDROID_TOOLS": "", "ANDROID_HOME": "/nowhere"]).merging(["CI": "1"]) { $1 }, forXcode: true)
 }
