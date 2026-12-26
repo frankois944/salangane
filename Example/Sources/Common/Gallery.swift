@@ -30,6 +30,8 @@ struct Gallery: View {
         case "form": GalleryForm()
         case "grid": GalleryGrid()
         case "scroll": GalleryScroll()
+        case "images": GalleryImages()
+        case "fonts": GalleryFonts()
         default: Text(verbatim: "?")
         }
     }
@@ -184,5 +186,54 @@ private struct GalleryScroll: View {
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { ForEach(0..<8) { item in RoundedRectangle(cornerRadius: 10).fill(.blue).frame(width: 90, height: 70).place("card.\(item)") } }.padding(.horizontal) }.place("cards")
             ScrollView(showsIndicators: false) { VStack(spacing: 4) { ForEach(0..<20) { row in (row % 2 == 0 ? Color.orange : .brown).frame(height: 44) } } }.place("rows")
         }
+    }
+}
+
+private struct GalleryImages: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(.landscape).place("jpeg")
+            HStack(spacing: 12) {
+                Image(.sky).place("png")
+                Image(.sky).resizable().frame(width: 70, height: 30).place("stretched")
+                Image(.landscape).resizable().scaledToFit().frame(width: 60, height: 60).background(.yellow).place("fit")
+                Image(.landscape).resizable().scaledToFill().frame(width: 60, height: 60).clipShape(Circle()).place("fill")
+            }
+            HStack(spacing: 12) {
+                Image(.swiftlet).place("svg")
+                Image(.swiftlet).renderingMode(.template).foregroundStyle(.red).place("tinted")
+                Image(.swiftlet).renderingMode(.template).foregroundStyle(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing))
+                Image(.swiftlet).opacity(0.4)
+                Image(.swiftlet).rotationEffect(.degrees(45))
+            }
+            HStack(spacing: 12) {
+                Image(.swiftlet).resizable().frame(width: 130, height: 130).place("large")
+                VStack(alignment: .leading, spacing: 12) {
+                    Button {} label: { Image(.swiftlet).renderingMode(.template).resizable().frame(width: 30, height: 30) }.place("button")
+                    HStack(alignment: .firstTextBaseline) { Image(.sky).resizable().frame(width: 24, height: 24).place("text.baseline"); Text(verbatim: "Baseline") }
+                    Image("no such image").place("missing")
+                }
+            }
+        }
+        .padding(10)
+    }
+}
+
+/// The same file on both sides: unlike with the font of the system, the letters are the same.
+private struct GalleryFonts: View {
+    private func script(_ size: CGFloat) -> Font { .custom("Dancing Script", size: size) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "Salangane").font(script(48)).place("title")
+            Text(verbatim: "Regular, 400").font(script(24)).place("regular")
+            Text(verbatim: "Medium, 500").font(script(24).weight(.medium)).place("medium")
+            Text(verbatim: "Bold, 700").font(script(24).weight(.bold)).place("bold")
+            Text(verbatim: "Bold by a trait").font(script(24)).bold().place("trait")
+            Text(verbatim: "Fixed, by its full name").font(.custom("DancingScript-Regular", fixedSize: 18)).foregroundStyle(.blue).place("fixed")
+            Text(verbatim: "A longer text, which needs several lines to be read from start to end.").font(script(22)).place("text.lines")
+            Text(verbatim: "A longer text, which is cut at the end of its only line.").font(script(22)).lineLimit(1).place("cut")
+            HStack(alignment: .firstTextBaseline) { Text(verbatim: "Base").font(script(40)).place("base"); Text(verbatim: "line").font(script(16)).place("line") }
+        }
+        .padding()
     }
 }

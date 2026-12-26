@@ -46,7 +46,7 @@ class Shapes(private var count: Int) {
 
     suspend fun now(text: String): String = "now $text"
     suspend fun later(text: String): String = suspendCoroutine { end -> Handler(Looper.getMainLooper()).postDelayed({ end.resume("later $text") }, 50) }
-    suspend fun broken(): String = suspendCoroutine { end -> Handler(Looper.getMainLooper()).post { end.resumeWithException(IOException("broken")) } }
+    @Throws(IOException::class) suspend fun broken(): String = suspendCoroutine { end -> Handler(Looper.getMainLooper()).post { end.resumeWithException(IOException("broken")) } }
 
     /** swift-java 0.7.0 cannot import an enumeration, nor what mentions it: the rest of the class must still arrive. */
     enum class Side { LEFT, RIGHT }

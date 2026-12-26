@@ -65,9 +65,19 @@ import Testing
     private(set) static var texts: [Int32: Written] = [:]
     static var edited: (text: String, prompt: String, frame: CGRect)?
     static var opened: [URL] = []
+    /// The images of the app: `sun` is number 1, and 2 on a dark page, where it is larger; `mark` is only a shape.
+    private static let images: [String: Platform.ImageMeasure] = ["sun": .init(id: 1, width: 30, height: 20, isTemplate: false), "sun, dark": .init(id: 2, width: 60, height: 40, isTemplate: false), "mark": .init(id: 3, width: 10, height: 10, isTemplate: true)]
+    /// The names Kotlin was asked for.
+    static var askedImages: [String] = []
+    private static let addImages: Void = {
+        // The common tests, in the same process, have theirs.
+        let others = Platform.shared.findImage
+        Platform.shared.findImage = { name, isDark in askedImages.append(name); return images[isDark ? "\(name), dark" : name] ?? images[name] ?? others(name, isDark) }
+    }()
 
     static func install() {
         let platform = Platform.shared
+        _ = addImages
         platform.measureText = { runs, width, lines, _ in
             let text = runs.map(\.text).joined(), size = runs.map(\.size).max() ?? 0, letter = size / 2, height = size * 1.2
             var rows = 0, widest: CGFloat = 0
@@ -93,7 +103,8 @@ import Testing
 
 /// One command of the list Kotlin receives, read as `Drawings.kt` reads it: what this does not understand, Kotlin would not either.
 struct Drawing {
-    enum Kind { case fill(Int32), gradient, stroke(Int32, width: Float), text(Int32, x: CGFloat, y: CGFloat) }
+    enum Kind { case fill(Int32), gradient, stroke(Int32, width: Float), text(Int32, x: CGFloat, y: CGFloat), image(Int32, tint: Tint) }
+    enum Tint: Equatable { case none, color(Int32), gradient }
     let kind: Kind, bounds: CGRect, opacity: Float, clip: CGRect?
 
     @MainActor static func read(_ words: [Int32], sourceLocation: SourceLocation = #_sourceLocation) -> [Drawing] {
@@ -145,6 +156,9 @@ struct Drawing {
                 let id = int(), p = point(), opacity = Float(number()), size = FakeAndroid.texts[id]?.size ?? .zero
                 let place = CGRect(origin: p, size: size).applying(state.matrix)
                 result.append(Drawing(kind: .text(id, x: place.minX, y: place.minY), bounds: place, opacity: state.opacity * opacity, clip: state.clip))
+            case 9:
+                let id = int(), place = box().applying(state.matrix)
+                result.append(Drawing(kind: .image(id, tint: int() == 0 ? .none : paint().map(Tint.color) ?? .gradient), bounds: place, opacity: state.opacity, clip: state.clip))
             default: Issue.record("unknown drawing at word \(at - 1)", sourceLocation: sourceLocation); return result
             }
         }

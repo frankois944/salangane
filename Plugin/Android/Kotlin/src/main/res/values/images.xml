@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The images of the asset catalogs: their names, their drawables, and 1 for those that are only a shape to tint. Without any, the app has nothing to put in its place. -->
+<resources>
+    <string-array name="salangane_images" translatable="false" />
+    <array name="salangane_drawables" />
+    <integer-array name="salangane_templates" />
+</resources>

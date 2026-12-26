@@ -8,3 +8,6 @@ xcuserdata/
 DerivedData/
 # Created again by every test.
 Plugin/Tests/App/AndroidApp/
+Plugin/Tests/App/Sources/Common/Images.xcassets/
+Plugin/Tests/App/Sources/Common/*.ttf
+Plugin/Tests/App/Sources/Common/FontSamples.swift

@@ -23,6 +23,8 @@ struct TestPage: View {
             switch orders.page {
             case "drawings": Drawings()
             case "texts": Texts()
+            case "images": Images()
+            case "fonts": Fonts()
             case "empty": EmptyView()
             default: Controls()
             }
@@ -130,6 +132,59 @@ private struct Texts: View {
             measured("centered", Text(verbatim: "one two three four").font(.system(size: 20))).multilineTextAlignment(.center).frame(width: 100)
             measured("trailing", Text(verbatim: "one two three four").font(.system(size: 20))).multilineTextAlignment(.trailing).frame(width: 100)
             measured("emoji", Text(verbatim: "🐦👨‍👩‍👧é").font(.system(size: 20)))
+        }
+        .offset(x: 20, y: 60)
+    }
+}
+
+/// The images of the catalog, turned into Android resources by the build. One per cell, as in `Drawings`: `AppTests` looks at the color of both halves.
+private struct Images: View {
+    private func cell(_ index: Int, _ image: Image) -> some View { image.resizable().frame(width: 40, height: 40).offset(x: 10 + CGFloat(index % 6) * 50, y: 100 + CGFloat(index / 6) * 50) }
+    /// Its own size, as `ImageTests` expects it.
+    private func measured(_ name: String) -> some View { Image(name).onGeometryChange(for: CGSize.self) { $0.size } action: { report("image \(name): \($0.width) \($0.height)") } }
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Group {
+                cell(0, Image(.flag))
+                cell(1, Image(.night)).environment(\.colorScheme, .light)
+                cell(2, Image(.night)).environment(\.colorScheme, .dark)
+                cell(3, Image(.mark)).foregroundStyle(Color(red: 1, green: 0, blue: 0))
+                cell(4, Image(.mark)).foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)], startPoint: .top, endPoint: .bottom))
+                cell(5, Image(.Shapes.dot))
+            }
+            Group {
+                cell(6, Image("ring"))
+                cell(7, Image(.tablet))
+                cell(8, Image(.vector))
+                cell(9, Image(.page))
+                cell(10, Image(.myBigPhoto2))
+                cell(11, Image(.camera))
+            }
+            Group {
+                cell(12, Image(.flag).renderingMode(.template)).foregroundStyle(Color(red: 1, green: 0, blue: 0))
+                cell(13, Image(.mark).renderingMode(.original)).foregroundStyle(Color(red: 1, green: 0, blue: 0))
+                cell(14, Image(.night)).opacity(0.5).environment(\.colorScheme, .light)
+                cell(15, Image("no such image"))
+                cell(16, Image(.vector).renderingMode(.template)).foregroundStyle(Color(red: 0, green: 1, blue: 0))
+                cell(17, Image(.wide))
+            }
+            // The same drawing in two sizes on one page: each must be as sharp as if it were alone.
+            Image(.slope).resizable().frame(width: 20, height: 20).offset(x: 10, y: 260)
+            Image(.slope).resizable().frame(width: 150, height: 150).offset(x: 60, y: 260)
+            Image(.slope).renderingMode(.template).resizable().frame(width: 20, height: 20).foregroundStyle(.black).offset(x: 10, y: 300)
+            // The build leaves out the last ones, with a warning. Their names can still be written.
+            ForEach(["flag", "night", "mark", "Shapes/dot", "ring", "tablet", "vector", "My Big-Photo 2", "wide", "page", "camera", "turned", "no such image"], id: \.self) { measured($0).opacity(0) }
+        }
+    }
+}
+
+/// The samples Apple's side measures too.
+private struct Fonts: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(FontSamples.all.enumerated()), id: \.offset) { index, sample in
+                sample.style(Text(verbatim: FontSamples.text)).font(sample.font).fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { report("font \(index): \($0) \(sample.width) \(sample.name)") }
+            }
         }
         .offset(x: 20, y: 60)
     }

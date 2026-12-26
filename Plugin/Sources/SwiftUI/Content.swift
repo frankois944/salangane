@@ -1,6 +1,6 @@
 import CoreGraphics
 
-// What can be seen: texts, images, shapes, drawings.
+// What can be seen: texts, shapes, drawings.
 
 public enum TextAlignment: Int, Sendable { case leading, center, trailing }
 
@@ -9,7 +9,7 @@ extension LocalizedStringKey.StringInterpolation {
 }
 
 public struct Text: Equatable, Sendable {
-    struct Run: Equatable, Sendable { var text: String, font: Font? = nil, color: Color? = nil, weight: Int32? = nil, isItalic = false, hasFixedDigits = false }
+    struct Run: Equatable, Sendable { var text: String, font: Font? = nil, color: Color? = nil, weight: Int32? = nil, asksBold = false, isItalic = false, isItalicFirst = false, hasFixedDigits = false }
     var runs: [Run]
     /// A counter that advances by itself since this date.
     var timer: Date?
@@ -27,8 +27,9 @@ public struct Text: Equatable, Sendable {
     private func each(_ change: (inout Run) -> Void) -> Text { var text = self; for i in text.runs.indices { change(&text.runs[i]) }; return text }
     public func font(_ font: Font?) -> Text { each { $0.font = $0.font ?? font } }
     public func fontWeight(_ weight: Font.Weight?) -> Text { each { $0.weight = $0.weight ?? weight?.number } }
-    public func bold(_ isActive: Bool = true) -> Text { isActive ? fontWeight(.bold) : self }
-    public func italic(_ isActive: Bool = true) -> Text { each { $0.isItalic = isActive } }
+    public func bold(_ isActive: Bool = true) -> Text { isActive ? each { if $0.weight == nil { ($0.weight, $0.asksBold) = (Font.Weight.bold.number, true) } } : self }
+    /// On a text, Apple starts with what is written last.
+    public func italic(_ isActive: Bool = true) -> Text { each { ($0.isItalic, $0.isItalicFirst) = (isActive, isActive && $0.asksBold) } }
     public func monospacedDigit() -> Text { each { $0.hasFixedDigits = true } }
     public func foregroundStyle(_ color: Color) -> Text { each { $0.color = $0.color ?? color } }
     public static func + (a: Text, b: Text) -> Text { var text = a; text.runs += b.runs; return text }
@@ -42,7 +43,8 @@ public struct Text: Equatable, Sendable {
         }
         return runs.map { run in
             let font = run.font ?? base
-            let style: Int32 = (font.isItalic || run.isItalic ? 1 : 0) | (font.hasFixedDigits || run.hasFixedDigits || env.hasFixedDigits ? 2 : 0) | (font.isSerif ? 8 : 0) | (font.family.map(Platform.shared.fontID) ?? 0) << 8
+            let asksBold = run.weight == nil ? font.asksBold : run.asksBold, isItalicFirst = font.isItalic ? font.isItalicFirst || run.asksBold : run.isItalicFirst
+            let style: Int32 = (font.isItalic || run.isItalic ? 1 : 0) | (font.hasFixedDigits || run.hasFixedDigits || env.hasFixedDigits ? 2 : 0) | (asksBold ? 4 : 0) | (font.isSerif ? 8 : 0) | (isItalicFirst ? 16 : 0) | (font.family.map(Platform.shared.fontID) ?? 0) << 8
             return Platform.TextRun(text: run.text, size: font.size * (font.isScaled ? env.textScale : 1) * scale, weight: run.weight ?? font.weightNumber, style: style,
                                     color: (run.color ?? env.foreground?.color ?? .primary).resolved(in: env).argb)
         }
@@ -122,32 +124,6 @@ final class TextBox: Box {
         let m = TextCache.measure(fit(p))
         return guide == .firstTextBaseline ? m.firstBaseline : m.lastBaseline
     }
-    override func hit(_ p: CGPoint) -> Box? { frame.contains(p) ? self : nil }
-}
-
-public struct Image: Primitive, Equatable, Sendable {
-    let name: String
-    var isResizable = false
-    public enum Scale: Sendable { case small, medium, large }
-    public init(systemName: String) { name = systemName }
-    public func resizable() -> Image { var image = self; image.isResizable = true; return image }
-    public static func _update(_ node: Node, _ view: Self) { let box = node.box as? ImageBox ?? ImageBox(node); box.image = view; node.box = box }
-}
-final class ImageBox: Box {
-    var image = Image(systemName: "")
-    private var font: Font { env.font ?? .body }
-    private var side: CGFloat { (font.size * (font.isScaled ? env.textScale : 1) * 1.22).rounded() }
-    override func measure(_ p: ProposedViewSize) -> CGSize { image.isResizable ? p.replacingUnspecifiedDimensions(by: CGSize(width: side, height: side)) : CGSize(width: side, height: side) }
-    override func draw(_ r: Renderer) {
-        let side = min(frame.width, frame.height), rect = CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side)
-        let paint = (env.foreground?.style ?? Color.primary)._paint(env, rect).paint
-        r.save()
-        r.matrix(CGAffineTransform(a: side / 24, d: side / 24, tx: rect.minX, ty: rect.minY))
-        for part in Symbols.parts(image.name) { if let width = part.width { r.stroke(part.path, paint, StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)) } else { r.fill(part.path, paint, evenOdd: true) } }
-        r.restore()
-    }
-    /// A symbol sits on the baseline of the neighboring text, slightly below.
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat { guide.id > 2 ? size.height * 0.8 : size.height * guide.part }
     override func hit(_ p: CGPoint) -> Box? { frame.contains(p) ? self : nil }
 }
 

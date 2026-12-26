@@ -13,6 +13,7 @@ struct AndroidApp: Sendable {
 
     func run() throws -> (text: String, passed: Bool) {
         for folder in [measured, project] { try? FileManager.default.removeItem(at: folder) }
+        try Self.addResources(to: app, from: root)
         let built = try deploy(app, ["--build-only"] + (coverage ? ["--"] + measures : []), settings)
         guard built.status == 0 else { return (built.text.split(separator: "\n").filter { $0.contains("error:") || $0.hasPrefix("e: ") || $0.hasPrefix("> ") && !$0.hasPrefix("> Task") }.prefix(20).joined(separator: "\n"), false) }
         try adb("install", "-r", "-d", app.appending(path: ".build/gradle/build/outputs/apk/debug/AndroidApp-debug.apk").path)
@@ -20,12 +21,24 @@ struct AndroidApp: Sendable {
         // One line per test, then the sum.
         let lines = result.text.split(whereSeparator: \.isNewline).compactMap { line in line.range(of: "salangane=").map { String(line[$0.upperBound...]) } }
         guard let end = lines.last, end.hasPrefix("end ") else { return ((["The app stopped before the end"] + lines.suffix(3) + [String(result.text.suffix(600))]).joined(separator: "\n"), false) }
+        // Now: the builds that follow remove the app from the device, and what it counted with it.
+        if coverage { try bringBack() }
         let failed = lines.filter { $0.hasPrefix("FAILED") }
         return ((failed + ["App: \(end.dropFirst(4))"]).joined(separator: "\n"), failed.isEmpty)
     }
 
-    /// Brings back what the device counted. The Swift comes as a profile and the library that explains it.
-    func collect() throws -> (profile: URL, library: URL) {
+    /// The images and the fonts of the common tests, which compare them with Apple's: the repository does not hold them twice.
+    static func addResources(to app: URL, from root: URL) throws {
+        let tests = root.appending(path: "Plugin/Tests/Common"), fonts = ["Regular", "Bold", "Italic"].map { "Resources/SalanganeTest-\($0).ttf" }
+        for file in (["Resources/Images.xcassets", "FontSamples.swift"] + fonts).map({ tests.appending(path: $0) }) + [root.appending(path: "Example/Sources/Common/DancingScript.ttf")] {
+            let copy = app.appending(path: "Sources/Common/\(file.lastPathComponent)")
+            try? FileManager.default.removeItem(at: copy)
+            try FileManager.default.copyItem(at: file, to: copy)
+        }
+    }
+
+    /// What the device counted.
+    private func bringBack() throws {
         try FileManager.default.createDirectory(at: measured, withIntermediateDirectories: true)
         for name in ["swift.profraw", "kotlin.exec"] {
             let process = Process(), file = measured.appending(path: name)
@@ -34,6 +47,10 @@ struct AndroidApp: Sendable {
             try process.run()
             process.waitUntilExit()
         }
+    }
+
+    /// The Swift that was counted: a profile, and the library that explains it.
+    func collect() throws -> (profile: URL, library: URL) {
         let builds = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/Salangane")
         let folders = try FileManager.default.contentsOfDirectory(atPath: builds.path).filter { $0.hasPrefix("build-swift-") && $0.hasSuffix("-coverage") }
         let library = folders.map { builds.appending(path: "\($0)/out/Products/Release-android-aarch64/libTestApp.so") }.first { FileManager.default.fileExists(atPath: $0.path) }

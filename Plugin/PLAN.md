@@ -79,7 +79,7 @@ From then on: a new feature comes with its tests, and a fixed bug with the test 
   - **Places**: the frame of each named element, on both sides. Proposed limit: 1 point, 2 for texts. This is the most reliable one.
   - **Picture**: a perceptual difference, with a limit per screen, written next to it with its reason.
   - **Android against its previous picture**: almost no tolerance. It catches what breaks without anyone noticing.
-- [ ] A variant with the same free font on both sides (`Font.custom`), so that a difference in layout is not hidden by a difference in letters.
+- [x] A screen with the same free font on both sides (`Font.custom`), so that a difference in layout is not hidden by a difference in letters: `fonts`, in the gallery.
 - [x] A report in HTML: iOS, Android, the difference, sorted from worst to best.
 - [x] Decide where the reference pictures live: in the repository, `Plugin/Tests/References`. They are light.
 
@@ -185,17 +185,22 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 - [ ] **P2** `textSelection`, copy and paste.
 - [ ] **P2** `textContentType`, connected to Android's autofill.
 - [ ] **P2** `Text` with dates (`relative`, `offset`, `date`, `time`): only `timer` exists.
+- [ ] **P2** The height of a line to a fraction of a point, and the space where a line is cut, as on the iPhone: the `fonts` screen of the gallery shows the gap.
 - [ ] **P2** Images inside a `Text`.
 - [ ] **P3** `TextRenderer`, selection inside a `TextField`.
 
 ### 4.2 Images and media
 
-- [ ] **P1** `Image("name")` from the Xcode asset catalog, with its scales and dark versions. Only symbols work today.
+- [x] **P1** `Image("name")` and `Image(.name)` from the asset catalogs of `Common`, with their scales, dark and iPad versions: PNG and JPEG as they are, SVG as Android's vector images. What Android cannot show gives a warning in the build.
+- [x] **P1** Fonts of `Common`, found by the names written in them, with their weights and variable ones.
+- [x] **P1** `renderingMode`, `Image(decorative:)`, `scaledToFill`, `Label` and `Button` with an image.
 - [ ] **P1** Colors from the asset catalog, `Color("name")` and generated names (`Color(.brand)`).
 - [ ] **P1** `AsyncImage`, with a cache and decoding outside the main thread.
-- [ ] **P1** `renderingMode`, `interpolation`, `resizable(capInsets:)`, `Image(decorative:)`, `scaledToFill`.
+- [ ] **P1** `interpolation`, `resizable(capInsets:)`, and the parts to stretch written in a catalog.
 - [ ] **P1** More symbols, `symbolRenderingMode`, `symbolVariant`, `imageScale`. A missing symbol must be reported at build time.
-- [ ] **P2** `Image` in a `Canvas`, `Image(uiImage:)`, vector images.
+- [ ] **P2** `Image` in a `Canvas`, `Image(uiImage:)`.
+- [ ] **P2** Images outside a catalog, and the versions of an image for one language.
+- [ ] **P2** The font of the app in a `TextField` while it is edited.
 - [ ] **P2** `PhotosPicker`, `fileImporter`, `fileExporter`.
 - [ ] **P2** `VideoPlayer`, `Map`, `WebView`: through Android's own views (4.8).
 
@@ -243,6 +248,7 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 
 - [ ] **P1** Materials (`.ultraThinMaterial`…): real blur from Android 12, a translucent color before.
 - [ ] **P1** `blur` on a view, `mask`, `cornerRadius`, `border`, `clipShape` with a style.
+- [ ] **P1** `foregroundStyle(.tint)`.
 - [ ] **P1** The missing system colors (`teal`, `mint`, `cyan`, `indigo`) and the levels after `tertiary`. The existing colors do not change in dark mode, unlike iOS.
 - [ ] **P2** `AngularGradient`, `EllipticalGradient`, `MeshGradient`, `Color.gradient`, `ImagePaint`.
 - [ ] **P2** All the blend modes, `compositingGroup`, `drawingGroup`.

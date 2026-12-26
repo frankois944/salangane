@@ -44,7 +44,14 @@ struct BuildScenarios {
         guard first.status == 0 else { return (failures.joined(separator: "\n"), false) }
         let content = try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk.path]).text.split(separator: "\n").map(String.init)
         check("libraries of the app", Set(content.filter { $0.hasPrefix("lib/") }) == ["lib/arm64-v8a/libTestApp.so", "lib/arm64-v8a/libc++_shared.so"], "\(content.filter { $0.hasPrefix("lib/") })")
-        check("files of the app", Set(content.filter { $0.hasPrefix("assets/app/") }) == ["assets/app/Localizable.xcstrings", "assets/app/data.txt"], "\(content.filter { $0.hasPrefix("assets/") })")
+        check("files of the app", Set(content.filter { $0.hasPrefix("assets/app/") }) == ["assets/app/Localizable.xcstrings", "assets/app/data.txt", "assets/app/SalanganeTest-Regular.ttf", "assets/app/SalanganeTest-Bold.ttf", "assets/app/SalanganeTest-Italic.ttf", "assets/app/DancingScript.ttf"], "\(content.filter { $0.hasPrefix("assets/") })")
+        check("resources with nothing to declare", !first.text.contains("no rule to process") && !first.text.contains("unhandled"), first.text)
+        check("images of the app", drawables == ["drawable-mdpi/flag.png", "drawable-xhdpi/flag.png", "drawable-xxhdpi/flag.png", "drawable-xhdpi/mark.png", "drawable-mdpi/my_big_photo_2.jpg", "drawable-mdpi/night.png", "drawable-night-mdpi/night.png", "drawable-mdpi/ring.png", "drawable-mdpi/shapes_dot.png", "drawable/slope.xml", "drawable-mdpi/tablet.png", "drawable-sw600dp-mdpi/tablet.png", "drawable/vector.xml", "drawable-mdpi/wide.png"], "\(drawables.sorted())")
+        check("photos as they are", try Data(contentsOf: converted.appending(path: "drawable-mdpi/my_big_photo_2.jpg")) == Data(contentsOf: copy.appending(path: "Sources/Common/Images.xcassets/My Big-Photo 2.imageset/photo.jpg")))
+        // In the form Xcode shows next to the file.
+        let ignored = warnings(first)
+        check("what Android cannot show", ignored == ["Images.xcassets/brand.colorset/Contents.json:1: ignored: Android cannot use the colors of a catalog yet, only its images", "Images.xcassets/camera.imageset/camera.heic:1: ignored: Android only takes PNG, JPEG and SVG images", "Images.xcassets/page.imageset/page.pdf:1: ignored: Android only takes PNG, JPEG and SVG images",
+            "Images.xcassets/turned.imageset/turned.jpg:1: ignored: this photo is turned by its Exif orientation, which Android does not follow"], ignored.joined(separator: "\n"))
         check("no source in the app", !content.contains { $0.hasSuffix(".swift") || $0.hasSuffix(".kt") })
         let journal = (try? String(contentsOf: copy.appending(path: ".build/Generated/KotlinImporter.txt"), encoding: .utf8)) ?? ""
         check("what is imported from Kotlin", try exists("Shapes.swift") && exists("Shapes+Listener.swift") && exists("Reports.swift") && !exists("MainActivity.swift") && !exists("Placeholder.swift") && journal.contains("Shapes$Side"))
@@ -59,6 +66,7 @@ struct BuildScenarios {
         // Nothing changed, then one thing at a time.
         let second = try build()
         check("nothing changed", !second.text.contains("AndroidApp was created") && isUpToDate("buildSwift", second) && isUpToDate("importKotlin", second) && isUpToDate("copyResources", second), tasks(second))
+        check("a warning that stays", warnings(second) == ignored, warnings(second).joined(separator: "\n"))
         check("configuration cache", second.text.contains("Configuration cache entry reused"), String(second.text.suffix(300)))
         // Gradle's cache is outside the project: what was built comes back from it.
         try FileManager.default.removeItem(at: copy.appending(path: ".build/gradle/build"))
@@ -94,7 +102,6 @@ struct BuildScenarios {
         }
         try write("Sources/Common/Added.swift", "func added() -> Int { 1 }\n")
         try write("Sources/Common/more.txt", "more")
-        try replace("Package.swift", "\"Common/data.txt\"]", "\"Common/data.txt\", \"Common/more.txt\"]")
         let third = try build()
         check("Swift changed", third.status == 0 && !isUpToDate("buildSwift", third) && isUpToDate("importKotlin", third), third.status == 0 ? tasks(third) : third.text)
         check("a file added", try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk.path]).text.contains("assets/app/more.txt"))
@@ -108,13 +115,20 @@ struct BuildScenarios {
             class Order : java.util.Comparator<String> { override fun compare(a: String, b: String) = a.compareTo(b) }
             """)
         try write("Sources/Android/AddedInKotlin.swift", "import KotlinImporter\nfunc addedInKotlin() -> Int32 { Added().value() }\nfunc child() -> String { Child().take(nil) }\n")
+        // At the same time, resources of every kind, and an Xcode project that leaves some of them out.
+        try addResources()
         let fourth = try build()
         check("Kotlin changed", try fourth.status == 0 && !isUpToDate("importKotlin", fourth) && exists("Added.swift") && exists("Child.swift"), fourth.text)
+        try checkResources(fourth, check)
 
         // A mistake is shown where it is, in a form Xcode can open.
         try write("Sources/Common/Added.swift", "func added() -> Int { \"a\" }\n")
+        // Xcode is told not to name the images: the app must not find their names here either.
+        try replace(Self.xcode, "\"SWIFT_VERSION\"", "\"ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS\": \"NO\",\n    \"SWIFT_VERSION\"")
         let broken = try build()
         check("mistake in Swift", broken.status != 0 && broken.text.contains(copy.appending(path: "Sources/Common/Added.swift").path + ":1:23: error:") && !broken.text.contains("\u{1B}["), broken.text)
+        check("no names for the images", broken.text.contains("has no member 'flag'"), broken.text)
+        try replace(Self.xcode, "\"ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS\": \"NO\",\n", "")
         try write("Sources/Common/Added.swift", "func added() -> Int { 1 }\n")
         try write("Sources/Android/Kotlin/Added.kt", "package io.github.frankois944.salangane.tests\nclass Added { fun value() = nothing }\n")
         let wrong = try build()
@@ -125,8 +139,13 @@ struct BuildScenarios {
         try replace("Package.swift", ".kotlin(\"KotlinImporter\"),", ".kotlin(\"KotlinImporter\"), .kotlin(\"Waiting\", \"com.google.android.gms:play-services-tasks:18.4.1\"),")
         try replace("Package.swift", "\"KotlinImporter\", .product(", "\"KotlinImporter\", \"Waiting\", .product(")
         try write("Sources/Android/UsesLibrary.swift", "import SalanganeKotlin\nimport Waiting\nfunc wait(for task: JavaTask<JavaObject>) async throws -> JavaObject? { try await task.awaitResult() }\n")
+        // With a project nobody can read: the app is built, and it is said.
+        let readable = try String(contentsOf: copy.appending(path: Self.xcode), encoding: .utf8)
+        try write(Self.xcode, "{ " + readable)
         let library = try build(), imported = copy.appending(path: ".build/Generated/Waiting")
         check("a library", library.status == 0 && FileManager.default.fileExists(atPath: imported.appending(path: "AwaitResult.swift").path), library.text)
+        check("an Xcode project that cannot be read", library.text.contains(copy.appending(path: Self.xcode).path + ":1: warning: this project cannot be read"), library.text)
+        try write(Self.xcode, readable)
         let tools = try deploy(copy, ["--build-only"], nil)
         check("without the Swift tools", tools.status != 0 && tools.text.contains("Swift \(settings.needs.swift.version) of swift.org was not found") && tools.text.contains("setup"), tools.text)
 
@@ -173,6 +192,11 @@ struct BuildScenarios {
         let release = try deploy(copy, ["--build-only", "--release"] + gradle, settings), published = try describe("release")
         check("release", release.status == 0 && release.text.contains("App built: \(apk("release").path)") && !published.contains("application-debuggable") && published.contains("versionCode='34' versionName='1.2 beta'"), release.status == 0 ? published : release.text)
         check("libraries of the release app", try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk("release").path]).text.contains("lib/arm64-v8a/libTestApp.so"))
+        // Neither changed nor written again, even for the store.
+        let opened = copy.appending(path: ".build/opened")
+        try start(URL(filePath: "/usr/bin/unzip"), ["-q", "-o", apk("release").path, "res/*", "-d", opened.path])
+        let inside = Set(try files(in: opened).map { try Data(contentsOf: opened.appending(path: $0)) })
+        check("the images of the release app", try ["flag.png", "flag@2x.png", "flag@3x.png"].allSatisfy { try inside.contains(Data(contentsOf: copy.appending(path: "Sources/Common/Images.xcassets/flag.imageset/\($0)"))) }, "\(inside.count) files")
         // Both write the imported Swift in the same place: one must not wait for the other, nor spoil what it did.
         let both = try deploy(copy, ["--build-only", "--release"] + gradle + [":assembleDebug"], settings), after = try build()
         check("debug and release together", both.status == 0 && isUpToDate("buildSwiftRelease", both) && after.status == 0 && isUpToDate("buildSwift", after) && isUpToDate("importKotlin", after), both.status == 0 ? tasks(after) : both.text)
@@ -212,6 +236,105 @@ struct BuildScenarios {
         check("Release in Xcode", final.status == 0 && final.text.contains("\(AndroidApp.id) is open on \(device)") && final.text.contains(":assembleRelease"), final.text)
         check("LLDB's file", ((try? String(contentsOf: folder.appending(path: "lldbinit"), encoding: .utf8)) ?? "").contains("salangane_lldb.py"))
         return ((failures + ["Build: \(count - failures.count) passed, \(failures.count) failed"]).joined(separator: "\n"), failures.isEmpty)
+    }
+
+    private static let xcode = "App.xcodeproj/project.xcproj"
+
+    /// What an app can have next to its Swift: images Android can use or not, with difficult names, and fonts.
+    private func addResources() throws {
+        let png = try Data(contentsOf: copy.appending(path: "Sources/Common/Images.xcassets/flag.imageset/flag.png")), jpg = try Data(contentsOf: copy.appending(path: "Sources/Common/Images.xcassets/My Big-Photo 2.imageset/photo.jpg"))
+        func add(_ path: String, _ content: String, _ files: [String: Data] = [:]) throws {
+            let folder = copy.appending(path: "Sources/Common/\(path)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(content.utf8).write(to: folder.appending(path: "Contents.json"))
+            for (name, data) in files { try data.write(to: folder.appending(path: name)) }
+        }
+        /// `images`: the name of a file, then what else is said of it.
+        func image(_ path: String, _ images: [(String, String)], _ files: [String: Data]) throws {
+            let list = images.map { "{ \"filename\": \"\($0.0)\"\($0.1.contains("idiom") ? "" : ", \"idiom\": \"universal\"")\($0.1.isEmpty ? "" : ", \($0.1)") }" }
+            try add("\(path).imageset", "{ \"images\": [\(list.joined(separator: ", "))], \"info\": { \"version\": 1 } }", files)
+        }
+        func svg(_ content: String) -> Data { Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10.5\" height=\"20\">\(content)</svg>".utf8) }
+        let square = "<rect width=\"10\" height=\"20\"/>", dark = "\"appearances\": [{ \"appearance\": \"luminosity\", \"value\": \"dark\" }]", light = dark.replacing("dark", with: "light")
+
+        for name in ["switch", "9", "日本", "été 1", "a&b <c> 'd'", "shapes dot"] { try image("More.xcassets/\(name)", [("a.png", "")], ["a.png": png]) }
+        try image("More.xcassets/renamed", [("a.png", "")], ["a.png": jpg])
+        try image("More.xcassets/scaled", [("a.svg", "\"scale\": \"1x\""), ("b.svg", "\"scale\": \"2x\"")], ["a.svg": svg(square), "b.svg": svg(square)])
+        try image("More.xcassets/themes", [("a.png", ""), ("b.png", light), ("c.png", dark)], ["a.png": png, "b.png": png + [1], "c.png": png + [2]])
+        try image("More.xcassets/full", [("a.png", "\"idiom\": \"iphone\""), ("b.png", "\"idiom\": \"iphone\", \(dark)"), ("a.png", ""), ("c.png", "\"idiom\": \"ipad\""), ("d.png", "\"idiom\": \"ipad\", \(dark)")], ["a.png": png, "b.png": png + [1], "c.png": png + [2], "d.png": png + [3]])
+        // What follows cannot be used, in part or at all.
+        try image("More.xcassets/written", [("a.svg", "")], ["a.svg": svg("\n\(square)\n<text>a</text><filter id=\"f\"/>")])
+        try image("More.xcassets/broken", [("a.svg", ""), ("b.svg", dark)], ["a.svg": Data("<svg".utf8), "b.svg": Data("<a/>".utf8)])
+        try image("More.xcassets/cut", [("a.png", "\"scale\": \"1x\""), ("b.png", "\"scale\": \"2x\""), ("c.jpg", "\"scale\": \"3x\"")], ["a.png": png.prefix(60), "b.png": png, "c.jpg": jpg.prefix(20)])
+        try image("More.xcassets/special", [("a.png", "\"display-gamut\": \"sRGB\", \"resizing\": {}"), ("a.png", "\"display-gamut\": \"display-P3\""), ("a.png", "\"locale\": \"fr\""), ("a.png", "\"width-class\": \"compact\""), ("a.png", "\"subtype\": \"tall\""), ("a.png", "\"appearances\": [{ \"appearance\": \"contrast\", \"value\": \"high\" }]")], ["a.png": png])
+        try image("More.xcassets/lost", [("gone.png", "")], [:])
+        try image("More.xcassets/mac", [("a.png", "\"idiom\": \"mac\"")], ["a.png": png])
+        try image("More.xcassets/flag", [("a.png", "")], ["a.png": png])
+        try add("More.xcassets/unreadable.imageset", "{")
+        try add("More.xcassets/list.dataset", "{ \"data\": [{ \"filename\": \"a.txt\" }] }")
+        // Every new app has this one, empty: not worth a word.
+        try add("More.xcassets/AccentColor.colorset", "{ \"colors\": [{ \"idiom\": \"universal\" }] }")
+        try write("Sources/Common/fake.ttf", "not a font")
+        try write("Sources/Common/several.ttc", "ttcf")
+
+        // Left out by the Xcode project, but one file that it takes back.
+        try image("Hidden.xcassets/hidden", [("a.png", "")], ["a.png": png])
+        try FileManager.default.createDirectory(at: copy.appending(path: "Sources/Common/Secret"), withIntermediateDirectories: true)
+        for name in ["secret", "shown", "two words", "only for apple"] { try write("Sources/Common/Secret/\(name).txt", name) }
+        try FileManager.default.createDirectory(at: copy.appending(path: "App.xcodeproj"), withIntermediateDirectories: true)
+        try write(Self.xcode, """
+            {
+              "targets": [
+                { "name": "App", "build-settings": { "EXCLUDED_SOURCE_FILE_NAMES": "more.txt", }, },
+                { "name": "Android", "build-tool-arguments": "swift package android", "build-settings": { "EXCLUDED_SOURCE_FILE_NAMES": [ "$(inherited)", "Hidden*.xcassets", ], }, },
+              ],
+              "build-settings": {
+                "EXCLUDED_SOURCE_FILE_NAMES": [ "$(MINE)", "\\"two words.txt\\"", ],
+                "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": "more.txt",
+                "INCLUDED_SOURCE_FILE_NAMES": "shown.txt",
+                "MINE": "*/Common/Secret/s*.txt $(MINE)",
+                "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+                "SWIFT_VERSION": "6.0",
+              },
+            }
+
+            """)
+    }
+
+    private func checkResources(_ result: (text: String, status: Int32), _ check: (String, Bool, @autoclosure () -> String) -> Void) throws {
+        check("resources added without a word in Package.swift", !result.text.contains("no rule to process") && !result.text.contains("duplicate output file"), result.text)
+        let assets = Set(try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk.path]).text.split(separator: "\n").filter { $0.hasPrefix("assets/app/") && $0.hasSuffix(".txt") }.map { String($0.dropFirst(11)) })
+        check("what the Xcode project leaves out", assets == ["data.txt", "more.txt", "shown.txt", "only for apple.txt"], "\(assets.sorted())")
+        let added = drawables.filter { file in ["flag", "mark", "my_big", "night", "ring", "shapes_dot.png", "slope", "tablet", "vector", "wide"].allSatisfy { !file.contains("/\($0)") } }
+        check("images added", added == ["drawable-mdpi/image_switch.png", "drawable-mdpi/image_9.png", "drawable-mdpi/image.png", "drawable-mdpi/ete_1.png", "drawable-mdpi/a_b_c_d.png", "drawable-mdpi/shapes_dot_2.png", "drawable-mdpi/renamed.jpg", "drawable/scaled.xml", "drawable-mdpi/themes.png", "drawable-night-mdpi/themes.png",
+            "drawable-mdpi/full.png", "drawable-night-mdpi/full.png", "drawable-sw600dp-mdpi/full.png", "drawable-sw600dp-night-mdpi/full.png", "drawable-xhdpi/cut.png", "drawable-mdpi/special.png"], "\(added.sorted())")
+        func last(_ file: String) -> UInt8? { try? Data(contentsOf: converted.appending(path: file)).last }
+        check("light, dark, telephone and tablet", last("drawable-mdpi/themes.png") == 1 && last("drawable-night-mdpi/themes.png") == 2 && last("drawable-night-mdpi/full.png") == 1 && last("drawable-sw600dp-mdpi/full.png") == 2 && last("drawable-sw600dp-night-mdpi/full.png") == 3, "")
+        check("an SVG for Android", ((try? String(contentsOf: converted.appending(path: "drawable/scaled.xml"), encoding: .utf8)) ?? "").contains("android:width=\"10.5dp\""), "")
+        let names = try String(contentsOf: converted.appending(path: "values/salangane_images.xml"), encoding: .utf8)
+        check("the names of the catalog", names.contains("<item>\"a&amp;b &lt;c> \\'d\\'\"</item>") && names.contains("<item>\"été 1\"</item>"), names)
+        let said = warnings(result).filter { !$0.hasPrefix("Images.xcassets") }.map { $0.replacing("More.xcassets/", with: "") }.sorted()
+        let expected = [
+            "broken.imageset/a.svg:1: ignored, Android's tool cannot convert this SVG: ", "broken.imageset/b.svg:1: ignored, Android's tool cannot convert this SVG: No <svg> tags found.",
+            "cut.imageset/a.png:1: ignored: this image cannot be read", "cut.imageset/c.jpg:1: ignored: this image cannot be read",
+            "fake.ttf:1: ignored: this font cannot be read", "flag.imageset/Contents.json:1: ignored: another image is already named \"flag\"",
+            "list.dataset/Contents.json:1: ignored: Android cannot use the data of a catalog yet, only its images", "lost.imageset/Contents.json:1: ignored: gone.png is missing",
+            "mac.imageset/Contents.json:1: ignored: it has no image for a phone nor a tablet", "scaled.imageset/b.svg:1: ignored: Android takes an SVG as a single file for every scale",
+            "several.ttc:1: ignored: Android only takes .ttf and .otf fonts", "special.imageset/Contents.json:1: ignored: the parts to stretch, Display P3, languages, size classes, subtype, high contrast",
+            "unreadable.imageset/Contents.json:1: ignored: this file cannot be read", "written.imageset/a.svg:3: ignored, Android's tool cannot convert this SVG: <filter> is not supported; <text> is not supported",
+        ]
+        // What is wrong in a broken XML file is said in the language of the Mac.
+        check("each warning", said.count == expected.count && zip(said, expected).allSatisfy { $0.hasPrefix($1) }, said.joined(separator: "\n"))
+    }
+
+    /// The Android resources made from the catalogs.
+    private var converted: URL { copy.appending(path: ".build/gradle/build/generated/res/convertImages") }
+    private var drawables: Set<String> { Set(((try? files(in: converted)) ?? []).filter { !$0.hasPrefix("values") }) }
+    private func files(in folder: URL) throws -> [String] { try FileManager.default.subpathsOfDirectory(atPath: folder.path).filter { !URL(filePath: $0).pathExtension.isEmpty } }
+    /// "Images.xcassets/a.imageset/a.png:1: ignored…", in the order of their names.
+    private func warnings(_ result: (text: String, status: Int32)) -> [String] {
+        let start = copy.appending(path: "Sources/Common").path + "/"
+        return result.text.split(separator: "\n").filter { $0.hasPrefix(start) && !$0.contains(".swift:") }.map { String($0.dropFirst(start.count)).replacing(" warning:", with: "") }.sorted()
     }
 
     /// The errors of a build, or the end of what was said.
@@ -256,6 +379,7 @@ struct BuildScenarios {
         try? FileManager.default.removeItem(at: copy)
         try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
         for name in ["Package.swift", "Sources"] { try FileManager.default.copyItem(at: app.appending(path: name), to: copy.appending(path: name)) }
+        try AndroidApp.addResources(to: copy, from: root)
         try replace("Package.swift", "path: \"../../..\"", "path: \"../../../..\"")
     }
 }
@@ -271,7 +395,7 @@ struct ToolTests: Side {
     }
     func measure() throws -> [(name: String, covered: Int, count: Int)] {
         let files = try JSONDecoder().decode(Coverage.self, from: Data(contentsOf: summary())).data.flatMap(\.files)
-        let folders = ["AndroidProject": "DeployAndroid", "ManifestBlock": "DeployAndroid", "Devices": "DeployAndroid", "Sandbox": "DeployAndroid", "XcodeBuild": "DeployAndroid", "Checkup": "SetupAndroid", "Dependencies": "SetupAndroid", "Installer": "SetupAndroid", "Terminal": "SetupAndroid"]
+        let folders = ["AndroidProject": "DeployAndroid", "ManifestBlock": "DeployAndroid", "Devices": "DeployAndroid", "Sandbox": "DeployAndroid", "XcodeBuild": "DeployAndroid", "XcodeProject": "AddOverrides", "Checkup": "SetupAndroid", "Dependencies": "SetupAndroid", "Installer": "SetupAndroid", "Terminal": "SetupAndroid"]
         return files.compactMap { file in
             let name = URL(filePath: file.filename).lastPathComponent
             return folders[String(name.dropLast(6))].map { ("\($0)/\(name)", file.summary.lines.covered, file.summary.lines.count) }

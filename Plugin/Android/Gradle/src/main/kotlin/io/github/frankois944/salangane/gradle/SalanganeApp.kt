@@ -55,6 +55,8 @@ class SalanganeApp : Plugin<Project> {
             }
             // Android refuses to install an app without a signature. This key is only for trying it, stores refuse it: the project gives its own.
             buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
+            // The images reach the device as they are, in the release app too.
+            buildTypes.getByName("release").isCrunchPngs = false
         }
         // What the developer writes for Android only: Kotlin, images, a manifest. All of it is optional.
         val extras = screens.dir("${swift.folder}/Android/Kotlin")
@@ -70,9 +72,11 @@ class SalanganeApp : Plugin<Project> {
             swift.kotlinModules.flatMap { it.libraries }.filter { it != "app" }.forEach { add("implementation", it) }
         }
 
-        val copyResources = tasks.register<CopyResources>("copyResources") {
-            files.from(screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*", "Android/Kotlin/**") })
-        }
+        // The Xcode project decides, as for Apple's platforms: what it leaves out everywhere does not come here either.
+        val xcode = XcodeProject.read(screens, providers)
+        val resources = screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*", "Android/Kotlin/**"); exclude { !xcode.takes(it.file) } }
+        val copyResources = tasks.register<CopyResources>("copyResources") { files.from(resources.matching { exclude("**/*.xcassets/**") }); xcode.unread?.let(unreadProject::set) }
+        val convertImages = tasks.register<ConvertImages>("convertImages") { files.from(resources.matching { include("**/*.xcassets/**") }) }
         // Two tasks for each version of the app. The debug one has the short names: it is the one built every day.
         val earlier = mutableListOf<TaskProvider<BuildSwift>>()
         android.onVariants { variant ->
@@ -104,7 +108,7 @@ class SalanganeApp : Plugin<Project> {
                 swiftPackage.set(screens)
                 sources.from(
                     SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Plugin/Sources")), fileTree(SalanganeSettings.root.resolve("Plugin/Android/Overrides")), fileTree(SalanganeSettings.root.resolve("Plugin/AddOverrides")),
-                    screens.asFileTree.matching { include("Package.swift", "*.xcodeproj/project.xcproj"); include(swift.sources.ifEmpty { listOf("") }.flatMap { listOf("${swift.folder}/$it/**/*.swift", "${swift.folder}/$it/**/*.xcstrings") }.map { it.replace("//", "/") }); include(swift.modules.map { "$it/**/*.swift" }) },
+                    screens.asFileTree.matching { include("Package.swift", "*.xcodeproj/project.xcproj"); include(swift.sources.ifEmpty { listOf("") }.flatMap { listOf("*.swift", "*.xcstrings", "*.xcassets/**/Contents.json").map { file -> "${swift.folder}/$it/**/$file" } }.map { it.replace("//", "/") }); include(swift.modules.map { "$it/**/*.swift" }) },
                     importKotlin.map { it.output },
                 )
             }
@@ -125,6 +129,7 @@ class SalanganeApp : Plugin<Project> {
         android.onVariants { variant ->
             variant.sources.manifests.addGeneratedManifestFile(writePermissions, WritePermissions::output)
             variant.sources.assets?.addGeneratedSourceDirectory(copyResources, CopyResources::output)
+            variant.sources.res?.addGeneratedSourceDirectory(convertImages, ConvertImages::output)
         }
     }
 }

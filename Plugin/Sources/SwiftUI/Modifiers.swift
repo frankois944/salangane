@@ -19,6 +19,7 @@ extension View {
     public func fixedSize(horizontal: Bool, vertical: Bool) -> some View { boxed(FixedSizeBox.self) { ($0.horizontal, $0.vertical) = (horizontal, vertical) } }
     public func aspectRatio(_ ratio: CGFloat? = nil, contentMode: ContentMode) -> some View { boxed(RatioBox.self) { ($0.ratio, $0.fills) = (ratio, contentMode == .fill) } }
     public func scaledToFit() -> some View { aspectRatio(contentMode: .fit) }
+    public func scaledToFill() -> some View { aspectRatio(contentMode: .fill) }
     public func position(_ p: CGPoint) -> some View { boxed(PositionBox.self) { $0.point = p } }
     public func position(x: CGFloat = 0, y: CGFloat = 0) -> some View { position(CGPoint(x: x, y: y)) }
     public func layoutPriority(_ value: Double) -> some View { boxed(PriorityBox.self) { $0.value = value } }

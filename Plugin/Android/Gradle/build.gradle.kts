@@ -5,6 +5,8 @@ plugins {
 // The Android and Kotlin versions of every app: they do not have to write them.
 dependencies {
     implementation("com.android.tools.build:gradle:9.3.0")
+    // Part of the one above, with its number plus 23: Google's own converter of SVG images.
+    implementation("com.android.tools:sdk-common:32.3.0")
     runtimeOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
 }
 

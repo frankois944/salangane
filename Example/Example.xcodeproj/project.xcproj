@@ -32,7 +32,6 @@
         "resources",
       ],
       "build-settings": {
-        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_IDENTITY": "iPhone Developer",
         "DEAD_CODE_STRIPPING": "YES",
         "DEVELOPMENT_TEAM": "UYGQV5C6GU",
@@ -62,7 +61,6 @@
         "resources",
       ],
       "build-settings": {
-        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "INFOPLIST_KEY_WKApplication": "YES",
         "INFOPLIST_KEY_WKWatchOnly": "YES",
         "PRODUCT_BUNDLE_IDENTIFIER": "io.github.frankois944.salangane.example.watch",
@@ -206,6 +204,7 @@
     "GCC_WARN_UNUSED_FUNCTION": "YES",
     "GCC_WARN_UNUSED_VARIABLE": "YES",
     "GENERATE_INFOPLIST_FILE": "YES",
+    "INFOPLIST_FILE": "Info.plist",
     "INFOPLIST_KEY_CFBundleDisplayName": "Salangane Example",
     "IPHONEOS_DEPLOYMENT_TARGET": "16.0",
     "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",

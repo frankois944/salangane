@@ -82,6 +82,9 @@ extension Button where Label == Text {
 extension Button where Label == SwiftUI.Label<Text, Image> {
     public init(_ title: LocalizedStringKey, systemImage: String, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { SwiftUI.Label(title, systemImage: systemImage) } }
     @_disfavoredOverload public init(_ title: LocalizedStringResource, systemImage: String, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { SwiftUI.Label(title, systemImage: systemImage) } }
+    public init(_ title: LocalizedStringKey, image: ImageResource, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { SwiftUI.Label(title, image: image) } }
+    @_disfavoredOverload public init(_ title: LocalizedStringResource, image: ImageResource, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { SwiftUI.Label(title, image: image) } }
+    @_disfavoredOverload public init(_ title: some StringProtocol, image: ImageResource, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { SwiftUI.Label(title, image: image) } }
 }
 private struct MenuRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -116,6 +119,12 @@ extension Label where Title == Text, Icon == Image {
     public init(_ title: LocalizedStringKey, systemImage: String) { self.init { Text(title) } icon: { Image(systemName: systemImage) } }
     @_disfavoredOverload public init(_ title: LocalizedStringResource, systemImage: String) { self.init { Text(title) } icon: { Image(systemName: systemImage) } }
     @_disfavoredOverload public init(_ title: some StringProtocol, systemImage: String) { self.init { Text(title) } icon: { Image(systemName: systemImage) } }
+    public init(_ title: LocalizedStringKey, image name: String) { self.init { Text(title) } icon: { Image(name) } }
+    @_disfavoredOverload public init(_ title: LocalizedStringResource, image name: String) { self.init { Text(title) } icon: { Image(name) } }
+    @_disfavoredOverload public init(_ title: some StringProtocol, image name: String) { self.init { Text(title) } icon: { Image(name) } }
+    public init(_ title: LocalizedStringKey, image: ImageResource) { self.init { Text(title) } icon: { Image(image) } }
+    @_disfavoredOverload public init(_ title: LocalizedStringResource, image: ImageResource) { self.init { Text(title) } icon: { Image(image) } }
+    @_disfavoredOverload public init(_ title: some StringProtocol, image: ImageResource) { self.init { Text(title) } icon: { Image(image) } }
 }
 
 @MainActor public struct ToggleStyleConfiguration {
