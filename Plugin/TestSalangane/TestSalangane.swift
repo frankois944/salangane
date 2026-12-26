@@ -48,7 +48,7 @@ struct TestSalangane: CommandPlugin {
         // One after the other: they use the same device and the same build folder.
         async let third = report("Android, whole app", onlyApple || onlyEngine ? nil : Whole(tool: onlyPictures ? nil : tool, app: onlyBuild || onlyPictures ? nil : app, pictures: pictures, build: onlyPictures ? nil : build))
         let passed = await [first, second, third]
-        if coverage, !passed.contains(false), let android { print(try android.measure(sources: root.appending(path: "Plugin/Sources").path, app: onlyEngine ? nil : app, tool: tool)) }
+        if coverage, !passed.contains(false), let android { print(try android.measure(sources: root.appending(path: "Plugin/Sources").path, root: root, app: onlyEngine ? nil : app, tool: tool)) }
         guard !passed.contains(false) else { throw Failure("Some tests failed") }
     }
 
@@ -151,7 +151,7 @@ struct Android: Side {
     }
 
     /// The part of each file the tests went through, by lines.
-    func measure(sources: String, app: AndroidApp?, tool: ToolTests) throws -> String {
+    func measure(sources: String, root: URL, app: AndroidApp?, tool: ToolTests) throws -> String {
         try? FileManager.default.removeItem(at: profiles)
         try FileManager.default.createDirectory(at: profiles, withIntermediateDirectories: true)
         for suite in Self.suites { try adb("pull", "\(Self.folder)/\(suite).profraw", profiles.path) }
@@ -176,7 +176,17 @@ struct Android: Side {
         let list = profiles.deletingLastPathComponent().appending(path: "uncovered.txt"), missed = try uncovered(merged, programs, sources)
         try (missed.joined(separator: "\n") + "\n").write(to: list, atomically: true, encoding: .utf8)
         text += ["\(missed.count) lines of Swift are left, written in \(list.path)", ""]
-        if let app { text += table("In Kotlin", try app.kotlin()) + table("In deploy-android", try tool.measure()) }
+        if let app { text += table("In Kotlin", try app.kotlin()) + table("In deploy-android", try tool.measure())
+            // Only with everything: a part would show a lower coverage than the real one.
+            var report = SonarReport(root: root)
+            let copies = ["/SalanganeOverrides/Foundation.swift": "Plugin/Android/Overrides/Foundation.swift"]
+            report.add(lcov: try lcov(swift.appending(path: "llvm-cov"), merged, programs), copies: copies)
+            report.add(lcov: try tool.lines())
+            for (name, sources) in app.reports { try report.add(jacoco: name, sources: sources) }
+            let file = profiles.deletingLastPathComponent().appending(path: "sonar.xml")
+            try report.text.write(to: file, atomically: true, encoding: .utf8)
+            text += ["For sonar-scanner: \(file.path)", ""]
+        }
         return text.joined(separator: "\n")
     }
 
@@ -201,6 +211,13 @@ struct Android: Side {
     }
 
     private struct State: Decodable { struct Object: Decodable { let artifacts: [Artifact] }; struct Artifact: Decodable { let targetName: String, path: String }; let object: Object }
+}
+
+/// Each line and how many times it ran, in the lcov format.
+func lcov(_ tool: URL, _ profile: String, _ programs: [String], forXcode: Bool = false) throws -> String {
+    let result = try start(tool, ["export", "-format=lcov", "-instr-profile", profile, programs[0]] + programs.dropFirst().flatMap { ["-object", $0] }, forXcode: forXcode, errors: false)
+    guard result.status == 0 else { throw Failure("llvm-cov cannot read \(profile)") }
+    return result.text
 }
 
 /// What `llvm-cov` answers.

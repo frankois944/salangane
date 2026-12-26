@@ -149,9 +149,16 @@ struct ToolTests {
         return (lines.joined(separator: "\n"), result.status == 0)
     }
     func measure() throws -> [(name: String, covered: Int, count: Int)] {
-        let package = root.appending(path: "Plugin/Tests/Tool")
-        let path = try start(URL(filePath: "/usr/bin/env"), ["swift", "test", "--package-path", package.path, "--show-codecov-path"], forXcode: true, errors: false).text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let files = try JSONDecoder().decode(Coverage.self, from: Data(contentsOf: URL(filePath: path))).data.flatMap(\.files)
+        let files = try JSONDecoder().decode(Coverage.self, from: Data(contentsOf: summary())).data.flatMap(\.files)
         return files.filter { $0.filename.contains("AndroidProject.swift") || $0.filename.contains("ManifestBlock.swift") }.map { ("DeployAndroid/" + URL(filePath: $0.filename).lastPathComponent, $0.summary.lines.covered, $0.summary.lines.count) }
+    }
+    func lines() throws -> String {
+        let folder = try summary().deletingLastPathComponent(), program = folder.deletingLastPathComponent().appending(path: "ToolTests.xctest/Contents/MacOS/ToolTests")
+        let tool = try start(URL(filePath: "/usr/bin/xcrun"), ["-f", "llvm-cov"], forXcode: true, errors: false).text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try lcov(URL(filePath: tool), folder.appending(path: "default.profdata").path, [program.path], forXcode: true)
+    }
+    private func summary() throws -> URL {
+        let package = root.appending(path: "Plugin/Tests/Tool")
+        return URL(filePath: try start(URL(filePath: "/usr/bin/env"), ["swift", "test", "--package-path", package.path, "--show-codecov-path"], forXcode: true, errors: false).text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
