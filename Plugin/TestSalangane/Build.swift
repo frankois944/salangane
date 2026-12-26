@@ -1,6 +1,6 @@
 import Foundation
 
-/// What `deploy-android` builds, and what it says when it cannot: real builds, in a copy of `Tests/App` that is changed between two of them.
+/// What `android` builds, and what it says when it cannot: real builds, in a copy of `Tests/App` that is changed between two of them.
 struct BuildScenarios {
     let root: URL, settings: Settings, device: String
     /// Gradle's own code is only followed when the coverage is asked for: each build then needs a Gradle of its own.
@@ -15,28 +15,28 @@ struct BuildScenarios {
         try prepare()
 
         // What is asked for in the wrong way is said before building anything.
-        for (arguments, answer) in [(["--help"], "--build-only"), (["--nothing"], "Unknown option: --nothing"), (["--build-only", "--debug"], "--debug needs a device"), (["--build-only", "--emulator"], "do not go with --build-only"), (["--device", "nobody"], "nobody is not ready"), (["--device", "--emulator"], "Choose one device"), (["--emulator", "nobody"], "nobody is not an emulator of this Mac")] {
+        for (arguments, answer) in [(["--help"], "--build-only"), (["--nothing"], "Unknown option: --nothing"), (["--build-only", "--debug"], "--debug needs a device"), (["--debug", "--release"], "only one of --debug and --release"), (["--build-only", "--emulator"], "do not go with --build-only"), (["--device", "nobody"], "nobody is not ready"), (["--device", "--emulator"], "Choose one device"), (["--emulator", "nobody"], "nobody is not an emulator of this Mac")] {
             let result = try deploy(copy, arguments, settings)
             // The first one that goes far enough creates the project.
             if arguments == ["--device", "nobody"] { check("the new project is announced", result.text.contains("AndroidApp was created"), result.text) }
             check(arguments.joined(separator: " "), result.text.contains(answer) && (result.status == 0) == (arguments == ["--help"]) && !result.text.contains("> Task"), result.text)
         }
         let locked = try deploy(copy, ["--build-only"], settings, sandbox: true)
-        check("inside the sandbox", locked.status != 0 && locked.text.contains("swift package --disable-sandbox deploy-android --build-only"), locked.text)
-        let setup = try deploy(copy, [], settings, command: "setup-android"), closed = try deploy(copy, [], settings, sandbox: true, command: "setup-android")
-        check("setup-android", setup.status == 0 && setup.text.contains("Everything needed to build is there"), setup.text)
-        check("setup-android inside the sandbox", closed.status != 0 && closed.text.contains("swift package --disable-sandbox setup-android"), closed.text)
-        let bare = try deploy(copy, [], nil, command: "setup-android")
-        check("setup-android without the tools", bare.status != 0 && bare.text.contains("✗ Android SDK: /nowhere does not exist") && bare.text.contains("not ready to build"), bare.text)
+        check("inside the sandbox", locked.status != 0 && locked.text.contains("swift package --disable-sandbox android --build-only"), locked.text)
+        let setup = try deploy(copy, [], settings, command: "setup"), closed = try deploy(copy, [], settings, sandbox: true, command: "setup")
+        check("setup", setup.status == 0 && setup.text.contains("Everything needed to build is there"), setup.text)
+        check("setup inside the sandbox", closed.status != 0 && closed.text.contains("swift package --disable-sandbox setup"), closed.text)
+        let bare = try deploy(copy, [], nil, command: "setup")
+        check("setup without the tools", bare.status != 0 && bare.text.contains("✗ Android SDK: /nowhere does not exist") && bare.text.contains("not ready to build"), bare.text)
         // Stops before downloading anything.
-        let unread = try deploy(copy, ["--install"], nil, command: "setup-android"), alone = try deploy(copy, ["--accept-licenses"], nil, command: "setup-android")
-        check("setup-android and the license", unread.status != 0 && unread.text.contains("setup-android --install --accept-licenses") && !unread.text.contains("Downloading") && alone.text.contains("only goes with --install"), unread.text + alone.text)
-        let complete = try deploy(copy, ["--install"], settings, command: "setup-android")
-        check("setup-android with nothing to install", complete.status == 0 && !complete.text.contains("To install:"), complete.text)
-        let refusedOption = try deploy(copy, ["--nothing"], settings, command: "setup-android"), help = try deploy(copy, ["--help"], settings, command: "setup-android")
-        check("options of setup-android", refusedOption.status != 0 && refusedOption.text.contains("Unknown option: --nothing") && help.status == 0 && help.text.contains("--accept-licenses"), refusedOption.text + help.text)
+        let unread = try deploy(copy, ["--install"], nil, command: "setup"), alone = try deploy(copy, ["--accept-licenses"], nil, command: "setup")
+        check("setup and the license", unread.status != 0 && unread.text.contains("setup --install --accept-licenses") && !unread.text.contains("Downloading") && alone.text.contains("only goes with --install"), unread.text + alone.text)
+        let complete = try deploy(copy, ["--install"], settings, command: "setup")
+        check("setup with nothing to install", complete.status == 0 && !complete.text.contains("To install:"), complete.text)
+        let refusedOption = try deploy(copy, ["--nothing"], settings, command: "setup"), help = try deploy(copy, ["--help"], settings, command: "setup")
+        check("options of setup", refusedOption.status != 0 && refusedOption.text.contains("Unknown option: --nothing") && help.status == 0 && help.text.contains("--accept-licenses"), refusedOption.text + help.text)
         let lost = try deploy(copy, [], nil)
-        check("without the Android SDK", lost.status != 0 && lost.text.contains("/nowhere/platform-tools/adb is missing") && lost.text.contains("setup-android"), lost.text)
+        check("without the Android SDK", lost.status != 0 && lost.text.contains("/nowhere/platform-tools/adb is missing") && lost.text.contains("setup"), lost.text)
 
         // A first build, and what is inside the app.
         let first = try build()
@@ -108,7 +108,7 @@ struct BuildScenarios {
         let library = try build(), imported = copy.appending(path: ".build/Generated/Waiting")
         check("a library", library.status == 0 && FileManager.default.fileExists(atPath: imported.appending(path: "AwaitResult.swift").path), library.text)
         let tools = try deploy(copy, ["--build-only"], nil)
-        check("without the Swift tools", tools.status != 0 && tools.text.contains("Swift \(settings.needs.swift.version) of swift.org was not found") && tools.text.contains("setup-android"), tools.text)
+        check("without the Swift tools", tools.status != 0 && tools.text.contains("Swift \(settings.needs.swift.version) of swift.org was not found") && tools.text.contains("setup"), tools.text)
 
         // The project belongs to the app: what is written there wins, stays, and the rest still comes from Package.swift.
         try replace("Package.swift", "name: \"App's \\\"tests\\\" & <more>\"", "name: \"@a\\\\b\"")
@@ -134,7 +134,7 @@ struct BuildScenarios {
         // Opened on another machine, before the command was ever run there.
         try FileManager.default.removeItem(at: copy.appending(path: "AndroidApp/local.properties"))
         let unknown = try start(root.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", copy.appending(path: "AndroidApp").path, "--project-cache-dir", copy.appending(path: ".build/gradle/cache").path, "help"], settings.environment)
-        check("opened before deploy-android", unknown.status != 0 && unknown.text.contains("deploy-android --build-only"), unknown.text)
+        check("opened before android", unknown.status != 0 && unknown.text.contains("android --build-only"), unknown.text)
         // Deleted, it comes back as it was at first.
         try FileManager.default.removeItem(at: copy.appending(path: "AndroidApp"))
 
@@ -149,6 +149,29 @@ struct BuildScenarios {
         check("extensions that no longer fit", try refused.text.contains("cp .build/migration/Package.swift Package.swift") && String(contentsOf: manifest, encoding: .utf8) == before, refused.text)
         try current.write(to: manifest, atomically: true, encoding: .utf8)
 
+        // For the store, from the terminal. The project was created again: it has no key of its own.
+        let release = try deploy(copy, ["--build-only", "--release"] + gradle, settings), published = try describe("release")
+        check("release", release.status == 0 && release.text.contains("App built: \(apk("release").path)") && !published.contains("application-debuggable") && published.contains("versionCode='34' versionName='1.2 beta'"), release.status == 0 ? published : release.text)
+        check("libraries of the release app", try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk("release").path]).text.contains("lib/arm64-v8a/libTestApp.so"))
+        // Both write the imported Swift in the same place: one must not wait for the other, nor spoil what it did.
+        let both = try deploy(copy, ["--build-only", "--release"] + gradle + [":assembleDebug"], settings), after = try build()
+        check("debug and release together", both.status == 0 && isUpToDate("buildSwiftRelease", both) && after.status == 0 && isUpToDate("buildSwift", after) && isUpToDate("importKotlin", after), both.status == 0 ? tasks(after) : both.text)
+
+        // From Xcode, whose values win over Package.swift. What it chose for Apple's platforms goes no further than the command.
+        let sdk = try start(URL(filePath: "/usr/bin/xcrun"), ["--sdk", "macosx", "--show-sdk-path"], forXcode: true, errors: false).text.trimmingCharacters(in: .whitespacesAndNewlines)
+        func xcode(_ configuration: String, _ arguments: [String], _ others: [String: String] = [:]) throws -> (text: String, status: Int32) {
+            let given = ["XCODE_VERSION_ACTUAL": "2730", "CONFIGURATION": configuration, "MARKETING_VERSION": "2.0", "CURRENT_PROJECT_VERSION": "35", "INFOPLIST_KEY_CFBundleDisplayName": "It's $HOME \"X\"", "SDKROOT": sdk, "MACOSX_DEPLOYMENT_TARGET": "13.0"]
+            return try deploy(copy, arguments, settings, adding: given.merging(others) { $1 })
+        }
+        let cleaning = try xcode("Debug", ["--emulator"], ["ACTION": "clean"])
+        check("cleaning in Xcode", cleaning.status == 0 && cleaning.text.contains("Nothing to clean") && !cleaning.text.contains("> Task"), cleaning.text)
+        let number = try xcode("Debug", ["--build-only"], ["CURRENT_PROJECT_VERSION": "1.2"])
+        check("a build number Android refuses", number.status != 0 && number.text.contains("CURRENT_PROJECT_VERSION is \"1.2\"") && !number.text.contains("> Task"), number.text)
+        try replace("AndroidApp/build.gradle.kts", "android {\n", "println(\"Gradle sees \" + System.getenv(\"SDKROOT\") + \", \" + System.getenv(\"MACOSX_DEPLOYMENT_TARGET\") + \".\")\nandroid {\n")
+        let named = try xcode("Release", ["--build-only"] + gradle, ["PRODUCT_BUNDLE_IDENTIFIER": "com.example.fromXcode"]), its = try describe("release")
+        check("the values of Xcode", named.status == 0 && its.contains("package: name='com.example.fromXcode' versionCode='35' versionName='2.0'") && its.contains("application-label:'It's $HOME \"X\"'") && its.contains("name='\(AndroidApp.id).MainActivity'"), named.status == 0 ? its : named.text)
+        check("the environment of Xcode is forgotten", named.text.contains("Gradle sees null, null."), named.text)
+
         // On the device: installed and open, then ready for Xcode.
         let open = try deploy(copy, ["--device", device] + gradle, settings)
         check("installed and open", open.status == 0 && open.text.contains("\(AndroidApp.id) is open on \(device)"), open.text)
@@ -158,6 +181,10 @@ struct BuildScenarios {
         let debug = try deploy(copy, ["--debug", "--device", device] + gradle, settings)
         let folder = copy.appending(path: ".build/debugger"), said = (try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "debugger.json")))) as? [String: String] ?? [:]
         check("ready to be debugged", debug.status == 0 && said["app"] == AndroidApp.id && said["device"] == device && said["page"]?.hasSuffix(".MainActivity") == true && said["server"].map(FileManager.default.fileExists) == true, "\(said) \(debug.text)")
+        // The same choice, made by the configuration of Xcode.
+        let followed = try xcode("Debug", ["--device", device] + gradle), final = try xcode("Release", ["--device", device] + gradle)
+        check("Debug in Xcode", followed.status == 0 && followed.text.contains("is ready to be debugged on \(device)"), followed.text)
+        check("Release in Xcode", final.status == 0 && final.text.contains("\(AndroidApp.id) is open on \(device)") && final.text.contains(":assembleRelease"), final.text)
         check("LLDB's file", ((try? String(contentsOf: folder.appending(path: "lldbinit"), encoding: .utf8)) ?? "").contains("salangane_lldb.py"))
         return ((failures + ["Build: \(count - failures.count) passed, \(failures.count) failed"]).joined(separator: "\n"), failures.isEmpty)
     }
@@ -168,7 +195,8 @@ struct BuildScenarios {
         return errors.isEmpty ? String(text.suffix(700)) : errors.prefix(8).joined(separator: "\n")
     }
 
-    private var apk: URL { copy.appending(path: ".build/gradle/build/outputs/apk/debug/AndroidApp-debug.apk") }
+    private var apk: URL { apk("debug") }
+    private func apk(_ variant: String) -> URL { copy.appending(path: ".build/gradle/build/outputs/apk/\(variant)/AndroidApp-\(variant).apk") }
     private var gradle: [String] {
         guard let measured, let agent = Self.agent else { return ["--", "--console=plain"] }
         // The code Gradle runs is not exactly the one that was compiled: JaCoCo keeps what it saw.
@@ -181,10 +209,10 @@ struct BuildScenarios {
     }
 
     /// What Android will read in the app: its name, its version, its permissions.
-    private func describe() throws -> String {
+    private func describe(_ variant: String = "debug") throws -> String {
         let versions = settings.adb.deletingLastPathComponent().deletingLastPathComponent().appending(path: "build-tools")
         guard let version = try FileManager.default.contentsOfDirectory(atPath: versions.path).filter({ !$0.hasPrefix(".") }).max(by: { $0.compare($1, options: .numeric) == .orderedAscending }) else { throw Failure("\(versions.path) is empty") }
-        return try start(versions.appending(path: "\(version)/aapt2"), ["dump", "badging", apk.path]).text
+        return try start(versions.appending(path: "\(version)/aapt2"), ["dump", "badging", apk(variant).path]).text
     }
     private func build() throws -> (text: String, status: Int32) { try deploy(copy, ["--build-only"] + gradle, settings) }
     private func tasks(_ result: (text: String, status: Int32)) -> String { result.text.split(separator: "\n").filter { $0.contains(":buildSwift") || $0.contains(":importKotlin") || $0.contains(":copyResources") }.joined(separator: ", ") }
@@ -207,7 +235,7 @@ struct BuildScenarios {
     }
 }
 
-/// The files `deploy-android` writes, checked on the Mac.
+/// The files `android` writes, checked on the Mac.
 struct ToolTests: Side {
     let root: URL
     func run() throws -> (text: String, passed: Bool) {
@@ -218,7 +246,7 @@ struct ToolTests: Side {
     }
     func measure() throws -> [(name: String, covered: Int, count: Int)] {
         let files = try JSONDecoder().decode(Coverage.self, from: Data(contentsOf: summary())).data.flatMap(\.files)
-        let folders = ["AndroidProject": "DeployAndroid", "ManifestBlock": "DeployAndroid", "Devices": "DeployAndroid", "Sandbox": "DeployAndroid", "Checkup": "SetupAndroid", "Dependencies": "SetupAndroid", "Installer": "SetupAndroid", "Terminal": "SetupAndroid"]
+        let folders = ["AndroidProject": "DeployAndroid", "ManifestBlock": "DeployAndroid", "Devices": "DeployAndroid", "Sandbox": "DeployAndroid", "XcodeBuild": "DeployAndroid", "Checkup": "SetupAndroid", "Dependencies": "SetupAndroid", "Installer": "SetupAndroid", "Terminal": "SetupAndroid"]
         return files.compactMap { file in
             let name = URL(filePath: file.filename).lastPathComponent
             return folders[String(name.dropLast(6))].map { ("\($0)/\(name)", file.summary.lines.covered, file.summary.lines.count) }

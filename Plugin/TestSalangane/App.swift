@@ -1,11 +1,11 @@
 import Foundation
 
-/// The app of `Tests/App`: built by `deploy-android` like any other, then it tests itself on the device.
+/// The app of `Tests/App`: built by `android` like any other, then it tests itself on the device.
 struct AndroidApp: Sendable {
     let root: URL, settings: Settings, device: String, coverage: Bool
     static let id = "io.github.frankois944.salangane.tests"
     private var app: URL { root.appending(path: "Plugin/Tests/App") }
-    /// Created by `deploy-android`, and not kept: this app must build with the template of today.
+    /// Created by `android`, and not kept: this app must build with the template of today.
     private var project: URL { app.appending(path: "AndroidApp") }
     /// What the device and Gradle wrote while they were running.
     var measured: URL { app.appending(path: ".build/measured", directoryHint: .isDirectory) }
@@ -69,9 +69,9 @@ struct AndroidApp: Sendable {
     }
 }
 
-/// Runs `deploy-android` in a package, as a developer would.
+/// Runs `android` in a package, as a developer would.
 /// Without the cache of manifests: an app whose `.build` was removed is not read again, and the folder its manifest creates for Kotlin stays missing.
-/// `CI`: nobody answers the questions of `setup-android`.
-func deploy(_ package: URL, _ arguments: [String], _ settings: Settings?, sandbox: Bool = false, command: String = "deploy-android", adding: [String: String] = [:]) throws -> (text: String, status: Int32) {
+/// `CI`: nobody answers the questions of `setup`.
+func deploy(_ package: URL, _ arguments: [String], _ settings: Settings?, sandbox: Bool = false, command: String = "android", adding: [String: String] = [:]) throws -> (text: String, status: Int32) {
     try start(URL(filePath: "/usr/bin/env"), ["swift", "package", "--package-path", package.path] + (sandbox ? [] : ["--disable-sandbox"]) + ["--manifest-cache", "none", command] + arguments, (settings?.environment ?? ["SWIFT_ANDROID_TOOLS": "/nowhere", "SWIFTLY_TOOLCHAINS_DIR": "/nowhere", "ANDROID_HOME": "/nowhere"]).merging(["CI": "1"].merging(adding) { $1 }) { $1 }, forXcode: true)
 }

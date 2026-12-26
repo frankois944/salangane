@@ -1,7 +1,7 @@
 // swift-tools-version: 6.1
 import PackageDescription
 
-/// The whole Android app of the example: `swift package --disable-sandbox deploy-android` derives the Gradle project from it, with nothing else to write.
+/// The whole Android app of the example: `swift package --disable-sandbox android` derives the Gradle project from it, with nothing else to write.
 /// One folder of `Sources` per platform; `Common` and `Android` come here, the others go to the Xcode project.
 let package = Package(
     name: "Screens",

@@ -9,6 +9,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.attributes.Attribute
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.*
 
 /**
@@ -35,21 +36,25 @@ class SalanganeApp : Plugin<Project> {
             androidSDK.set(android.sdkComponents.sdkDirectory)
         }
 
+        // What Xcode says of the app, when `android` runs there: it comes before `Package.swift`. The namespace stays: it is the package of the generated Kotlin.
+        fun fromXcode(key: String) = providers.gradleProperty("salangane.$key").orNull
         extensions.configure<ApplicationExtension> {
             compileSdk = 37
             namespace = swift.settings.id
             buildFeatures.resValues = true
             defaultConfig {
-                applicationId = swift.settings.id
-                versionCode = swift.settings.build
-                versionName = swift.settings.version
-                resValue("string", "salangane_name", androidString(swift.settings.name))
+                applicationId = fromXcode("id") ?: swift.settings.id
+                versionCode = fromXcode("build")?.toInt() ?: swift.settings.build
+                versionName = fromXcode("version") ?: swift.settings.version
+                resValue("string", "salangane_name", androidString(fromXcode("name") ?: swift.settings.name))
                 // The same as in `SwiftTask` and in the Kotlin library.
                 minSdk = 24
                 targetSdk = 37
                 // Swift is only built for these processors: almost every device, and the emulator of a recent Mac.
                 ndk { abiFilters += "arm64-v8a" }
             }
+            // Android refuses to install an app without a signature. This key is only for trying it, stores refuse it: the project gives its own.
+            buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
         }
         // What the developer writes for Android only: Kotlin, images, a manifest. All of it is optional.
         val extras = screens.dir("${swift.folder}/Android/Kotlin")
@@ -65,36 +70,46 @@ class SalanganeApp : Plugin<Project> {
             swift.kotlinModules.flatMap { it.libraries }.filter { it != "app" }.forEach { add("implementation", it) }
         }
 
-        val importKotlin = tasks.register<ImportKotlin>("importKotlin") {
-            versions.from(SalanganeSettings.root.resolve("Package.swift"))
-            swiftPackage.set(screens)
-            configuration.set(swiftConfiguration)
-            coverage.set(measures)
-            sources.set(screens.dir(".build/Generated"))
-            output.from(swift.kotlinModules.map { screens.dir(".build/Generated/${it.name}") })
-            for (module in swift.kotlinModules) {
-                modules.put(module.name, module.libraries.joinToString(" "))
-                dependencies.put(module.name, module.dependencies)
-            }
-            libraries.from(android.sdkComponents.bootClasspath)
-        }
         val copyResources = tasks.register<CopyResources>("copyResources") {
             files.from(screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*", "Android/Kotlin/**") })
         }
-        val buildSwift = tasks.register<BuildSwift>("buildSwift") {
-            configuration.set(swiftConfiguration)
-            coverage.set(measures)
-            library.set(swift.library)
-            debugger.set(layout.buildDirectory.file("debugger.json"))
-            swiftPackage.set(screens)
-            sources.from(
-                SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Plugin/Sources")), fileTree(SalanganeSettings.root.resolve("Plugin/Android/Overrides")), fileTree(SalanganeSettings.root.resolve("Plugin/AddOverrides")),
-                screens.asFileTree.matching { include("Package.swift", "*.xcodeproj/project.xcproj"); include(swift.sources.ifEmpty { listOf("") }.flatMap { listOf("${swift.folder}/$it/**/*.swift", "${swift.folder}/$it/**/*.xcstrings") }.map { it.replace("//", "/") }); include(swift.modules.map { "$it/**/*.swift" }) },
-                importKotlin.map { it.output },
-            )
-        }
+        // Two tasks for each version of the app. The debug one has the short names: it is the one built every day.
+        val earlier = mutableListOf<TaskProvider<BuildSwift>>()
+        android.onVariants { variant ->
+            val suffix = if (variant.name == "debug") "" else variant.name.replaceFirstChar { it.uppercase() }
+            // The debug app has a fast Swift too, unless Xcode has to follow it.
+            val chosen = if (variant.buildType == "debug") swiftConfiguration else provider { "release" }
+            // They all write the imported Swift in the same place, where `Package.swift` expects it: one version is finished before the next one starts.
+            val before = earlier.toList()
+            val importKotlin = tasks.register<ImportKotlin>("importKotlin$suffix") {
+                mustRunAfter(before)
+                versions.from(SalanganeSettings.root.resolve("Package.swift"))
+                swiftPackage.set(screens)
+                configuration.set(chosen)
+                coverage.set(measures)
+                sources.set(screens.dir(".build/Generated"))
+                output.from(swift.kotlinModules.map { screens.dir(".build/Generated/${it.name}") })
+                for (module in swift.kotlinModules) {
+                    modules.put(module.name, module.libraries.joinToString(" "))
+                    dependencies.put(module.name, module.dependencies)
+                }
+                libraries.from(android.sdkComponents.bootClasspath)
+            }
+            val buildSwift = tasks.register<BuildSwift>("buildSwift$suffix") {
+                mustRunAfter(before)
+                configuration.set(chosen)
+                coverage.set(measures)
+                library.set(swift.library)
+                debugger.set(layout.buildDirectory.file("debugger$suffix.json"))
+                swiftPackage.set(screens)
+                sources.from(
+                    SalanganeSettings.root.resolve("Package.swift"), fileTree(SalanganeSettings.root.resolve("Plugin/Sources")), fileTree(SalanganeSettings.root.resolve("Plugin/Android/Overrides")), fileTree(SalanganeSettings.root.resolve("Plugin/AddOverrides")),
+                    screens.asFileTree.matching { include("Package.swift", "*.xcodeproj/project.xcproj"); include(swift.sources.ifEmpty { listOf("") }.flatMap { listOf("${swift.folder}/$it/**/*.swift", "${swift.folder}/$it/**/*.xcstrings") }.map { it.replace("//", "/") }); include(swift.modules.map { "$it/**/*.swift" }) },
+                    importKotlin.map { it.output },
+                )
+            }
+            earlier += buildSwift
 
-        android.onVariants(android.selector().withBuildType("debug")) { variant ->
             // The app's classes, then those of all its libraries, even indirect ones: the tool must be able to open them all.
             variant.artifacts.forScope(ScopedArtifacts.Scope.PROJECT).use(importKotlin).toGet(ScopedArtifact.CLASSES, ImportKotlin::appJars, ImportKotlin::appFolders)
             val classes = variant.runtimeConfiguration.incoming.artifactView { attributes { attribute(Attribute.of("artifactType", String::class.java), "android-classes-jar") } }
@@ -104,12 +119,12 @@ class SalanganeApp : Plugin<Project> {
                     all.mapNotNull { artifact -> (artifact.id.componentIdentifier as? ModuleComponentIdentifier)?.let { "${it.group}:${it.module}" to artifact.file.path } }.toMap()
                 })
             }
+            variant.sources.jniLibs?.addGeneratedSourceDirectory(buildSwift, BuildSwift::output)
         }
         val writePermissions = tasks.register<WritePermissions>("writePermissions") { permissions.set(swift.settings.permissions) }
         android.onVariants { variant ->
             variant.sources.manifests.addGeneratedManifestFile(writePermissions, WritePermissions::output)
             variant.sources.assets?.addGeneratedSourceDirectory(copyResources, CopyResources::output)
-            variant.sources.jniLibs?.addGeneratedSourceDirectory(buildSwift, BuildSwift::output)
         }
     }
 }

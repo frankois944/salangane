@@ -26,7 +26,7 @@ struct AndroidProject {
         let ids = manifest.targets.flatMap(\.settings).compactMap(\.kind.define?._0).filter { $0.hasPrefix("ANDROID_ID=") }
         guard let id = ids.first?.dropFirst("ANDROID_ID=".count) else { throw Failure("Package.swift does not describe the Android app: add to the \"\(library)\" target\n\n    androidSettings: .init(id: \"com.example.app\", name: \"My app\", version: \"1.0\", build: 1)") }
         // Android rejects the others, with an error that does not say where it comes from.
-        guard id.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil else { throw Failure("\"\(id)\" is not an Android identifier: letters, digits and at least one dot, like com.example.app") }
+        guard Self.isIdentifier(String(id)) else { throw Failure("\"\(id)\" is not an Android identifier: letters, digits and at least one dot, like com.example.app") }
         (self.package, self.salangane, self.library, self.id) = (package, salangane, library, String(id))
         let sources = package.appending(path: app?.path ?? "Sources/\(library)")
         kotlin = sources.appending(path: "Android/Kotlin")
@@ -35,6 +35,8 @@ struct AndroidProject {
             throw Failure("The Kotlin of the app now goes in the Android folder: move \(sources.path)/Kotlin to \(sources.path)/Android")
         }
     }
+
+    static func isIdentifier(_ text: String) -> Bool { text.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil }
 
     /// Creates what is missing, and says whether the project is new.
     func prepare() throws -> Bool {

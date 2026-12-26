@@ -80,7 +80,7 @@ final class FakeMac {
         let checkup = mac.checkup()
         #expect(!checkup.isReady && checkup.items.filter { $0.state == .missing }.map(\.name) == ["Mac", "Xcode", "Swift 6.4.4 of swift.org", "Android NDK r30", "Swift SDK for Android", "Java", "Android SDK"])
         #expect(checkup.items.filter { $0.state == .missing }.allSatisfy { !$0.fix.isEmpty })
-        #expect(checkup.text.contains("✗ Android NDK r30: not found") && checkup.text.contains("\(mac.home.path)/Library/Developer/Toolchains") && checkup.text.hasSuffix("Missing: 7. To download and install it:\n\n    swift package --disable-sandbox setup-android --install"))
+        #expect(checkup.text.contains("✗ Android NDK r30: not found") && checkup.text.contains("\(mac.home.path)/Library/Developer/Toolchains") && checkup.text.hasSuffix("Missing: 7. To download and install it:\n\n    swift package --disable-sandbox setup --install"))
         #expect(checkup.installable == [.swift, .ndk, .swiftSDK, .java, .android])
     }
 
@@ -235,7 +235,7 @@ final class FakeMac {
         try mac.devices("abc\tunauthorized\ndef\toffline\n")
         #expect(try mac.item("Device").state == .advice && mac.item("Device").detail == "abc waits for you to allow USB debugging, on its screen; def is offline")
         try mac.put("sdk/emulators", "Phone\n")
-        #expect(try mac.item("Device").state == .ready && mac.item("Device").detail.hasSuffix("the emulator Phone can be started with deploy-android --emulator"))
+        #expect(try mac.item("Device").state == .ready && mac.item("Device").detail.hasSuffix("the emulator Phone can be started with swift package --disable-sandbox android --emulator"))
         try mac.put("sdk/emulators")
         try mac.devices("abc\tdevice\n", processors: "x86_64")
         #expect(try mac.item("Device").detail == "abc has no 64-bit ARM processor")
@@ -285,18 +285,18 @@ final class FakeMac {
     @Test func saysWhatToRun() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "salangane-sandbox-\(UUID().uuidString)", directoryHint: .isDirectory)
         // It does not exist: nothing can be written there, as in the sandbox.
-        let error = #expect(throws: Failure.self) { try Sandbox.check("deploy-android", ["--device", "it's mine", "--", "-Pa=b"], folder: folder) }
-        #expect(error?.description.contains("\n    swift package --disable-sandbox deploy-android --device 'it'\\''s mine' -- -Pa=b\n") == true)
+        let error = #expect(throws: Failure.self) { try Sandbox.check("android", ["--device", "it's mine", "--", "-Pa=b"], folder: folder) }
+        #expect(error?.description.contains("\n    swift package --disable-sandbox android --device 'it'\\''s mine' -- -Pa=b\n") == true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        try Sandbox.check("deploy-android", [], folder: folder)
+        try Sandbox.check("android", [], folder: folder)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 
     @Test func saysWhereToGo() throws {
-        try Sandbox.checkApp("deploy-android", ["Other", "Salangane"])
-        let error = #expect(throws: Failure.self) { try Sandbox.checkApp("deploy-android", []) }
-        #expect(error?.description.contains("run deploy-android there") == true)
+        try Sandbox.checkApp("android", ["Other", "Salangane"])
+        let error = #expect(throws: Failure.self) { try Sandbox.checkApp("android", []) }
+        #expect(error?.description.contains("run android there") == true)
     }
 
     /// Before anything else, in every command: a new one that forgets it fails here.

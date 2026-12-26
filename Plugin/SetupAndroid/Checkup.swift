@@ -43,7 +43,7 @@ struct Checkup {
     var isReady: Bool { !items.contains { $0.state == .missing } }
 
     init(package: URL, needs: Dependencies, mac: Mac = Mac()) {
-        // As for `deploy-android`: the older file, next to Package.swift, comes first.
+        // As for `android`: the older file, next to Package.swift, comes first.
         let files = ["local.properties", "AndroidApp/local.properties"].map { Self.properties(package.appending(path: $0)) }
         func written(_ key: String) -> String? { files.lazy.compactMap { $0[key] }.first { !$0.isEmpty } }
         let sdk = (written("sdk.dir") ?? Places.variable("ANDROID_HOME", mac.environment) ?? Places.variable("ANDROID_SDK_ROOT", mac.environment)).map { URL(filePath: $0) }
@@ -60,7 +60,7 @@ struct Checkup {
         let list = items.map { "\(signs[$0.state]!) \($0.name): \($0.detail)" }
         let fixes = items.filter { !$0.fix.isEmpty }.map { "\(signs[$0.state]!) \($0.name)\n" + $0.fix.split(separator: "\n", omittingEmptySubsequences: false).map { $0.isEmpty ? "" : "    \($0)" }.joined(separator: "\n") }
         let missing = items.count { $0.state == .missing }
-        return (list + [""] + fixes.flatMap { [$0, ""] } + [missing == 0 ? "Everything needed to build is there." : "Missing: \(missing)." + (installable.isEmpty ? "" : " To download and install it:\n\n    swift package --disable-sandbox setup-android --install")]).joined(separator: "\n")
+        return (list + [""] + fixes.flatMap { [$0, ""] } + [missing == 0 ? "Everything needed to build is there." : "Missing: \(missing)." + (installable.isEmpty ? "" : " To download and install it:\n\n    swift package --disable-sandbox setup --install")]).joined(separator: "\n")
     }
 
     // MARK: - The Mac
@@ -157,7 +157,7 @@ struct Checkup {
     /// The developer accepts it once, and Google's tools write it there.
     private static func isLicenseAccepted(_ sdk: URL) -> Bool { ((try? String(contentsOf: sdk.appending(path: "licenses/android-sdk-license"), encoding: .utf8)) ?? "").contains { !$0.isWhitespace } }
 
-    /// Never "missing": without any, `deploy-android --build-only` still builds.
+    /// Never "missing": without any, `android --build-only` still builds.
     private static func device(_ devices: Devices) -> Item {
         let known = (try? devices.connected()) ?? []
         var refused: [String] = []
@@ -169,8 +169,8 @@ struct Checkup {
             return Item(name: "Device", state: .ready, detail: "\(device.name) is ready")
         }
         // On Apple silicon, only ARM emulators run: no need to look at their processor.
-        if let emulator = (try? devices.installed())?.first { return Item(name: "Device", state: .ready, detail: (refused + ["the emulator \(emulator) can be started with deploy-android --emulator"]).joined(separator: "; ")) }
-        return Item(name: "Device", state: .advice, detail: refused.isEmpty ? "none" : refused.joined(separator: "; "), fix: "Plug in a phone with USB debugging, or create an arm64 emulator in Android Studio.\nWithout one, the app can still be built with deploy-android --build-only.")
+        if let emulator = (try? devices.installed())?.first { return Item(name: "Device", state: .ready, detail: (refused + ["the emulator \(emulator) can be started with swift package --disable-sandbox android --emulator"]).joined(separator: "; ")) }
+        return Item(name: "Device", state: .advice, detail: refused.isEmpty ? "none" : refused.joined(separator: "; "), fix: "Plug in a phone with USB debugging, or create an arm64 emulator in Android Studio.\nWithout one, the app can still be built with swift package --disable-sandbox android --build-only.")
     }
 
     // MARK: - Files
