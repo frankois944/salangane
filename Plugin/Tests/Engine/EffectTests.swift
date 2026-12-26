@@ -54,6 +54,25 @@ import Testing
         // A font of the app has its own number, always the same.
         let first = style(Text(verbatim: "Styled").font(.custom("Mine", size: 24))).1 >> 8
         #expect(first > 0 && style(Text(verbatim: "Styled").font(.custom("Mine", fixedSize: 25))).1 >> 8 == first && style(Text(verbatim: "Styled").font(.custom("Other", size: 26))).1 >> 8 != first)
+        // It keeps its own weight, until another one is asked for.
+        #expect(style(Text(verbatim: "Styled").font(.custom("Mine", size: 28))).0 == 0 && style(Text(verbatim: "Styled").font(.custom("Mine", size: 29).weight(.regular))).0 == 400 && style(Text(verbatim: "Styled").font(.custom("Mine", fixedSize: 30)).bold()).0 == 700)
+    }
+    /// Kotlin needs the order of `bold()` and `italic()`, for a family that does not have both: on a font, the first one wins; on a text, the last one.
+    @Test func boldAndItalicInOrder() {
+        FakeAndroid.install()
+        var size: CGFloat = 40
+        /// `bold`: asked for by `bold()`, not by a weight. `italicFirst`: italic wins.
+        func order(_ change: (Font) -> Font, _ then: (Text) -> Text = { $0 }) -> (bold: Bool, italicFirst: Bool)? {
+            let known = Set(FakeAndroid.texts.keys)
+            size += 1
+            _ = Bench { then(Text(verbatim: "Ordered")).font(change(.custom("Mine", size: size))) }
+            return FakeAndroid.texts.first { !known.contains($0.key) && $0.value.text == "Ordered" }.map { ($0.value.runs[0].style & 4 != 0, $0.value.runs[0].style & 16 != 0) }
+        }
+        #expect(order { $0 }! == (false, false) && order { $0.weight(.bold) }! == (false, false) && order { $0.italic() }! == (false, false))
+        #expect(order { $0.bold() }! == (true, false) && order { $0.bold().italic() }! == (true, false) && order { $0.italic().bold() }! == (true, true))
+        #expect(order { $0.italic().bold().weight(.light) }! == (false, false))
+        #expect(order({ $0 }) { $0.bold() }! == (true, false) && order({ $0 }) { $0.bold().italic() }! == (true, true) && order({ $0 }) { $0.italic().bold() }! == (true, false))
+        #expect(order({ $0 }) { $0.bold().italic(false) }! == (true, false) && order({ $0.bold() }) { $0.fontWeight(.light) }! == (false, false))
     }
     @Test func styleForAWholePage() {
         FakeAndroid.install()

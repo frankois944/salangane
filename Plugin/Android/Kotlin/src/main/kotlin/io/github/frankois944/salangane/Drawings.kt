@@ -17,10 +17,10 @@ import android.graphics.Shader
 import android.os.Build
 
 /** Replays the list of drawings Swift prepares. Floating-point numbers keep their bits in it (`Renderer`, in `Host.swift`). */
-internal class Drawings(private val texts: Texts) {
+internal class Drawings(private val texts: Texts, private val images: Images) {
     private var words = IntArray(0)
     private var position = 0
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     /** The state of the canvas before each `save`: a drawing can need two of them. */
     private val saves = ArrayList<Int>()
     private val layer = Paint()
@@ -98,6 +98,13 @@ internal class Drawings(private val texts: Texts) {
                 paint.pathEffect = null
             }
             8 -> texts.draw(canvas, int(), number(), number(), number())
+            9 -> {
+                val id = int()
+                readBox()
+                val isTinted = int() == 1
+                if (isTinted) { paint.style = Paint.Style.FILL; paint.maskFilter = null; readPaint() }
+                images.draw(canvas, id, box, if (isTinted) paint else null)
+            }
             else -> error("Unknown drawing at word ${position - 1}")
         }
     }

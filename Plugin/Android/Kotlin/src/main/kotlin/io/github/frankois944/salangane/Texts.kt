@@ -1,6 +1,5 @@
 package io.github.frankois944.salangane
 
-import android.content.res.AssetManager
 import android.graphics.Canvas
 import android.graphics.Typeface
 import android.os.Build
@@ -15,11 +14,11 @@ import android.util.Log
 import kotlin.math.ceil
 
 /** Measures and draws texts. Swift only keeps their number and size. */
-internal class Texts(private val assets: AssetManager) {
+internal class Texts(private val files: Fonts) {
     private class Entry(val layout: Layout, val offset: Float)
     private val entries = HashMap<Int, Entry>()
     private val fonts = HashMap<Int, Typeface>()
-    private val customFonts = HashMap<Int, Typeface>()
+    private val customFonts = HashMap<Int, Fonts.Face>()
     private var last = 0
 
     /** `runs`, for each run: its length, size, weight, style and color. A negative width: as much as needed. */
@@ -51,10 +50,10 @@ internal class Texts(private val assets: AssetManager) {
         return floatArrayOf(last.toFloat(), right - left, layout.height.toFloat(), layout.getLineBaseline(0).toFloat(), layout.getLineBaseline(lastLine).toFloat(), if (isCut) 1f else 0f)
     }
 
-    /** A custom font is a file of the app, `assets/fonts/<name>.ttf` or `.otf`. Without it, the system font is used. */
+    /** A custom font, by one of its names. Without it, the system font is used. */
     fun nameFont(id: Int, name: String) {
-        val file = assets.list("fonts").orEmpty().firstOrNull { it.substringBeforeLast('.') == name }
-        if (file == null) Log.w(TAG, "Missing font: $name") else customFonts[id] = Typeface.createFromAsset(assets, "fonts/$file")
+        val face = files.find(name)
+        if (face == null) Log.w(TAG, "Missing font: $name") else customFonts[id] = face
     }
 
     fun forget(id: Int) { entries.remove(id) }
@@ -68,25 +67,26 @@ internal class Texts(private val assets: AssetManager) {
         canvas.restoreToCount(layer)
     }
 
+    /** `weight`: 0 for the one of a custom font, whatever it is. */
     fun font(weight: Int, style: Int): Typeface = fonts.getOrPut(weight + style * 1_024) {
-        val custom = customFonts[style shr 8]
         val serif = style and 8 != 0
         val isItalic = style and 1 != 0
-        if (Build.VERSION.SDK_INT >= 28) Typeface.create(custom ?: if (serif) Typeface.SERIF else Typeface.SANS_SERIF, weight, isItalic)
-        else legacy(custom, serif, weight, isItalic)
+        customFonts[style shr 8]?.let { return@getOrPut files.typeface(it, weight, style) }
+        val normal = if (weight == 0) 400 else weight
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(if (serif) Typeface.SERIF else Typeface.SANS_SERIF, normal, isItalic) else legacy(serif, normal, isItalic)
     }
 
     /** Before Android 9, a weight cannot be requested by number: the system font has six, under separate names, and the others only have bold. */
-    private fun legacy(custom: Typeface?, serif: Boolean, weight: Int, isItalic: Boolean): Typeface {
+    private fun legacy(serif: Boolean, weight: Int, isItalic: Boolean): Typeface {
         val slant = if (isItalic) Typeface.ITALIC else Typeface.NORMAL
-        if (custom == null && !serif) when {
+        if (!serif) when {
             weight < 200 -> return Typeface.create("sans-serif-thin", slant)
             weight < 350 -> return Typeface.create("sans-serif-light", slant)
             weight in 450..549 -> return Typeface.create("sans-serif-medium", slant)
             weight >= 800 -> return Typeface.create("sans-serif-black", slant)
         }
         val bold = if (isItalic) Typeface.BOLD_ITALIC else Typeface.BOLD
-        return Typeface.create(custom ?: if (serif) Typeface.SERIF else Typeface.SANS_SERIF, if (weight >= 550) bold else slant)
+        return Typeface.create(if (serif) Typeface.SERIF else Typeface.SANS_SERIF, if (weight >= 550) bold else slant)
     }
 
     private class Style(val size: Float, val font: Typeface, val sameWidth: Boolean, val color: Int) : MetricAffectingSpan() {

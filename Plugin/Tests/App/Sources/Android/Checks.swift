@@ -45,7 +45,7 @@ enum Checks {
 
         check("suspend, right away", (try? await awaitResult { shapes.now("a", $0 as Continuation<JavaObject>?) })?.toString() == "now a")
         check("suspend, later", (try? await awaitResult { shapes.later("a", $0 as Continuation<JavaObject>?) })?.toString() == "later a")
-        do { _ = try await awaitResult { shapes.broken($0 as Continuation<JavaObject>?) }; check("suspend, error", false) } catch { check("suspend, error", "\(error)".contains("broken")) }
+        do { _ = try await awaitResult { try shapes.broken($0 as Continuation<JavaObject>?) }; check("suspend, error", false) } catch { check("suspend, error", "\(error)".contains("broken")) }
         // The call itself can fail, before Kotlin has a chance to answer.
         do { _ = try await awaitResult { (_: Continuation<JavaObject>) in _ = try shapes.fail(); return nil }; check("suspend, error at once", false) } catch { check("suspend, error at once", "\(error)".contains("no way")) }
     }

@@ -13,6 +13,7 @@ struct AndroidApp: Sendable {
 
     func run() throws -> (text: String, passed: Bool) {
         for folder in [measured, project] { try? FileManager.default.removeItem(at: folder) }
+        try Self.addResources(to: app, from: root)
         let built = try deploy(app, ["--build-only"] + (coverage ? ["--"] + measures : []), settings)
         guard built.status == 0 else { return (built.text.split(separator: "\n").filter { $0.contains("error:") || $0.hasPrefix("e: ") || $0.hasPrefix("> ") && !$0.hasPrefix("> Task") }.prefix(20).joined(separator: "\n"), false) }
         try adb("install", "-r", "-d", app.appending(path: ".build/gradle/build/outputs/apk/debug/AndroidApp-debug.apk").path)
@@ -24,6 +25,16 @@ struct AndroidApp: Sendable {
         if coverage { try bringBack() }
         let failed = lines.filter { $0.hasPrefix("FAILED") }
         return ((failed + ["App: \(end.dropFirst(4))"]).joined(separator: "\n"), failed.isEmpty)
+    }
+
+    /// The images and the fonts of the common tests, which compare them with Apple's: the repository does not hold them twice.
+    static func addResources(to app: URL, from root: URL) throws {
+        let tests = root.appending(path: "Plugin/Tests/Common"), fonts = ["Regular", "Bold", "Italic"].map { "Resources/SalanganeTest-\($0).ttf" }
+        for file in (["Resources/Images.xcassets", "FontSamples.swift"] + fonts).map({ tests.appending(path: $0) }) + [root.appending(path: "Example/Sources/Common/DancingScript.ttf")] {
+            let copy = app.appending(path: "Sources/Common/\(file.lastPathComponent)")
+            try? FileManager.default.removeItem(at: copy)
+            try FileManager.default.copyItem(at: file, to: copy)
+        }
     }
 
     /// What the device counted.

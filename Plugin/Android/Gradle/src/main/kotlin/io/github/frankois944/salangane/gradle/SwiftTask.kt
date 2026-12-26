@@ -65,12 +65,12 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
 
     /**
      * `swift build`. When memory is short, macOS empties the cache where SwiftPM 6.4.4 notes the place of the NDK, and SwiftPM then says that there is none
-     * (https://github.com/swiftlang/swift-build/pull/1799): only then, it is started again, five times in all. Memory can stay short for a while, and a build that fails this way only takes a moment.
+     * (https://github.com/swiftlang/swift-build/pull/1799): only then, it is started again, five times in all. Memory can stay short for a while, and a build that fails this way only takes a moment: each time, it waits two seconds more.
      * `LostNDK.swift` does the same for the tests of the engine: change them together.
      */
     protected fun swiftBuild(vararg options: String, output: OutputStream? = null, errors: OutputStream? = null, mayFail: Boolean = false): Int {
         val command = arrayOf(places.swift.path, "build", *options)
-        repeat(4) {
+        repeat(4) { attempt ->
             val said = Listener(output ?: System.out)
             val complained = Listener(errors ?: System.err)
             val result = start(command, said, complained)
@@ -81,6 +81,7 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
                 return result.exitValue
             }
             logger.lifecycle("SwiftPM did not see the Android NDK, which is there: building once more")
+            Thread.sleep(2_000L * (attempt + 1))
         }
         // The last time, the message is shown if it comes again.
         return run(*command, output = output, errors = errors, mayFail = mayFail)
@@ -127,7 +128,8 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
     /** Builds, and returns the folder where SwiftPM put the result. */
     protected fun build(vararg others: String): File {
         val options = arrayOf("--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", configuration.get(), *others)
-        swiftBuild(*options)
+        // Read again every time: `Package.swift` looks at the files that are there, and SwiftPM only sees its text. It would miss a resource that was just added.
+        swiftBuild("--manifest-cache", "none", *options)
         val folder = ByteArrayOutputStream()
         swiftBuild(*options, "--show-bin-path", output = folder)
         return File(folder.toString().trim())

@@ -1,5 +1,6 @@
 package io.github.frankois944.salangane
 
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -67,7 +68,7 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
 
     /** Swift reads real files, not those stored in the APK (`assets/app`). They are extracted again for each new version. */
     private fun extractFiles(): File {
-        val folder = File(filesDir, "swiftui-resources")
+        val folder = files(this)
         val version = File(filesDir, "swiftui-version")
         val current = packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString()
         if (version.exists() && version.readText() == current) return folder
@@ -81,4 +82,6 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
     override fun onResume() { super.onResume(); Bridge.phase(2) }
     override fun onPause() { Bridge.phase(1); super.onPause() }
     override fun onStop() { Bridge.phase(0); super.onStop() }
+
+    internal companion object { fun files(context: Context) = File(context.filesDir, "swiftui-resources") }
 }
