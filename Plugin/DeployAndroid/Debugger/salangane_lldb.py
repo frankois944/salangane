@@ -6,7 +6,7 @@ This file is read twice:
 - as a program, the relay: it sits between LLDB and `lldb-server`, on the device. Everything goes through unchanged,
   except "launch the program": it opens the app and answers with its process.
 
-`swift package deploy-android --debug` writes `debugger.json`, which says which app, on which device.
+`swift package android --debug` writes `debugger.json`, which says which app, on which device.
 """
 import json
 import os

@@ -1,25 +1,29 @@
 import Foundation
 import PackagePlugin
 
-/// `swift package --disable-sandbox deploy-android`: builds the Android app, installs it and opens it.
+/// `swift package --disable-sandbox android`: builds the Android app, installs it and opens it.
 ///
 /// The work is still done by Gradle, which also builds the Swift: this command only spares you from knowing it.
 @main
 struct DeployAndroid: CommandPlugin {
     private static let usage = """
-        swift package --disable-sandbox deploy-android [options] [-- Gradle options]
+        swift package --disable-sandbox android [options] [-- Gradle options]
 
           Run it in the folder of an app that depends on Salangane, next to its Package.swift.
 
           --build-only        builds without installing
+          --release           builds the app for the store. Without a key in AndroidApp, it is signed with the debug key: only to try it
           --debug             installs a version Xcode can debug, without opening it: the Run button does (see the "Android" scheme)
           --device [name]     the device, as "adb devices" names it; without a name or without this option, the first of the list
           --emulator [name]   the emulator, as Android Studio names it, started if it is not open. It stays open.
                               Without a name: the first device that is ready; if there is none, the first emulator of the list
+
+        From Xcode, with "Pass build settings in environment", the version, the build number and the name are those of the target,
+        and its configuration chooses between --debug and --release.
         """
 
     func performCommand(context: PluginContext, arguments: [String]) async throws {
-        try Sandbox.check("deploy-android", arguments)
+        try Sandbox.check("android", arguments)
         // What follows "--" is for Gradle, even if one of our options has the same name.
         let own = Array(arguments.prefix { $0 != "--" })
         var others = own
@@ -27,15 +31,19 @@ struct DeployAndroid: CommandPlugin {
         var options = ArgumentExtractor(others)
         let wantsHelp = options.extractFlag(named: "help") > 0
         let buildOnly = options.extractFlag(named: "build-only") > 0
-        let debug = options.extractFlag(named: "debug") > 0
+        let wantsDebug = options.extractFlag(named: "debug") > 0, wantsRelease = options.extractFlag(named: "release") > 0
         if wantsHelp { return print(Self.usage) }
         guard options.remainingArguments.isEmpty else { throw Failure("Unknown option: \(options.remainingArguments.joined(separator: " "))\n\n\(Self.usage)") }
 
-        guard !(buildOnly && debug) else { throw Failure("--debug needs a device: it does not go with --build-only") }
+        let xcode = XcodeBuild(ProcessInfo.processInfo.environment)
+        if let xcode, xcode.isCleaning { return print("Nothing to clean: what is built for Android is in .build") }
+        let kind = try BuildKind(debug: wantsDebug, release: wantsRelease, buildOnly: buildOnly, xcode: xcode)
+        let values = try xcode?.properties() ?? []
+        forgetXcode()
         guard !buildOnly || request == nil else { throw Failure("--device and --emulator install the app: they do not go with --build-only") }
 
         let package = context.package.directoryURL
-        try Sandbox.checkApp("deploy-android", context.package.dependencies.map(\.package.displayName))
+        try Sandbox.checkApp("android", context.package.dependencies.map(\.package.displayName))
         guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL else { throw Failure("This package does not depend on Salangane") }
         try updateManifest(of: package, from: salangane)
         let project = try AndroidProject(package: package, salangane: salangane, description: describe(package, scratch: package))
@@ -47,10 +55,10 @@ struct DeployAndroid: CommandPlugin {
         let choice = try devices?.choose(request ?? .device(nil), log: package.appending(path: ".build/emulator.log"))
 
         // Gradle and Kotlin keep their notes next to the project, unless told otherwise.
-        try run(salangane.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", project.folder.path, "--project-cache-dir", package.appending(path: ".build/gradle/cache").path, "-Pkotlin.project.persistent.dir=\(package.appending(path: ".build/gradle/kotlin").path)", ":assembleDebug"] + (debug ? ["-Psalangane.swift=debug"] : []) + arguments.dropFirst(own.count + 1))
+        try run(salangane.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", project.folder.path, "--project-cache-dir", package.appending(path: ".build/gradle/cache").path, "-Pkotlin.project.persistent.dir=\(package.appending(path: ".build/gradle/kotlin").path)", ":assemble\(kind.variant.capitalized)"] + (kind == .debug ? ["-Psalangane.swift=debug"] : []) + values + arguments.dropFirst(own.count + 1))
 
         // Gradle writes the name of the app and of its file there.
-        let output = project.output.appending(path: "outputs/apk/debug")
+        let output = project.output.appending(path: "outputs/apk/\(kind.variant)")
         let app = try JSONDecoder().decode(Output.self, from: Data(contentsOf: output.appending(path: "output-metadata.json")))
         guard let file = app.elements.first?.outputFile else { throw Failure("Gradle did not produce an app in \(output.path)") }
         let apk = output.appending(path: file)
@@ -63,7 +71,7 @@ struct DeployAndroid: CommandPlugin {
         // `am start` does not find the launch page by itself: it wants one in the DEFAULT category, which it usually is not.
         let answer = try read(adb, ["-s", target, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", app.applicationId])
         guard let page = answer.split(whereSeparator: \.isNewline).last, page.contains("/") else { throw Failure("\(app.applicationId) is installed, but has no launch page") }
-        if debug {
+        if kind == .debug {
             try prepareDebugger(in: package.appending(path: ".build/debugger", directoryHint: .isDirectory), build: project.output.appending(path: "debugger.json"),
                                 salangane: salangane, adb: adb, device: target, app: app.applicationId, page: String(page))
             return print("\(app.applicationId) is ready to be debugged on \(target)")
@@ -71,6 +79,13 @@ struct DeployAndroid: CommandPlugin {
         // In single quotes: Android's shell reads this name, and a "$" would be a variable there.
         try run(adb, ["-s", target, "shell", "am", "start", "-n", "'\(page)'"])
         print("\(app.applicationId) is open on \(target)")
+    }
+
+    /// What is started from here (SwiftPM, Gradle, `adb`) receives the environment of this command.
+    private func forgetXcode() {
+        let environment = ProcessInfo.processInfo.environment, cleaned = XcodeBuild.cleaned(environment)
+        for name in environment.keys where cleaned[name] == nil { unsetenv(name) }
+        if let path = cleaned["PATH"] { setenv("PATH", path, 1) }
     }
 
     /// Puts in `folder` what Xcode's debugger reads when Run is pressed. Its path never changes: the scheme refers to it.
@@ -135,9 +150,9 @@ struct DeployAndroid: CommandPlugin {
         let properties = (try? String(contentsOf: project.appending(path: "local.properties"), encoding: .utf8)) ?? ""
         let written = properties.split(whereSeparator: \.isNewline).first { $0.hasPrefix("sdk.dir=") }.map { String($0.dropFirst("sdk.dir=".count)) }
         let environment = ProcessInfo.processInfo.environment
-        guard let sdk = written ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in \(project.path)/local.properties. What this Mac needs: swift package --disable-sandbox setup-android") }
+        guard let sdk = written ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in \(project.path)/local.properties. What this Mac needs: swift package --disable-sandbox setup") }
         let devices = Devices(sdk: URL(filePath: sdk))
-        guard FileManager.default.isExecutableFile(atPath: devices.adb.path) else { throw Failure("\(devices.adb.path) is missing. What this Mac needs: swift package --disable-sandbox setup-android") }
+        guard FileManager.default.isExecutableFile(atPath: devices.adb.path) else { throw Failure("\(devices.adb.path) is missing. What this Mac needs: swift package --disable-sandbox setup") }
         return devices
     }
 

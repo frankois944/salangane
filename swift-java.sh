@@ -10,7 +10,7 @@
 #   --tag <name>   the name of the release, if the usual one is taken
 #
 # To run again when swift-java, Swift or the NDK changes version: a Swift module can only be read by the compiler that wrote it.
-# About ten minutes. Needs JAVA_HOME, the Swift tools (setup-android, in Example, says where they are looked for) and, to publish, gh.
+# About ten minutes. Needs JAVA_HOME, the Swift tools (the setup command, in Example, says where they are looked for) and, to publish, gh.
 set -euo pipefail
 
 # The same as in SwiftTask.kt.

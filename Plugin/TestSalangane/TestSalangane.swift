@@ -12,7 +12,7 @@ struct TestSalangane: CommandPlugin {
 
           --android             only on Android: the engine, the app that tests itself and the builds
           --engine              only the engine on Android, without the app nor the builds: the quickest
-          --build               only the builds: what deploy-android writes, builds and says
+          --build               only the builds: what the android command writes, builds and says
           --apple               only on Apple's side
           --pictures            only the screens of the example, compared between an iPhone and Android
           --record              keeps the pictures of today as the reference for Android
@@ -46,7 +46,7 @@ struct TestSalangane: CommandPlugin {
         async let first = report("Android", onlyBuild || onlyPictures ? nil : android)
         async let second = report("Apple", onlyPictures ? nil : apple)
         // Only on the Mac, in a package of its own: nothing to share.
-        async let fourth = report("deploy-android", onlyApple || onlyEngine || onlyPictures ? nil : tool)
+        async let fourth = report("android", onlyApple || onlyEngine || onlyPictures ? nil : tool)
         // One after the other: they use the same device and the same build folder.
         async let third = report("Android, whole app", onlyApple || onlyEngine ? nil : Whole(app: onlyBuild || onlyPictures ? nil : app, pictures: pictures, build: onlyPictures ? nil : build))
         let passed = await [first, second, third, fourth]
@@ -68,7 +68,7 @@ struct TestSalangane: CommandPlugin {
 
 protocol Side: Sendable { func run() throws -> (text: String, passed: Bool) }
 
-/// Everything that goes through `deploy-android`.
+/// Everything that goes through `android`.
 struct Whole: Side {
     let app: AndroidApp?, pictures: Pictures?, build: BuildScenarios?
     func run() throws -> (text: String, passed: Bool) {
@@ -82,12 +82,12 @@ struct Whole: Side {
     }
 }
 
-/// Where the tools of this Mac are: the same settings as `deploy-android`, at the root or in the example.
+/// Where the tools of this Mac are: the same settings as `android`, at the root or in the example.
 struct Settings: Sendable {
     let swift: URL, swiftSDK: URL, ndk: URL, adb: URL, needs: Dependencies
     private let chosen: [URL]
 
-    /// What `deploy-android` looks for in an app without a `local.properties`.
+    /// What `android` looks for in an app without a `local.properties`.
     var environment: [String: String] { ["SWIFT_ANDROID_TOOLS": chosen.map(\.path).joined(separator: ":"), "ANDROID_HOME": adb.deletingLastPathComponent().deletingLastPathComponent().path] }
 
     init(_ root: URL) throws {
@@ -99,7 +99,7 @@ struct Settings: Sendable {
         adb = URL(filePath: sdk).appending(path: "platform-tools/adb")
         guard Places.exists(adb) else { throw Failure("\(adb.path) is missing") }
         let places = Places(needs, chosen: [written("swift.tools")].compactMap { $0 }, sdk: URL(filePath: sdk), environment: environment, home: FileManager.default.homeDirectoryForCurrentUser)
-        guard let swift = places.swift, let swiftSDK = places.swiftSDK, let ndk = places.ndk else { throw Failure("The Swift tools are missing. In Example: swift package --disable-sandbox setup-android") }
+        guard let swift = places.swift, let swiftSDK = places.swiftSDK, let ndk = places.ndk else { throw Failure("The Swift tools are missing. In Example: swift package --disable-sandbox setup") }
         (self.swift, self.swiftSDK, self.ndk, chosen) = (swift, swiftSDK, ndk, places.chosen)
     }
 }
@@ -182,7 +182,7 @@ struct Android: Side {
         let list = profiles.deletingLastPathComponent().appending(path: "uncovered.txt"), missed = try uncovered(merged, programs, sources)
         try (missed.joined(separator: "\n") + "\n").write(to: list, atomically: true, encoding: .utf8)
         text += ["\(missed.count) lines of Swift are left, written in \(list.path)", ""]
-        if let app { text += table("In Kotlin", try app.kotlin()) + table("In deploy-android and setup-android", try tool.measure())
+        if let app { text += table("In Kotlin", try app.kotlin()) + table("In the android and setup commands", try tool.measure())
             // Only with everything: a part would show a lower coverage than the real one.
             var report = SonarReport(root: root)
             let copies = ["/SalanganeOverrides/Foundation.swift": "Plugin/Android/Overrides/Foundation.swift"]

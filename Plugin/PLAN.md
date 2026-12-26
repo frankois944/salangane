@@ -60,7 +60,7 @@ To catch up, in this order:
 
 From then on: a new feature comes with its tests, and a fixed bug with the test that shows it.
 
-- [x] Measure the coverage, to find what was forgotten. It must be as high as possible and never go down. `test-salangane --coverage`, on 2026-12-26: 96.6 % of our Swift on Android, 96.7 % of the Kotlin and of the Gradle tasks, 99.4 % of what `deploy-android` writes.
+- [x] Measure the coverage, to find what was forgotten. It must be as high as possible and never go down. `test-salangane --coverage`, on 2026-12-26: 96.6 % of our Swift on Android, 96.7 % of the Kotlin and of the Gradle tasks, 99.4 % of what `android` writes.
 
 ### 1.2 A gallery of screens
 
@@ -364,16 +364,16 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
 - [ ] **P1** An Android app project that belongs to the app, next to its Swift (`Example/AndroidApp`), and is the base of the Android build. Done in debug; how it works is in `CLAUDE.md`, "The Android project".
   - [x] A basic Android project, with the place of the signing configuration. The developer changes what they want in it, and the build uses it as it is.
   - [x] Untouched, it builds: the logic stays in `Plugin/Android/Gradle/`, which the project only applies.
-  - [x] `deploy-android` creates it from a template when it is missing, and never rewrites it afterwards.
+  - [x] `android` creates it from a template when it is missing, and never rewrites it afterwards.
   - [x] Decided: the Gradle plugin reads the values of `Package.swift` on every build and gives them as default values; the project wins. `AndroidProject.swift` checks the settings and creates the project.
   - [x] Decided: the app's Kotlin stays in `Sources/Android/Kotlin`.
   - [x] What Gradle produces while building goes in `.build`, and existing apps build without a change.
   - [x] Keys and passwords stay outside the repository.
-  - [ ] Build it in release, signed (with the next step: `importKotlin` is only wired to the debug version).
+  - [x] Build it in release, signed.
   - [x] A `MainActivity.kt` in the project, which only starts the Swift, for the developer to change.
   - [ ] Open it in Android Studio or IntelliJ, and run the app from there. Its own `gradlew` builds the app, with the settings an IDE gives.
   - [x] Try the `Android` target in Xcode with this project: it builds, installs and prepares the debugger.
-- [ ] **P1** A command that installs what the Android build needs: `swift package --disable-sandbox setup-android`. Today, the developer finds and places these tools alone.
+- [ ] **P1** A command that installs what the Android build needs: `swift package --disable-sandbox setup`. Today, the developer finds and places these tools alone.
   - [x] It downloads the Swift of swift.org, its Android SDK and the NDK, at the versions Salangane uses. What is already there is not downloaded again.
   - [x] Each file is checked (checksum or signature) before it is opened.
   - [x] Each tool goes where its own installer would put it: Swift and its Android SDK in Swiftly's folder, the NDK and the Android SDK in Google's. No folder of our own.
@@ -390,36 +390,36 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
   - [x] In a terminal, it asks for each thing before installing it (yes, no, or another folder); `--install` installs everything without asking. Without a terminal and without that option, it only checks.
   - [ ] It works from a new clone and on a Mac without anything installed: try it on a new user account.
   - [ ] `README.md` or a page it points to says which command to run first.
-  - [x] `deploy-android` names this command when the tools are missing.
+  - [x] `android` names this command when the tools are missing.
   - [x] Every command stops at once inside SwiftPM's sandbox, and says how to run it.
   - [x] Decided: it also installs Java and the Android SDK. The developer accepts the license, by answering or with `--accept-licenses`.
   - [x] Try the real downloads of Java and of the Android SDK, in a temporary home folder.
-- [ ] **P1** Start an Android emulator from the plugin. Done for the emulators that already exist: `deploy-android --emulator`.
+- [ ] **P1** Start an Android emulator from the plugin. Done for the emulators that already exist: `android --emulator`.
   - [x] Without a ready device, it starts one, waits until Android has really finished starting, then installs the app. A device already there is always used first.
   - [x] `--emulator [name]` and `--device [name]`: without a name, the first of the list.
-  - [ ] When there is none, `setup-android` offers to create one: arm64 system image (its size said before downloading), a neutral name. The emulators of the developer are never changed.
+  - [ ] When there is none, `setup` offers to create one: arm64 system image (its size said before downloading), a neutral name. The emulators of the developer are never changed.
   - [x] It stays open after the command, and is never stopped by it: another app may be using it.
   - [x] The `Android` target of Xcode asks for it.
   - [x] `test-salangane` uses the same code, and always the same device (`TestDevice.swift`).
   - [ ] Without a window for the tests on GitHub (`-no-window`).
   - [x] An emulator that does not start says why (no image, no space, no virtualization), instead of waiting forever.
-- [ ] **P1** The tests on GitHub Actions, on an Apple silicon Mac. They install their tools with `setup-android`, like a developer: the command is then tried from nothing every time.
-  - [ ] `setup-android` works without anyone to answer (done: `--install --accept-licenses`), and its folder can be kept from one run to the next (`actions/cache`).
-  - [ ] First what needs no device: the tests of `deploy-android`, the example for every Apple platform, the common tests in the iPhone simulator, `deploy-android --build-only`.
+- [ ] **P1** The tests on GitHub Actions, on an Apple silicon Mac. They install their tools with `setup`, like a developer: the command is then tried from nothing every time.
+  - [ ] `setup` works without anyone to answer (done: `--install --accept-licenses`), and its folder can be kept from one run to the next (`actions/cache`).
+  - [ ] First what needs no device: the tests of `android`, the example for every Apple platform, the common tests in the iPhone simulator, `android --build-only`.
   - [ ] To check first: where the Android tests run. The emulator needs virtualization, which GitHub's Apple silicon Macs did not offer, and only `arm64-v8a` is built, which the x86 emulators of its Linux machines do not take. Otherwise: a Mac of our own, a service with real devices, or an x86_64 build for the tests.
-  - [ ] The workflow, in `.github/workflows`: choose Xcode 27, which GitHub offers, run `setup-android`, then `test-salangane`. No script of its own: what a test needs goes in these two commands, so that it runs the same way on a developer's Mac.
-  - [ ] An option of `test-salangane` for what needs no device: today, `--apple` leaves out the tests of `deploy-android` and the builds, and `--build` asks for a device.
+  - [ ] The workflow, in `.github/workflows`: choose Xcode 27, which GitHub offers, run `setup`, then `test-salangane`. No script of its own: what a test needs goes in these two commands, so that it runs the same way on a developer's Mac.
+  - [ ] An option of `test-salangane` for what needs no device: today, `--apple` leaves out the tests of `android` and the builds, and `--build` asks for a device.
   - [ ] The compared pictures only fit the emulator they were taken on: left out, or with references of their own.
   - [ ] The coverage is sent to SonarQube Cloud, with `SONAR_TOKEN` in the secrets of the repository.
 - [ ] **P1** Explicit settings for the Android build, and the build settings of Xcode followed.
   - [ ] New parameters of `androidSettings:`, relative to `path`, added without renaming anything: `kotlin:` (default `Android/Kotlin`), `resources:` (`<kotlin>/res`), `manifest:` (`<kotlin>/AndroidManifest.xml`). `path:` (`Sources`) and `sources:` (`Common`, `Android`) already exist. They replace the paths written in `Extensions.swift`, `AndroidProject.swift`, `SalanganeApp.kt` and `CopyResources`. The Xcode project stays next to `Package.swift`, and what is generated stays in `.build`.
-  - [ ] Turn on `pass-build-settings-in-environment` on the `Android` target. `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `INFOPLIST_KEY_CFBundleDisplayName` give the version, the build number and the name. The identifier stays the one of `Package.swift`, unless `PRODUCT_BUNDLE_IDENTIFIER` is set on the `Android` target.
-  - [ ] Proposed, to confirm: from Xcode, its values win over `Package.swift`, as the Xcode project is already the reference; from the terminal, `Package.swift` applies. The two ways of building can then give different versions.
-  - [ ] Clean the environment before starting SwiftPM, Gradle and `adb`: Xcode also passes `SDKROOT`, `TOOLCHAINS` and `DEVELOPER_DIR`, which mislead the build. To try first: `swift package` receives them before the plugin can clean; if that gets in the way, remove them in the command of the `Android` target.
-  - [ ] Debug or release. Today the app is always built with `assembleDebug`, and the `Android` target always passes `--debug`, whatever the configuration of Xcode. `CONFIGURATION` will choose: `Debug` keeps what is done today, `Release` builds the Swift and the app in release. From the terminal, a `--release` option does the same.
-  - [ ] To be decided: the signature of the release app, which Android refuses to install without one. Proposed: the debug key for trying it, and the app gives its own key to publish it, in the signing configurations of its Android project (above).
+  - [x] Turn on `pass-build-settings-in-environment` on the `Android` target. `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `INFOPLIST_KEY_CFBundleDisplayName` give the version, the build number and the name. The identifier stays the one of `Package.swift`, unless `PRODUCT_BUNDLE_IDENTIFIER` is set on the `Android` target.
+  - [x] Decided: from Xcode, its values win over `Package.swift`, as the Xcode project is already the reference; from the terminal, `Package.swift` applies. The two ways of building can then give different versions.
+  - [x] Clean the environment before starting SwiftPM, Gradle and `adb`: Xcode also passes `SDKROOT`, `TOOLCHAINS` and `DEVELOPER_DIR`, which mislead the build. Tried: `swift package` receives them before the plugin can clean, and works, even on a new app.
+  - [x] Debug or release. `CONFIGURATION` chooses: `Debug` does as `--debug`, `Release` builds the Swift and the app in release. From the terminal, a `--release` option does the same.
+  - [x] Decided: the signature of the release app, which Android refuses to install without one. The debug key for trying it, and the app gives its own key to publish it, in the signing configurations of its Android project (above).
   - [ ] A short table of the default paths in `README.md`, and `CLAUDE.md` updated, including its line on Apple's settings.
-  - [ ] Try the builds of the Apple platforms, `deploy-android --build-only`, the `Android` target in Xcode, and a Kotlin folder moved elsewhere.
+  - [ ] Try the builds of the Apple platforms, `android --build-only`, the `Android` target in Xcode, and a Kotlin folder moved elsewhere.
 
 ## 6. Accessibility on Android
 

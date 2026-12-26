@@ -20,7 +20,7 @@ abstract class BuildSwift @Inject constructor(processes: ExecOperations) : Swift
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
     @get:Input abstract val library: Property<String>
     @get:OutputDirectory abstract val output: DirectoryProperty
-    /** What the debugger needs from here, for `deploy-android --debug`. */
+    /** What the debugger needs from here, for `android --debug`. */
     @get:OutputFile abstract val debugger: RegularFileProperty
 
     @TaskAction fun build() {

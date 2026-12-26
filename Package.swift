@@ -26,9 +26,9 @@ let package = Package(
         .library(name: "SalanganeOS", targets: ["os"]),
         // What takes precedence over Foundation, added to the app's module. `androidSettings` asks for it by itself.
         .plugin(name: "SalanganeOverrides", targets: ["SalanganeOverrides"]),
-        // The `deploy-android` command, available to every package that depends on this one.
+        // The `android` command, available to every package that depends on this one.
         .plugin(name: "DeployAndroid", targets: ["DeployAndroid"]),
-        // The `setup-android` command, which says what `deploy-android` still needs on this Mac.
+        // The `setup` command, which says what `android` still needs on this Mac.
         .plugin(name: "SetupAndroid", targets: ["SetupAndroid"]),
     ],
     targets: [
@@ -93,7 +93,7 @@ let package = Package(
             name: "DeployAndroid",
             capability: .command(
                 intent: .custom(
-                    verb: "deploy-android",
+                    verb: "android",
                     description: "Builds the Android app with Gradle, installs it and opens it"
                 )
             ),
@@ -105,7 +105,7 @@ let package = Package(
             name: "SetupAndroid",
             capability: .command(
                 intent: .custom(
-                    verb: "setup-android",
+                    verb: "setup",
                     description: "Says what this Mac still needs to build for Android"
                 )
             ),

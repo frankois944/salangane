@@ -15,7 +15,7 @@ import org.gradle.api.tasks.Internal
 import org.gradle.process.ExecOperations
 
 /** Ends the messages about a missing tool. */
-internal const val SETUP_HINT = ". What this Mac needs: swift package --disable-sandbox setup-android"
+internal const val SETUP_HINT = ". What this Mac needs: swift package --disable-sandbox setup"
 
 /**
  * The version of a tool, in `Plugin/dependencies.json`. Read every time: Gradle stays in memory, and would not see a change.
@@ -46,7 +46,7 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
     @get:Internal protected val caches get() = File(System.getProperty("user.home"), "Library/Caches/Salangane")
     /**
      * The same folder for every app on this Mac: Salangane is only built there once.
-     * And above all not `.build`: `swift package deploy-android` already holds it, and a second SwiftPM would wait there forever.
+     * And above all not `.build`: `swift package android` already holds it, and a second SwiftPM would wait there forever.
      */
     @get:Internal protected val scratch get() = caches.resolve("build-swift-$swiftVersion-${System.getProperty("os.arch")}${if (coverage.get()) "-coverage" else ""}")
 

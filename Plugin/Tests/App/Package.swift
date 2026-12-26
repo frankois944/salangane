@@ -1,7 +1,7 @@
 // swift-tools-version: 6.1
 import PackageDescription
 
-/// An app that tests itself on Android: the page, the bridge, the Kotlin and what `deploy-android` builds. Started by `test-salangane`.
+/// An app that tests itself on Android: the page, the bridge, the Kotlin and what `android` builds. Started by `test-salangane`.
 ///
 /// Its name and its identifier are difficult on purpose: they go through XML, Kotlin and Android's own rules.
 let package = Package(

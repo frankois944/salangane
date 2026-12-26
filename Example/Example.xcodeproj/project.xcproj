@@ -87,9 +87,9 @@
         "SDKROOT": "macosx",
       },
       "build-tool-path": "/usr/bin/xcrun",
-      "build-tool-arguments": "swift package --disable-sandbox deploy-android --debug --emulator",
+      "build-tool-arguments": "swift package --disable-sandbox android --emulator",
       "build-tool-working-directory": ".",
-      "pass-build-settings-in-environment": false,
+      "pass-build-settings-in-environment": true,
     },
   ],
   "build-settings": {
