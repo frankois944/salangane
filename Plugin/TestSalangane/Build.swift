@@ -83,7 +83,7 @@ struct BuildScenarios {
         try FileManager.default.removeItem(at: copy.appending(path: "Sources/Android/Kotlin/Added.kt"))
         // A library, by its name only. This one is small, and its `Task` is what Google's others answer with.
         try replace("Package.swift", ".kotlin(\"KotlinImporter\"),", ".kotlin(\"KotlinImporter\"), .kotlin(\"Waiting\", \"com.google.android.gms:play-services-tasks:18.4.1\"),")
-        try replace("Package.swift", "dependencies: [\"KotlinImporter\",", "dependencies: [\"KotlinImporter\", \"Waiting\",")
+        try replace("Package.swift", "\"KotlinImporter\", .product(", "\"KotlinImporter\", \"Waiting\", .product(")
         try write("Sources/Android/UsesLibrary.swift", "import SalanganeKotlin\nimport Waiting\nfunc wait(for task: JavaTask<JavaObject>) async throws -> JavaObject? { try await task.awaitResult() }\n")
         let library = try build(), imported = copy.appending(path: ".build/Generated/Waiting")
         check("a library", library.status == 0 && FileManager.default.fileExists(atPath: imported.appending(path: "AwaitResult.swift").path), library.text)

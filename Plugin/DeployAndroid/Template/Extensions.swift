@@ -6,13 +6,25 @@ extension Target {
     /// SwiftPM has no place for this: they travel in a setting that only `importKotlin` reads.
     static func kotlin(_ name: String, _ libraries: String...) -> Target {
         // The generated Swift stays hidden in `.build`. SwiftPM rejects a module without a folder and complains about an empty one: a file waits there for `importKotlin`, which deletes it.
-        let folder = ".build/Generated/\(name)", path = "\(Context.packageDirectory)/\(folder)"
+        let folder = ".build/Generated/\(name)"
+        let path = "\(Context.packageDirectory)/\(folder)"
         if (try? FileManager.default.contentsOfDirectory(atPath: path))?.isEmpty ?? true {
             try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-            try? "// Replaced by importKotlin.\n".write(toFile: "\(path)/Placeholder.swift", atomically: true, encoding: .utf8)
+            try? "// Replaced by importKotlin.\n".write(
+                toFile: "\(path)/Placeholder.swift",
+                atomically: true,
+                encoding: .utf8
+            )
         }
-        return .target(name: name, dependencies: (libraries.isEmpty ? [] : ["KotlinImporter"]) + [.product(name: "SalanganeKotlin", package: "Salangane")],
-                       path: folder, cSettings: (libraries.isEmpty ? ["app"] : libraries).map { .android("KOTLIN_IMPORT", $0) }, swiftSettings: [.swiftLanguageMode(.v5)])
+        return .target(
+            name: name,
+            dependencies: (libraries.isEmpty ? [] : ["KotlinImporter"]) + [
+                .product(name: "SalanganeKotlin", package: "Salangane")
+            ],
+            path: folder,
+            cSettings: (libraries.isEmpty ? ["app"] : libraries).map { .android("KOTLIN_IMPORT", $0) },
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        )
     }
 }
 
@@ -26,19 +38,45 @@ extension Target {
     ///
     /// `sources` says which folders of `path` go to Android; the others (`Apple`…) are for Xcode. The Kotlin is in `Android/Kotlin`.
     /// Salangane adds what takes precedence over Foundation on Android (`UserDefaults`, `Bundle`…).
-    static func target(name: String, dependencies: [Dependency] = [], path: String = "Sources", exclude: [String] = [], sources: [String] = ["Common", "Android"], androidSettings app: AndroidSettings) -> Target {
+    static func target(
+        name: String,
+        dependencies: [Dependency] = [],
+        path: String = "Sources",
+        exclude: [String] = [],
+        sources: [String] = ["Common", "Android"],
+        androidSettings app: AndroidSettings
+    ) -> Target {
         // SwiftPM complains about every file it does not build, unless it is excluded: the folders left to Xcode, and the Kotlin, left to Gradle.
-        let root = "\(Context.packageDirectory)/\(path)", kotlin = "Android/Kotlin"
+        let root = "\(Context.packageDirectory)/\(path)"
+        let kotlin = "Android/Kotlin"
         let folders = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
-        var others = folders.filter { folder in !folder.hasPrefix(".") && !exclude.contains(folder) && !sources.contains { $0 == folder || $0.hasPrefix("\(folder)/") } }.sorted()
-        if FileManager.default.fileExists(atPath: "\(root)/\(kotlin)"), !(exclude + others).contains(where: { $0 == "Android" || $0 == kotlin }) { others.append(kotlin) }
-        return .target(name: name, dependencies: dependencies, path: path, exclude: exclude + others, sources: sources, cSettings: [
-            .android("ANDROID_ID", app.id), .android("ANDROID_NAME", app.name), .android("ANDROID_VERSION", app.version), .android("ANDROID_BUILD", "\(app.build)"),
-        ] + app.permissions.map { .android("ANDROID_PERMISSION", $0) }, plugins: [.plugin(name: "SalanganeOverrides", package: "Salangane")])
+        var others = folders.filter { folder in
+            !folder.hasPrefix(".") && !exclude.contains(folder)
+                && !sources.contains { $0 == folder || $0.hasPrefix("\(folder)/") }
+        }.sorted()
+        if FileManager.default.fileExists(atPath: "\(root)/\(kotlin)"),
+            !(exclude + others).contains(where: { $0 == "Android" || $0 == kotlin })
+        {
+            others.append(kotlin)
+        }
+        return .target(
+            name: name,
+            dependencies: dependencies,
+            path: path,
+            exclude: exclude + others,
+            sources: sources,
+            cSettings: [
+                .android("ANDROID_ID", app.id), .android("ANDROID_NAME", app.name),
+                .android("ANDROID_VERSION", app.version), .android("ANDROID_BUILD", "\(app.build)"),
+            ] + app.permissions.map { .android("ANDROID_PERMISSION", $0) },
+            plugins: [.plugin(name: "SalanganeOverrides", package: "Salangane")]
+        )
     }
 }
 
 extension CSetting {
     /// The only place where SwiftPM lets free text through. Reserved for a system that is never targeted: the compiler does not see it.
-    static func android(_ key: String, _ value: String) -> CSetting { .define(key, to: value, .when(platforms: [.openbsd])) }
+    static func android(_ key: String, _ value: String) -> CSetting {
+        .define(key, to: value, .when(platforms: [.openbsd]))
+    }
 }

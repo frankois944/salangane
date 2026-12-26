@@ -199,7 +199,7 @@ for bundle in "${bundles[@]}"; do
     file="$(basename "$bundle.zip")"
     export NAME="${file%%.*}" URL="https://github.com/$repository/releases/download/$tag/$file" CHECKSUM="$(swift package compute-checksum "$bundle.zip")"
     perl -0777 -pi -e '
-        my $new = ".binaryTarget(name: \"$ENV{NAME}\", url: \"$ENV{URL}\", checksum: \"$ENV{CHECKSUM}\")";
-        s/\.binaryTarget\(name: "\Q$ENV{NAME}\E", [^)]*\)/$new/ == 1 or die "Package.swift: target $ENV{NAME} not found\n"' Package.swift
+        my $new = ".binaryTarget(\n            name: \"$ENV{NAME}\",\n            url:\n                \"$ENV{URL}\",\n            checksum: \"$ENV{CHECKSUM}\"\n        )";
+        s/\.binaryTarget\(\s*name: "\Q$ENV{NAME}\E",[^)]*\)/$new/ == 1 or die "Package.swift: target $ENV{NAME} not found\n"' Package.swift
 done
 echo "Release $tag published, Package.swift updated."
