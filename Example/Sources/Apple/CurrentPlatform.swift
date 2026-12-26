@@ -33,7 +33,7 @@ struct CurrentPlatform: Platform {
     #if os(iOS)
     func watchBattery(_ onChange: @escaping @MainActor (Int) -> Void) {
         UIDevice.current.isBatteryMonitoringEnabled = true
-        @MainActor func report() {
+        let report: @MainActor () -> Void = {
             // The simulator does not know it, and answers -1.
             let level = UIDevice.current.batteryLevel
             if level >= 0 { onChange(Int((level * 100).rounded())) }
