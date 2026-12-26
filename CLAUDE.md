@@ -84,6 +84,10 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 - The Gradle side of the coverage is in `Plugin/Tests/coverage.gradle` (JaCoCo 0.8.15).
 - In the tests, Swift's main queue is not the main thread: an observed change arrives after `await stage.settle()`.
 
+### SonarQube Cloud
+
+It analyzes the code by itself (automatic analysis), after each push on `main` and on pull requests. `.sonarcloud.properties` says what is code and what is a test: a new folder of code at the root of `Plugin` is added there. It shows no coverage: that would need an analysis started by GitHub Actions, with the tests on an emulator.
+
 ### What cannot be tested
 
 Say it when it grows. Today: the code for older versions of Android than the device's (fonts, `multiply`, shape of the screen), `fatalError` that nothing should reach, and `DeployAndroid.swift` itself, which SwiftPM runs: the scenarios go through it, but its lines are not counted. The dark colors, the accessibility and the measurements of speed have no test yet.
