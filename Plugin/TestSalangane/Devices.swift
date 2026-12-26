@@ -1,0 +1,1 @@
+../DeployAndroid/Devices.swift

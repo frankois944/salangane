@@ -8,11 +8,14 @@ import org.gradle.api.provider.ProviderFactory
 /** A `.kotlin("Module", "group:name:version")` target of `Package.swift`. */
 class KotlinModule(val name: String, val libraries: List<String>, val dependencies: List<String>)
 
+/** The `androidSettings` of `Package.swift`. */
+class AndroidSettings(val id: String, val name: String, val version: String, val build: Int, val permissions: List<String>)
+
 /** What `Package.swift` says about the app. SwiftPM reads it for us: nothing has to be repeated in Gradle. */
-class SwiftPackage(val library: String, /** The app's folder, and those of its folders that go to Android. */ val folder: String, val sources: List<String>, /** Where the Swift of its other modules is. */ val modules: List<String>, val kotlinModules: List<KotlinModule>) {
+class SwiftPackage(val library: String, /** The app's folder, and those of its folders that go to Android. */ val folder: String, val sources: List<String>, /** Where the Swift of its other modules is. */ val modules: List<String>, val kotlinModules: List<KotlinModule>, val settings: AndroidSettings) {
     companion object {
         fun read(folder: File, tools: String, providers: ProviderFactory): SwiftPackage {
-            if (tools.isEmpty()) throw GradleException("Say where the Swift tools are: swift.tools in local.properties, or SWIFT_ANDROID_TOOLS")
+            if (tools.isEmpty()) throw GradleException("Say where the Swift tools are: swift.tools in AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS")
             val text = providers.exec {
                 commandLine("$tools/swift-6.4.4-RELEASE/usr/bin/swift", "package", "--package-path", folder.path, "--scratch-path", folder.resolve(".build/manifest").path, "dump-package")
             }.standardOutput.asText.get()
@@ -23,14 +26,18 @@ class SwiftPackage(val library: String, /** The app's folder, and those of its f
             val name = (library as Map<*, *>)["name"] as String
             val app = content.list("targets").first { (it as Map<*, *>)["name"] in library.list("targets") } as Map<*, *>
             val kotlinModules = content.list("targets").map { target ->
-                val defines = target.list("settings").mapNotNull { (((it as Map<*, *>)["kind"] as Map<*, *>)["define"] as? Map<*, *>)?.get("_0") as? String }
-                KotlinModule((target as Map<*, *>)["name"] as String, defines.filter { it.startsWith("KOTLIN_IMPORT=") }.map { it.substringAfter('=') },
+                KotlinModule((target as Map<*, *>)["name"] as String, target.defines("KOTLIN_IMPORT"),
                     target.list("dependencies").mapNotNull { ((it as Map<*, *>)["byName"] as? List<*>)?.first() as? String })
             }.filter { it.libraries.isNotEmpty() }
             val modules = content.list("targets").map { it as Map<*, *> }.filter { target -> target["name"] != app["name"] && kotlinModules.none { it.name == target["name"] } }
-            return SwiftPackage(name, app["path"] as? String ?: "Sources/$name", (app["sources"] as? List<*>).orEmpty().map { it as String }, modules.map { it["path"] as? String ?: "Sources/${it["name"]}" }, kotlinModules)
+            fun values(key: String) = content.list("targets").flatMap { it.defines("ANDROID_$key") }
+            val id = values("ID").firstOrNull() ?: throw GradleException("$folder/Package.swift does not describe the Android app: androidSettings is missing")
+            val settings = AndroidSettings(id, values("NAME").firstOrNull() ?: name, values("VERSION").firstOrNull() ?: "1.0", values("BUILD").firstOrNull()?.toInt() ?: 1, values("PERMISSION"))
+            return SwiftPackage(name, app["path"] as? String ?: "Sources/$name", (app["sources"] as? List<*>).orEmpty().map { it as String }, modules.map { it["path"] as? String ?: "Sources/${it["name"]}" }, kotlinModules, settings)
         }
 
+        /** The free text `Package.swift` lets through, in C settings: "KEY=value". */
+        private fun Any?.defines(key: String) = list("settings").mapNotNull { (((it as Map<*, *>)["kind"] as Map<*, *>)["define"] as? Map<*, *>)?.get("_0") as? String }.filter { it.startsWith("$key=") }.map { it.substringAfter('=') }
         private fun Any?.list(key: String) = (this as Map<*, *>)[key] as List<*>
     }
 }

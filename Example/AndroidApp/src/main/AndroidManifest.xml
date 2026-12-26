@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The name comes from Package.swift, like the permissions, which are added to this file. -->
+    <application
+        android:allowBackup="false"
+        android:label="@string/salangane_name"
+        android:theme="@style/Salangane">
+        <!-- Swift follows these changes itself: without configChanges, Android would recreate the page. -->
+        <activity
+            android:name="io.github.frankois944.salangane.example.MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustNothing">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

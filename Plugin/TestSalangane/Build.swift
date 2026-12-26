@@ -15,8 +15,10 @@ struct BuildScenarios {
         try prepare()
 
         // What is asked for in the wrong way is said before building anything.
-        for (arguments, answer) in [(["--help"], "--build-only"), (["--nothing"], "Unknown option: --nothing"), (["--build-only", "--debug"], "--debug needs a device"), (["--device", "nobody"], "nobody is not ready")] {
+        for (arguments, answer) in [(["--help"], "--build-only"), (["--nothing"], "Unknown option: --nothing"), (["--build-only", "--debug"], "--debug needs a device"), (["--build-only", "--emulator"], "do not go with --build-only"), (["--device", "nobody"], "nobody is not ready"), (["--device", "--emulator"], "Choose one device"), (["--emulator", "nobody"], "nobody is not an emulator of this Mac")] {
             let result = try deploy(copy, arguments, settings)
+            // The first one that goes far enough creates the project.
+            if arguments == ["--device", "nobody"] { check("the new project is announced", result.text.contains("AndroidApp was created"), result.text) }
             check(arguments.joined(separator: " "), result.text.contains(answer) && (result.status == 0) == (arguments == ["--help"]) && !result.text.contains("> Task"), result.text)
         }
         let locked = try deploy(copy, ["--build-only"], settings, sandbox: true)
@@ -35,9 +37,21 @@ struct BuildScenarios {
         let journal = (try? String(contentsOf: copy.appending(path: ".build/Generated/KotlinImporter.txt"), encoding: .utf8)) ?? ""
         check("what is imported from Kotlin", try exists("Shapes.swift") && exists("Shapes+Listener.swift") && exists("Reports.swift") && !exists("MainActivity.swift") && !exists("Placeholder.swift") && journal.contains("Shapes$Side"))
 
+        // The project it created, where nothing that is built may go.
+        func project() throws -> Set<String> { Set(try FileManager.default.subpathsOfDirectory(atPath: copy.appending(path: "AndroidApp").path).filter { !$0.hasSuffix(".DS_Store") }) }
+        let created = try project()
+        check("project created", created == [".gitignore", "build.gradle.kts", "src", "src/main", "src/main/AndroidManifest.xml", "src/main/kotlin", "src/main/kotlin/MainActivity.kt", "gradle", "gradle/wrapper", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties", "gradlew", "gradle.properties", "local.properties", "settings.gradle.kts"], "\(created.sorted())")
+        let described = try describe()
+        check("what Package.swift says", described.contains("package: name='\(AndroidApp.id)' versionCode='34' versionName='1.2 beta'") && described.contains("uses-permission: name='android.permission.INTERNET'"), described)
+
         // Nothing changed, then one thing at a time.
         let second = try build()
-        check("nothing changed", isUpToDate("buildSwift", second) && isUpToDate("importKotlin", second) && isUpToDate("copyResources", second), tasks(second))
+        check("nothing changed", !second.text.contains("AndroidApp was created") && isUpToDate("buildSwift", second) && isUpToDate("importKotlin", second) && isUpToDate("copyResources", second), tasks(second))
+        check("configuration cache", second.text.contains("Configuration cache entry reused"), String(second.text.suffix(300)))
+        // Gradle's cache is outside the project: what was built comes back from it.
+        try FileManager.default.removeItem(at: copy.appending(path: ".build/gradle/build"))
+        let cached = try build()
+        check("build cache", cached.status == 0 && cached.text.contains("> Task :compileDebugKotlin FROM-CACHE") && FileManager.default.fileExists(atPath: apk.path), cached.text)
         try write("Sources/Common/Added.swift", "func added() -> Int { 1 }\n")
         try write("Sources/Common/more.txt", "more")
         try replace("Package.swift", "\"Common/data.txt\"]", "\"Common/data.txt\", \"Common/more.txt\"]")
@@ -76,6 +90,34 @@ struct BuildScenarios {
         let tools = try deploy(copy, ["--build-only"], nil)
         check("without the Swift tools", tools.status != 0 && tools.text.contains("SWIFT_ANDROID_TOOLS"), tools.text)
 
+        // The project belongs to the app: what is written there wins, stays, and the rest still comes from Package.swift.
+        try replace("Package.swift", "name: \"App's \\\"tests\\\" & <more>\"", "name: \"@a\\\\b\"")
+        try replace("Package.swift", "permissions: [\"INTERNET\"]", "permissions: [\"INTERNET\", \"com.other.PERMISSION\"]")
+        try replace("AndroidApp/build.gradle.kts", "android {\n", "android {\n    defaultConfig { versionName = \"9.9\"; applicationIdSuffix = \".mine\" }\n")
+        try replace("AndroidApp/build.gradle.kts", "dependencies {\n", "dependencies {\n    implementation(\"com.google.android.gms:play-services-tasks:18.4.1\")\n")
+        try replace("AndroidApp/src/main/AndroidManifest.xml", "android:allowBackup=\"false\"", "android:allowBackup=\"false\" android:isGame=\"true\"")
+        try write("AndroidApp/keystore.properties", "storeFile=mine.jks\nstorePassword=secret\nkeyAlias=me\nkeyPassword=secret\n")
+        // Before the Swift is loaded, with a library the project asked for itself.
+        try replace("AndroidApp/src/main/kotlin/MainActivity.kt", "        super.onCreate", "        com.google.android.gms.tasks.Tasks.forResult(1)\n        super.onCreate")
+        // Gradle leaves its reports there when it cannot read a project, as without the Swift tools above. Its .gitignore ignores them.
+        try? FileManager.default.removeItem(at: copy.appending(path: "AndroidApp/build"))
+        let script = try String(contentsOf: copy.appending(path: "AndroidApp/build.gradle.kts"), encoding: .utf8)
+        let changed = try deploy(copy, ["--build-only"] + gradle + [":signingReport"], settings), mine = try describe()
+        check("a project changed by its developer", try changed.status == 0 && String(contentsOf: copy.appending(path: "AndroidApp/build.gradle.kts"), encoding: .utf8) == script, changed.text)
+        check("the project wins", mine.contains("package: name='\(AndroidApp.id).mine' versionCode='34' versionName='9.9'") && mine.contains("application-isGame"), mine)
+        // aapt2 writes "\" twice when it shows it.
+        check("a name that needs care", mine.contains("application-label:'@a\\\\b'"), mine)
+        check("permissions", mine.contains("name='android.permission.INTERNET'") && mine.contains("name='com.other.PERMISSION'"), mine)
+        check("the key of the store", changed.text.contains("Store: \(copy.appending(path: "AndroidApp/mine.jks").path)") && changed.text.contains("Alias: me"), changed.text)
+        let kept = try project()
+        check("nothing built in the project", kept == created.union(["keystore.properties"]), "\(kept.sorted())")
+        // Opened on another machine, before the command was ever run there.
+        try FileManager.default.removeItem(at: copy.appending(path: "AndroidApp/local.properties"))
+        let unknown = try start(root.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", copy.appending(path: "AndroidApp").path, "--project-cache-dir", copy.appending(path: ".build/gradle/cache").path, "help"], settings.environment)
+        check("opened before deploy-android", unknown.status != 0 && unknown.text.contains("deploy-android --build-only"), unknown.text)
+        // Deleted, it comes back as it was at first.
+        try FileManager.default.removeItem(at: copy.appending(path: "AndroidApp"))
+
         // A new version of Salangane brings new extensions.
         let current = try String(contentsOf: manifest, encoding: .utf8)
         try replace("Package.swift", "// salangane:end", "extension String { static let extra = \"TestApp\" }\n// salangane:end")
@@ -106,7 +148,7 @@ struct BuildScenarios {
         return errors.isEmpty ? String(text.suffix(700)) : errors.prefix(8).joined(separator: "\n")
     }
 
-    private var apk: URL { copy.appending(path: ".build/gradle/app/build/outputs/apk/debug/app-debug.apk") }
+    private var apk: URL { copy.appending(path: ".build/gradle/build/outputs/apk/debug/AndroidApp-debug.apk") }
     private var gradle: [String] {
         guard let measured, let agent = Self.agent else { return ["--", "--console=plain"] }
         // The code Gradle runs is not exactly the one that was compiled: JaCoCo keeps what it saw.
@@ -118,9 +160,15 @@ struct BuildScenarios {
         return (FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL])?.first { $0.lastPathComponent.hasSuffix("-runtime.jar") }?.path
     }
 
+    /// What Android will read in the app: its name, its version, its permissions.
+    private func describe() throws -> String {
+        let versions = settings.adb.deletingLastPathComponent().deletingLastPathComponent().appending(path: "build-tools")
+        guard let version = try FileManager.default.contentsOfDirectory(atPath: versions.path).filter({ !$0.hasPrefix(".") }).max(by: { $0.compare($1, options: .numeric) == .orderedAscending }) else { throw Failure("\(versions.path) is empty") }
+        return try start(versions.appending(path: "\(version)/aapt2"), ["dump", "badging", apk.path]).text
+    }
     private func build() throws -> (text: String, status: Int32) { try deploy(copy, ["--build-only"] + gradle, settings) }
     private func tasks(_ result: (text: String, status: Int32)) -> String { result.text.split(separator: "\n").filter { $0.contains(":buildSwift") || $0.contains(":importKotlin") || $0.contains(":copyResources") }.joined(separator: ", ") }
-    private func isUpToDate(_ task: String, _ result: (text: String, status: Int32)) -> Bool { result.text.contains("> Task :app:\(task) UP-TO-DATE") }
+    private func isUpToDate(_ task: String, _ result: (text: String, status: Int32)) -> Bool { result.text.contains("> Task :\(task) UP-TO-DATE") }
     private func exists(_ name: String) throws -> Bool { FileManager.default.fileExists(atPath: generated.appending(path: name).path) }
     private func write(_ path: String, _ text: String) throws { try text.write(to: copy.appending(path: path), atomically: true, encoding: .utf8) }
     private func replace(_ path: String, _ old: String, _ new: String) throws {
@@ -140,7 +188,7 @@ struct BuildScenarios {
 }
 
 /// The files `deploy-android` writes, checked on the Mac.
-struct ToolTests {
+struct ToolTests: Side {
     let root: URL
     func run() throws -> (text: String, passed: Bool) {
         let package = root.appending(path: "Plugin/Tests/Tool")
@@ -150,7 +198,7 @@ struct ToolTests {
     }
     func measure() throws -> [(name: String, covered: Int, count: Int)] {
         let files = try JSONDecoder().decode(Coverage.self, from: Data(contentsOf: summary())).data.flatMap(\.files)
-        return files.filter { $0.filename.contains("AndroidProject.swift") || $0.filename.contains("ManifestBlock.swift") }.map { ("DeployAndroid/" + URL(filePath: $0.filename).lastPathComponent, $0.summary.lines.covered, $0.summary.lines.count) }
+        return files.filter { $0.filename.contains("AndroidProject.swift") || $0.filename.contains("ManifestBlock.swift") || $0.filename.contains("Devices.swift") }.map { ("DeployAndroid/" + URL(filePath: $0.filename).lastPathComponent, $0.summary.lines.covered, $0.summary.lines.count) }
     }
     func lines() throws -> String {
         let folder = try summary().deletingLastPathComponent(), program = folder.deletingLastPathComponent().appending(path: "ToolTests.xctest/Contents/MacOS/ToolTests")

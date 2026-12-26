@@ -11,40 +11,49 @@ struct DeployAndroid: CommandPlugin {
 
           --build-only        builds without installing
           --debug             installs a version Xcode can debug, without opening it: the Run button does (see the "Android" scheme)
-          --device <name>     the device, as "adb devices" names it; not needed if there is only one
+          --device [name]     the device, as "adb devices" names it; without a name or without this option, the first of the list
+          --emulator [name]   the emulator, as Android Studio names it, started if it is not open. It stays open.
+                              Without a name: the first device that is ready; if there is none, the first emulator of the list
         """
 
     func performCommand(context: PluginContext, arguments: [String]) async throws {
         // What follows "--" is for Gradle, even if one of our options has the same name.
         let own = Array(arguments.prefix { $0 != "--" })
-        var options = ArgumentExtractor(own)
+        var others = own
+        let request = try Devices.request(from: &others)
+        var options = ArgumentExtractor(others)
         let wantsHelp = options.extractFlag(named: "help") > 0
         let buildOnly = options.extractFlag(named: "build-only") > 0
         let debug = options.extractFlag(named: "debug") > 0
-        let device = options.extractOption(named: "device").last
         if wantsHelp { return print(Self.usage) }
         guard options.remainingArguments.isEmpty else { throw Failure("Unknown option: \(options.remainingArguments.joined(separator: " "))\n\n\(Self.usage)") }
 
         guard !(buildOnly && debug) else { throw Failure("--debug needs a device: it does not go with --build-only") }
+        guard !buildOnly || request == nil else { throw Failure("--device and --emulator install the app: they do not go with --build-only") }
 
         let package = context.package.directoryURL
         guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL else { throw Failure("This package does not depend on Salangane") }
         try checkSandbox(package)
         try updateManifest(of: package, from: salangane)
-        let project = try AndroidProject(package: package, salangane: salangane, description: describe(package, scratch: package)).write()
+        let project = try AndroidProject(package: package, salangane: salangane, description: describe(package, scratch: package))
+        if try project.prepare() { print("AndroidApp was created: it is the Android project of the app, to keep in its repository") }
 
         // Before building: no point in waiting several minutes to learn that there is no device.
-        let adb = buildOnly ? nil : try findADB(package)
-        let target = try adb.map { try chooseDevice(device, adb: $0) }
+        let devices = buildOnly ? nil : try findDevices(project.folder)
+        // An emulator starts while Gradle builds.
+        let choice = try devices?.choose(request ?? .device(nil), log: package.appending(path: ".build/emulator.log"))
 
-        try run(salangane.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", project.path, ":app:assembleDebug"] + (debug ? ["-Psalangane.swift=debug"] : []) + arguments.dropFirst(own.count + 1))
+        // Gradle and Kotlin keep their notes next to the project, unless told otherwise.
+        try run(salangane.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", project.folder.path, "--project-cache-dir", package.appending(path: ".build/gradle/cache").path, "-Pkotlin.project.persistent.dir=\(package.appending(path: ".build/gradle/kotlin").path)", ":assembleDebug"] + (debug ? ["-Psalangane.swift=debug"] : []) + arguments.dropFirst(own.count + 1))
 
         // Gradle writes the name of the app and of its file there.
-        let output = project.appending(path: "app/build/outputs/apk/debug")
+        let output = project.output.appending(path: "outputs/apk/debug")
         let app = try JSONDecoder().decode(Output.self, from: Data(contentsOf: output.appending(path: "output-metadata.json")))
         guard let file = app.elements.first?.outputFile else { throw Failure("Gradle did not produce an app in \(output.path)") }
         let apk = output.appending(path: file)
-        guard let adb, let target else { return print("App built: \(apk.path)") }
+        guard let devices, let choice else { return print("App built: \(apk.path)") }
+        try devices.wait(for: choice)
+        let adb = devices.adb, target = choice.device
 
         // `-d`: go back to an older version, when switching branches for example.
         try run(adb, ["-s", target, "install", "-r", "-d", apk.path])
@@ -52,7 +61,7 @@ struct DeployAndroid: CommandPlugin {
         let answer = try read(adb, ["-s", target, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", app.applicationId])
         guard let page = answer.split(whereSeparator: \.isNewline).last, page.contains("/") else { throw Failure("\(app.applicationId) is installed, but has no launch page") }
         if debug {
-            try prepareDebugger(in: package.appending(path: ".build/debugger", directoryHint: .isDirectory), build: project.appending(path: "app/build/debugger.json"),
+            try prepareDebugger(in: package.appending(path: ".build/debugger", directoryHint: .isDirectory), build: project.output.appending(path: "debugger.json"),
                                 salangane: salangane, adb: adb, device: target, app: app.applicationId, page: String(page))
             return print("\(app.applicationId) is ready to be debugged on \(target)")
         }
@@ -128,30 +137,14 @@ struct DeployAndroid: CommandPlugin {
     }
 
     /// The same SDK as Gradle: `local.properties` comes before the environment.
-    private func findADB(_ project: URL) throws -> URL {
+    private func findDevices(_ project: URL) throws -> Devices {
         let properties = (try? String(contentsOf: project.appending(path: "local.properties"), encoding: .utf8)) ?? ""
         let written = properties.split(whereSeparator: \.isNewline).first { $0.hasPrefix("sdk.dir=") }.map { String($0.dropFirst("sdk.dir=".count)) }
         let environment = ProcessInfo.processInfo.environment
         guard let sdk = written ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in \(project.path)/local.properties") }
-        let adb = URL(filePath: sdk).appending(path: "platform-tools/adb")
-        guard FileManager.default.isExecutableFile(atPath: adb.path) else { throw Failure("\(adb.path) is missing") }
-        return adb
-    }
-
-    private func chooseDevice(_ wanted: String?, adb: URL) throws -> String {
-        // The first line is a title; then, "name <tab> state".
-        let devices = try read(adb, ["devices"]).split(whereSeparator: \.isNewline).compactMap { line -> String? in
-            let parts = line.split(separator: "\t")
-            return parts.count == 2 && parts[1] == "device" ? String(parts[0]) : nil
-        }
-        let list = devices.map { "  \($0)" }.joined(separator: "\n")
-        if let wanted {
-            guard devices.contains(wanted) else { throw Failure("\(wanted) is not ready. Ready devices:\n\(list.isEmpty ? "  none" : list)") }
-            return wanted
-        }
-        guard let first = devices.first else { throw Failure("No Android device ready: plug one in, open an emulator, or only build with --build-only") }
-        guard devices.count == 1 else { throw Failure("Several devices: choose one with --device\n\(list)") }
-        return first
+        let devices = Devices(sdk: URL(filePath: sdk))
+        guard FileManager.default.isExecutableFile(atPath: devices.adb.path) else { throw Failure("\(devices.adb.path) is missing") }
+        return devices
     }
 
     // MARK: - Run

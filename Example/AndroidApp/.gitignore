@@ -1,0 +1,9 @@
+# Specific to each machine, or secret.
+local.properties
+keystore.properties
+*.jks
+*.keystore
+.gradle/
+.kotlin/
+.idea/
+build/

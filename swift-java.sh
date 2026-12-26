@@ -10,7 +10,7 @@
 #   --tag <name>   the name of the release, if the usual one is taken
 #
 # To run again when swift-java, Swift or the NDK changes version: a Swift module can only be read by the compiler that wrote it.
-# About ten minutes. Needs JAVA_HOME, the Swift tools (swift.tools in Example/local.properties, or SWIFT_ANDROID_TOOLS) and, to publish, gh.
+# About ten minutes. Needs JAVA_HOME, the Swift tools (swift.tools in Example/AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS) and, to publish, gh.
 set -euo pipefail
 
 # The same as in SwiftTask.kt.
@@ -37,8 +37,8 @@ done
 
 root="$(cd "$(dirname "$0")" && pwd)"
 cd "$root"
-tools="${SWIFT_ANDROID_TOOLS:-$(sed -n 's/^swift\.tools=//p' Example/local.properties 2>/dev/null || true)}"
-[ -n "$tools" ] || fail "say where the Swift tools are: swift.tools in Example/local.properties, or SWIFT_ANDROID_TOOLS"
+tools="${SWIFT_ANDROID_TOOLS:-$(sed -n 's/^swift\.tools=//p' Example/AndroidApp/local.properties 2>/dev/null || true)}"
+[ -n "$tools" ] || fail "say where the Swift tools are: swift.tools in Example/AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS"
 export ANDROID_NDK_HOME="$tools/$NDK"
 toolchain="$tools/swift-$SWIFT-RELEASE/usr"
 llvm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin"

@@ -12,14 +12,15 @@ import org.gradle.api.attributes.Attribute
 import org.gradle.kotlin.dsl.*
 
 /**
- * In the app's module: builds the Swift package and puts it in the app, with the Kotlin and Java libraries it asks for.
+ * In the app's project: builds the Swift package and puts it in the app, with the Kotlin and Java libraries it asks for.
  *
- * The `salangane.package` property says where it is. `swift package deploy-android` writes this project itself.
+ * The package is the folder that holds the Android project. What `Package.swift` says (identifier, name, version, permissions) is only a default value:
+ * this plugin is applied first, so what the project writes in `android { }` wins.
  */
 class SalanganeApp : Plugin<Project> {
     override fun apply(project: Project): Unit = with(project) {
         pluginManager.apply("com.android.application")
-        val screens = rootProject.layout.projectDirectory.dir(providers.gradleProperty("salangane.package").get())
+        val screens = rootProject.layout.projectDirectory.dir("..")
         // Specific to each machine: `swift.tools` in local.properties, outside the repository, or SWIFT_ANDROID_TOOLS.
         val swiftTools = providers.environmentVariable("SWIFT_ANDROID_TOOLS").orElse(
             providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("swift.tools").orEmpty() }).orElse("")
@@ -30,7 +31,13 @@ class SalanganeApp : Plugin<Project> {
 
         extensions.configure<ApplicationExtension> {
             compileSdk = 37
+            namespace = swift.settings.id
+            buildFeatures.resValues = true
             defaultConfig {
+                applicationId = swift.settings.id
+                versionCode = swift.settings.build
+                versionName = swift.settings.version
+                resValue("string", "salangane_name", androidString(swift.settings.name))
                 // The same as in `SwiftTask` and in the Kotlin library.
                 minSdk = 24
                 targetSdk = 37
@@ -94,7 +101,9 @@ class SalanganeApp : Plugin<Project> {
                 })
             }
         }
+        val writePermissions = tasks.register<WritePermissions>("writePermissions") { permissions.set(swift.settings.permissions) }
         android.onVariants { variant ->
+            variant.sources.manifests.addGeneratedManifestFile(writePermissions, WritePermissions::output)
             variant.sources.assets?.addGeneratedSourceDirectory(copyResources, CopyResources::output)
             variant.sources.jniLibs?.addGeneratedSourceDirectory(buildSwift, BuildSwift::output)
         }
