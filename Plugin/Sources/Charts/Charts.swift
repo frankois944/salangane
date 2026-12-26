@@ -34,6 +34,9 @@ extension ForEach: ChartContent where Content: ChartContent { public var marks: 
 @MainActor extension ForEach where Content: ChartContent, Data.Element: Identifiable, ID == Data.Element.ID {
     public init(_ data: Data, @ChartContentBuilder content: @escaping (Data.Element) -> Content) { self.init(plain: data, id: \.id, content: content) }
 }
+@MainActor extension ForEach where Content: ChartContent {
+    public init(_ data: Data, id: KeyPath<Data.Element, ID>, @ChartContentBuilder content: @escaping (Data.Element) -> Content) { self.init(plain: data, id: id, content: content) }
+}
 @MainActor @resultBuilder public enum ChartContentBuilder {
     public static func buildExpression<C: ChartContent>(_ c: C) -> C { c }
     public static func buildBlock<C: ChartContent>(_ c: C) -> C { c }

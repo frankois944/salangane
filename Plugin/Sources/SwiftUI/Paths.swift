@@ -168,7 +168,9 @@ public struct Path: Equatable, Sendable {
     }
 
     /// The path as small segments.
-    func flattened() -> [[CGPoint]] {
+    func flattened() -> [[CGPoint]] { outline() + united.flatMap { $0.flattened() } }
+    /// Without the paths combined with it.
+    private func outline() -> [[CGPoint]] {
         var lines: [[CGPoint]] = [], line: [CGPoint] = []
         func cut() { if !line.isEmpty { lines.append(line) }; line = [] }
         for element in elements {
@@ -188,7 +190,7 @@ public struct Path: Equatable, Sendable {
             }
         }
         if line.count > 1 { cut() }
-        return lines + united.flatMap { $0.flattened() }
+        return lines
     }
 
     public func contains(_ p: CGPoint, eoFill: Bool = false) -> Bool {
@@ -198,15 +200,17 @@ public struct Path: Equatable, Sendable {
         case .ellipse(let r): guard r.width > 0, r.height > 0 else { return false }; return pow((p.x - r.midX) / (r.width / 2), 2) + pow((p.y - r.midY) / (r.height / 2), 2) <= 1
         default: break
         }
-        var isInside = false
-        for line in flattened() where line.count > 2 {
+        if united.contains(where: { $0.contains(p, eoFill: eoFill) }) { return true }
+        // How many times the outline turns around the point. Two outlines in the same direction add up, unless `eoFill` asks for holes.
+        var turns = 0, crossings = 0
+        for line in outline() where line.count > 2 {
             var j = line.count - 1
             for i in line.indices {
-                if (line[i].y > p.y) != (line[j].y > p.y), p.x < (line[j].x - line[i].x) * (p.y - line[i].y) / (line[j].y - line[i].y) + line[i].x { isInside.toggle() }
+                if (line[i].y > p.y) != (line[j].y > p.y), p.x < (line[j].x - line[i].x) * (p.y - line[i].y) / (line[j].y - line[i].y) + line[i].x { turns += line[i].y > line[j].y ? 1 : -1; crossings += 1 }
                 j = i
             }
         }
-        return isInside
+        return eoFill ? crossings % 2 == 1 : turns != 0
     }
 
     public func trimmedPath(from: CGFloat, to: CGFloat) -> Path {

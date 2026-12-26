@@ -9,7 +9,7 @@ import CoreGraphics
     @MainActor private final class Finger {
         let start: CGPoint, startTime: TimeInterval
         var last: CGPoint, lastTime: TimeInterval, velocity = CGVector.zero
-        var press: PressBox?, taps: [PressBox] = [], drag: DragBox?, scroll: ScrollBox?, raw: ViewBox?, field: FieldBox?
+        var press: PressBox?, taps: [PressBox] = [], drag: DragBox?, scroll: ScrollBox?, scrolls: [ScrollBox] = [], raw: ViewBox?, field: FieldBox?
         var isDragging = false, isScrolling = false
         let touch = UITouch()
         init(_ p: CGPoint, _ time: TimeInterval) { (start, last, startTime, lastTime) = (p, p, time, time) }
@@ -36,12 +36,13 @@ import CoreGraphics
                     if let box = box as? ViewBox, finger.raw == nil, finger.press == nil { finger.raw = box }
                     if let box = box as? FieldBox { finger.field = box }
                 }
-                if let box = box as? ScrollBox, finger.scroll == nil { finger.scroll = box }
+                if let box = box as? ScrollBox { finger.scrolls.append(box) }
             }
             node = current.isDetached ? current.owner : current.parent
         }
+        finger.scroll = finger.scrolls.first
         if finger.field == nil { FieldBox.current?.resign() }
-        if let scroll = finger.scroll { flying[ObjectIdentifier(scroll)] = nil }
+        for scroll in finger.scrolls { flying[ObjectIdentifier(scroll)] = nil }
         finger.press?.setPressed(true)
         if let raw = finger.raw {
             finger.touch.location = p
@@ -68,7 +69,9 @@ import CoreGraphics
             if finger.isScrolling { finger.scroll?.scroll(by: CGVector(dx: old.x - p.x, dy: old.y - p.y)); continue }
             let dx = p.x - finger.start.x, dy = p.y - finger.start.y, distance = hypot(dx, dy)
             guard distance > 8 else { continue }
-            let canScroll = finger.scroll.map { $0.canScroll && $0.minimumTouches < 2 && ($0.axis2 == .vertical ? abs(dy) > abs(dx) : abs(dx) > abs(dy)) } ?? false
+            // The nearest one that goes this way: a row that scrolls sideways lets the page around it go up and down.
+            let scroll = finger.scrolls.first { $0.canScroll && $0.minimumTouches < 2 && ($0.axis2 == .vertical ? abs(dy) > abs(dx) : abs(dx) > abs(dy)) }, canScroll = scroll != nil
+            if let scroll { finger.scroll = scroll }
             let canDrag = finger.drag.map { distance >= $0.minimum } ?? false
             if canDrag, !canScroll || finger.drag!.node.depth > finger.scroll!.node.depth {
                 finger.isDragging = true; cancelPress(finger); finger.drag?.change(finger.start, p, finger.velocity, time)
@@ -275,6 +278,7 @@ final class ScrollBox: Box {
         r.fill(Path(roundedRect: rect, cornerRadius: 1.5), .color(Color.primary.resolved(in: env).opacity(0.35)))
     }
     override func inside(_ p: CGPoint) -> CGPoint { isVertical ? CGPoint(x: p.x, y: p.y + offset) : CGPoint(x: p.x + offset, y: p.y) }
+    override func outside(_ p: CGPoint) -> CGPoint { isVertical ? CGPoint(x: p.x, y: p.y - offset) : CGPoint(x: p.x - offset, y: p.y) }
     override func hit(_ p: CGPoint) -> Box? { frame.contains(p) ? super.hit(inside(p)) ?? self : nil }
 }
 

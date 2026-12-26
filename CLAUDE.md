@@ -9,9 +9,10 @@ xcodebuild -project Example/Example.xcodeproj -scheme Example -destination 'gene
 # the others: -scheme Example with 'generic/platform=macOS', 'tvOS Simulator' or 'visionOS Simulator', and -scheme ExampleWatch with 'watchOS Simulator'.
 # If Xcode does not offer the destination (missing simulator): -target Example -sdk appletvsimulator, xrsimulator, macosx, or -target ExampleWatch -sdk watchsimulator
 cd Example && swift package --disable-sandbox deploy-android    # builds everything, installs and opens; --build-only to only build, --debug to install a version Xcode can debug
+swift package --disable-sandbox test-salangane                  # at the root: the tests, on an Android device and in the iPhone simulator. --android or --apple for one side, --coverage for the lines covered on Android
 ```
 
-`Example/local.properties` says where the Swift tools are (`swift.tools`). Ask before downloading a tool or a library. There are no tests yet: every change is tried on both sides, on screen.
+`Example/local.properties` says where the Swift tools are (`swift.tools`). Ask before downloading a tool or a library. A change of the engine comes with its tests, then is tried on both sides, on screen.
 
 ## Rules
 
@@ -43,6 +44,14 @@ cd Example && swift package --disable-sandbox deploy-android    # builds everyth
 - Plurals (`Plurals.swift`) follow the rules of ICU, the library Android's Foundation already contains (`_FoundationICU`), as on Apple's side: every language works, with no table to maintain. A `zero` written in the catalog is used in every language.
 - Typed keys (`Text(.sheetHint)`) are written by Xcode's own tool, `xcstringstool`, which `Plugin/AddOverrides` calls for the catalogs that have keys added by hand (`"extractionState" : "manual"`): only those need Xcode. Only the app's module has them, because only its catalogs reach the device. Without an Xcode project next to `Package.swift`, they are always written.
 - The Swift app lives as long as the process. Android can recreate the page (language, memory): the new one finds the same `Host`, and the numbers of the texts (`Texts`) must stay valid.
+
+## Tests
+
+- They are in `Plugin/Tests`, a package of its own, and the command is in `Plugin/TestSalangane`. Nothing runs on a Mac: our `CoreGraphics` hides Apple's there, and Foundation no longer builds.
+- `Common` only uses the public SwiftUI and Foundation, and runs on both sides. A wrong expected value fails against Apple's: the reference is there, not in what our code returns. New tests go there whenever possible.
+- `Engine` sees inside our modules, only on Android: gestures, drawings, windows, controls. `Bench` replaces Kotlin: texts of a known size (a letter is half its size wide), a clock moved by hand, and a reader of the list of drawings, to change together with `Renderer` and `Drawings.kt`.
+- Not covered: Kotlin, `AndroidBridge`, `SalanganeKotlin`, the Gradle tasks and `deploy-android`. `SourceTests` only compares the names and types on both sides of the bridge.
+- In the tests, Swift's main queue is not the main thread: an observed change arrives after `await stage.settle()`.
 
 ## Pitfalls already met
 
