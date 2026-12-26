@@ -6,3 +6,5 @@ build/
 local.properties
 xcuserdata/
 DerivedData/
+# Created again by every test.
+Plugin/Tests/App/AndroidApp/

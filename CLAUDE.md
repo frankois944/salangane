@@ -8,11 +8,11 @@ SwiftUI screens written once: the real SwiftUI on every Apple platform (iPhone, 
 xcodebuild -project Example/Example.xcodeproj -scheme Example -destination 'generic/platform=iOS Simulator' build
 # the others: -scheme Example with 'generic/platform=macOS', 'tvOS Simulator' or 'visionOS Simulator', and -scheme ExampleWatch with 'watchOS Simulator'.
 # If Xcode does not offer the destination (missing simulator): -target Example -sdk appletvsimulator, xrsimulator, macosx, or -target ExampleWatch -sdk watchsimulator
-cd Example && swift package --disable-sandbox deploy-android    # builds everything, installs and opens; --build-only to only build, --debug to install a version Xcode can debug
+cd Example && swift package --disable-sandbox deploy-android    # builds everything, installs and opens; --emulator to start an emulator if no device is ready, --build-only to only build, --debug to install a version Xcode can debug
 swift package --disable-sandbox test-salangane                  # at the root: every test, on an Android device and in the iPhone simulator. See "Tests"
 ```
 
-`Example/local.properties` says where the Swift tools are (`swift.tools`). Ask before downloading a tool or a library. A change comes with its tests, by the protocol of "Tests".
+`Example/AndroidApp/local.properties` says where the Swift tools (`swift.tools`) and the Android SDK (`sdk.dir`) are. Ask before downloading a tool or a library. A change comes with its tests, by the protocol of "Tests".
 
 ## Rules
 
@@ -28,9 +28,8 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 - What is planned and not done yet is in `Plugin/PLAN.md`: check off a step there in the commit that finishes it.
 - `Plugin/` knows no app: no name, language, size or font. What depends on the app is a setting (`SwiftUIPage`).
 - At the root, only `Package.swift`, `swift-java.sh`, `Example/`, `Plugin/` and the usual files of a repository. All the code of the tool goes in `Plugin/`.
-- The developer of an app only writes `Package.swift`, their Swift and their Kotlin. Nothing from Gradle in an app: the logic goes in `Plugin/Android/Gradle/`, the project is written by `AndroidProject.swift`.
-- Planned: the generated Gradle project will be replaced by an Android app project that belongs to the app (see `Plugin/PLAN.md`).
-- Everything generated stays in `.build`: `.build/gradle` for the project, `.build/Generated` for the imported Swift. Never in the sources.
+- The developer of an app only has to write `Package.swift`, their Swift and their Kotlin. The Android project, `AndroidApp`, next to `Package.swift`, belongs to the app and is kept in its repository: `deploy-android` creates it from `Plugin/DeployAndroid/Template/AndroidApp` when it is missing, and never changes it afterwards. See "The Android project".
+- What is built or generated stays in `.build`: `.build/gradle` for Gradle, `.build/Generated` for the imported Swift. Never in the sources, nor in `AndroidApp`.
 - Minimums: iOS 16 and its equivalents (in the Xcode project), Android 7. Android's is written in three places, to change together: `SalanganeApp.kt`, `Plugin/Android/Kotlin/build.gradle.kts` (`minSdk`) and `SwiftTask.kt` (`android24`).
 - The "Tablette DoReMi" emulator and the "iPad Tests DoReMi" simulator are also used by another app: do not stop them, and check that the example is in front before sending a gesture.
 
@@ -44,6 +43,19 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 - Plurals (`Plurals.swift`) follow the rules of ICU, the library Android's Foundation already contains (`_FoundationICU`), as on Apple's side: every language works, with no table to maintain. A `zero` written in the catalog is used in every language.
 - Typed keys (`Text(.sheetHint)`) are written by Xcode's own tool, `xcstringstool`, which `Plugin/AddOverrides` calls for the catalogs that have keys added by hand (`"extractionState" : "manual"`): only those need Xcode. Only the app's module has them, because only its catalogs reach the device. Without an Xcode project next to `Package.swift`, they are always written.
 - The Swift app lives as long as the process. Android can recreate the page (language, memory): the new one finds the same `Host`, and the numbers of the texts (`Texts`) must stay valid.
+
+## The Android project
+
+- `AndroidApp` is a single Gradle module: `build.gradle.kts` and `src` are next to `settings.gradle.kts`, without an `app` folder. It stays as small as possible, because an existing one is never updated: the logic, and every default value, go in `Plugin/Android/Gradle/`. A newer plugin must still build a project created by an older one: do not remove or rename what the template relies on (the two plugins, `@string/salangane_name`, `@style/Salangane`, `SwiftUIPage`, `salangane.dir`).
+- The identifier, the name, the version, the build number and the permissions come from `Package.swift`, read by the Gradle plugin on every build (`SwiftPackage.kt`). They are default values: what the project writes in `android { }` or in its manifest wins. Permissions are added to those of its manifest.
+- `AndroidApp/src/main/kotlin/MainActivity.kt` starts the app: it loads the Swift library, and the developer changes it as they like, before or after that. It is not created when `Sources/Android/Kotlin` already has a `MainActivity`. The manifest names it in full: a new identifier in `Package.swift` does not lose it.
+- The theme is in the Kotlin library, where the app can replace it.
+- The project has its own `gradlew`, copied from `Plugin/Android/Gradle`, for Android Studio and IntelliJ. `deploy-android` uses Salangane's: after an update of Salangane that needs a newer Gradle, change the address in the project's `gradle-wrapper.properties`.
+- The app's Kotlin stays in `Sources/Android/Kotlin`. What is written in `AndroidApp/src/main/kotlin` is built and imported too.
+- `AndroidApp/local.properties` stays outside the repository. The developer writes there where the Swift tools and the Android SDK are, and `deploy-android` adds where Salangane is (`salangane.dir`). Older apps have a `local.properties` next to `Package.swift`: if it is there, its lines are copied and come first. Without it, Gradle asks to run the command once.
+- `AndroidApp/gradle.properties` turns on Gradle's build cache and its configuration cache. Our own tasks (`buildSwift`, `importKotlin`) stay out of the build cache: what they write holds paths of this machine, and SwiftPM has its own.
+- Signing: `AndroidApp/keystore.properties`, outside the repository, is read by the template. Only the debug version is built today: `importKotlin` only knows that one.
+- `deploy-android` tells Gradle and Kotlin to keep their notes in `.build/gradle` (`--project-cache-dir`, `kotlin.project.persistent.dir`). Started another way, Gradle leaves `.gradle` in `AndroidApp`, and its reports in `AndroidApp/build` when it cannot read the project: its `.gitignore` ignores them.
 
 ## Tests
 
@@ -78,9 +90,12 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 - The command is in `Plugin/TestSalangane`, the tests in `Plugin/Tests`, a package of its own. The engine does not run on a Mac: our `CoreGraphics` hides Apple's there, and Foundation no longer builds.
 - `Common` only uses the public SwiftUI and Foundation, and runs on both sides.
 - `Engine` sees inside our modules, only on Android. `Bench` replaces Kotlin: texts of a known size (a letter is half its size wide), a clock moved by hand, and a reader of the list of drawings, to change together with `Renderer` and `Drawings.kt`. The first drawing is the background of the page.
-- `App` is a small app that tests itself on the device, through the real bridge and the real Kotlin, with Android's own `Instrumentation` and no library. It is built by the real `deploy-android`, and its difficult name is on purpose.
+- `App` is a small app (its `AndroidApp` is created again by every test, and not kept) that tests itself on the device, through the real bridge and the real Kotlin, with Android's own `Instrumentation` and no library. It is built by the real `deploy-android`, and its difficult name is on purpose.
 - `Tool` checks on the Mac what `deploy-android` writes. `Build.swift` builds a copy of `App` for real, changed between two builds: first build, nothing changed, Swift, Kotlin or a resource changed, mistakes, wrong options, debugging.
-- `References` holds Android's pictures: they only fit the emulator they were taken on. A picture is compared with iOS (places, then colors), and with its reference, almost without tolerance.
+- The app and the pictures are always tested on the same device, written in `TestDevice.swift` (1080x2400, 420 dots, Android API 37: the "Medium Phone" emulator). `test-salangane` finds it, starts it if needed and refuses another one; `--engine` takes any device. Changing it means looking at every picture again, then `--record`.
+- `Devices.swift` finds the devices and starts the emulators, for `deploy-android --emulator` and for the tests (a link in `Plugin/TestSalangane`). It never stops an emulator. The name is optional after `--device` and `--emulator`: without it, the first of the list. The `Android` target of Xcode uses `--emulator`.
+- The engine, Apple's side, `deploy-android`'s own tests and the whole app run at the same time. The app, the pictures and the builds follow each other: they share the device and the build folder of the Swift.
+- `References` holds Android's pictures: they only fit that device. A picture is compared with iOS (places, then colors), and with its reference, almost without tolerance.
 - The Gradle side of the coverage is in `Plugin/Tests/coverage.gradle` (JaCoCo 0.8.15).
 - In the tests, Swift's main queue is not the main thread: an observed change arrives after `await stage.settle()`.
 
@@ -118,7 +133,7 @@ Say it when it grows. Today: the code for older versions of Android than the dev
 - The root `Package.swift` states a macOS version, for the macros only: without it, they fail to link.
 - The Xcode project is in the JSON format (`Example.xcodeproj/project.xcproj`), without XcodeGen: change it in Xcode or by hand; it needs Xcode 27 or later. `Sources` is a synchronized folder there, with no group or reference: an added file is picked up by itself.
 - A new platform folder needs a `FOLDER_…` setting in that project, added to the `EXCLUDED_SOURCE_FILE_NAMES` of each SDK that does not want it, otherwise it gets compiled. No `INCLUDED_SOURCE_FILE_NAMES`: it takes precedence over exclusions, and would bring `iOSDevice` back on the simulator. A star does not cross subfolders: there is one series per level, up to four.
-- In Xcode, a package plugin started from the menu stays in the sandbox, where Gradle does not work: hence the `Android` target of the Xcode project, which calls `swift package … deploy-android --debug`. It does not receive Apple's settings (`pass-build-settings-in-environment`), which would mislead the build.
+- In Xcode, a package plugin started from the menu stays in the sandbox, where Gradle does not work: hence the `Android` target of the Xcode project, which calls `swift package … deploy-android --debug --emulator`. It does not receive Apple's settings (`pass-build-settings-in-environment`), which would mislead the build.
 - Run on the `Android` scheme debugs the Swift. Xcode believes it launches `~/Library/Caches/Salangane/debugger/app_process64`, the program every Android app runs in (a scheme understands `~` in this path, not `$(SRCROOT)`), and reads `.build/debugger/lldbinit`, which starts the relay `Plugin/DeployAndroid/Debugger/salangane_lldb.py` between LLDB and `lldb-server`. The scheme must keep "Launch automatically": with "Wait for the executable", Xcode stays on "Waiting to attach".
 - In Xcode, `po` and expressions do not work on Android: its LLDB refuses modules written by the Swift of swift.org. The variables panel and `v` do. LLDB would show our `State` the way it shows Apple's, and fail: `salangane_lldb.py` reads the current value itself, in the memory of `StateBox`. `value` must stay the first property of that class.
 - Android throws away what an app prints: `print_to_log` (`CJNI.c`) sends Swift's `print` to its log, under the name `Swift`, next to Kotlin's `println` (`System.out`). The relay reads these names only and passes them to Xcode's console, while the app runs: LLDB refuses text during a pause, so it waits for the next "go on".

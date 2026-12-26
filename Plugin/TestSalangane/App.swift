@@ -5,16 +5,17 @@ struct AndroidApp: Sendable {
     let root: URL, settings: Settings, device: String, coverage: Bool
     static let id = "io.github.frankois944.salangane.tests"
     private var app: URL { root.appending(path: "Plugin/Tests/App") }
-    private var project: URL { app.appending(path: ".build/gradle") }
+    /// Created by `deploy-android`, and not kept: this app must build with the template of today.
+    private var project: URL { app.appending(path: "AndroidApp") }
     /// What the device and Gradle wrote while they were running.
     var measured: URL { app.appending(path: ".build/measured", directoryHint: .isDirectory) }
     private var measures: [String] { ["-Psalangane.coverage=true", "--init-script", root.appending(path: "Plugin/Tests/coverage.gradle").path] }
 
     func run() throws -> (text: String, passed: Bool) {
-        try? FileManager.default.removeItem(at: measured)
+        for folder in [measured, project] { try? FileManager.default.removeItem(at: folder) }
         let built = try deploy(app, ["--build-only"] + (coverage ? ["--"] + measures : []), settings)
         guard built.status == 0 else { return (built.text.split(separator: "\n").filter { $0.contains("error:") || $0.hasPrefix("e: ") || $0.hasPrefix("> ") && !$0.hasPrefix("> Task") }.prefix(20).joined(separator: "\n"), false) }
-        try adb("install", "-r", "-d", project.appending(path: "app/build/outputs/apk/debug/app-debug.apk").path)
+        try adb("install", "-r", "-d", app.appending(path: ".build/gradle/build/outputs/apk/debug/AndroidApp-debug.apk").path)
         let result = try start(settings.adb, ["-s", device, "shell", "am", "instrument", "-r", "-w", "-e", "coverage", "\(coverage)", "\(Self.id)/.AppTests"])
         // One line per test, then the sum.
         let lines = result.text.split(whereSeparator: \.isNewline).compactMap { line in line.range(of: "salangane=").map { String(line[$0.upperBound...]) } }
@@ -42,7 +43,7 @@ struct AndroidApp: Sendable {
 
     /// The lines of the Kotlin and of the Gradle tasks, by file.
     func kotlin() throws -> [(name: String, covered: Int, count: Int)] {
-        let result = try start(root.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", project.path, "-q", ":app:coverageReport", "-Psalangane.measured=\(measured.path)"] + measures, settings.environment)
+        let result = try start(root.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", project.path, "--project-cache-dir", app.appending(path: ".build/gradle/cache").path, "-q", ":coverageReport", "-Psalangane.measured=\(measured.path)"] + measures, settings.environment)
         guard result.status == 0 else { throw Failure("The coverage of the Kotlin is not readable\n\(result.text.suffix(800))") }
         return try ["kotlin", "gradle"].flatMap { name -> [(name: String, covered: Int, count: Int)] in
             let file = measured.appending(path: "\(name).xml")

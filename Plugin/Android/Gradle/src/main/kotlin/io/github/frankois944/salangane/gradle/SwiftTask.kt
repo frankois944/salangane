@@ -23,7 +23,7 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
     @get:Input abstract val coverage: Property<Boolean>
 
     protected fun tool(name: String): File {
-        if (tools.get().isEmpty()) throw GradleException("Say where the Swift tools are: swift.tools in local.properties, or SWIFT_ANDROID_TOOLS")
+        if (tools.get().isEmpty()) throw GradleException("Say where the Swift tools are: swift.tools in AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS")
         return File(tools.get(), name).also { if (!it.exists()) throw GradleException("$it is missing") }
     }
     @get:Internal protected val caches get() = File(System.getProperty("user.home"), "Library/Caches/Salangane")

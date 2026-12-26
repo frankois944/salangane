@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import Tool
 
+/// This repository, which holds the template.
+private let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../..").standardizedFileURL
+
 /// A package in a folder of its own, deleted at the end.
 private final class Trial {
     let folder = FileManager.default.temporaryDirectory.appending(path: "salangane-tool-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -13,17 +16,17 @@ private final class Trial {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: file, atomically: true, encoding: .utf8)
     }
-    func read(_ path: String) throws -> String { try String(contentsOf: folder.appending(path: ".build/gradle").appending(path: path), encoding: .utf8) }
-    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: ".build/gradle").appending(path: path).path) }
+    func read(_ path: String) throws -> String { try String(contentsOf: folder.appending(path: "AndroidApp").appending(path: path), encoding: .utf8) }
+    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: "AndroidApp").appending(path: path).path) }
 
     /// What `swift package dump-package` answers, reduced to what is read.
-    func project(kind: String = "dynamic", path: String? = nil, _ defines: [String]) throws -> AndroidProject {
+    func project(kind: String = "dynamic", library: String = "Lib", path: String? = nil, salangane: URL = repository, _ defines: [String]) throws -> AndroidProject {
         let settings = defines.map { ["kind": ["define": ["_0": $0]]] } + [["kind": [:]]]
         var target: [String: Any] = ["name": "App", "settings": settings]
         target["path"] = path
-        let manifest: [String: Any] = ["products": [["name": "Tool", "targets": ["Other"], "type": ["executable": NSNull()]], ["name": "Lib", "targets": ["App"], "type": ["library": [kind]]]],
+        let manifest: [String: Any] = ["products": [["name": "Tool", "targets": ["Other"], "type": ["executable": NSNull()]], ["name": library, "targets": ["App"], "type": ["library": [kind]]]],
                                        "targets": [["name": "Other", "settings": []], target]]
-        return try AndroidProject(package: folder, salangane: URL(filePath: "/a \"$b\""), description: String(decoding: JSONSerialization.data(withJSONObject: manifest), as: UTF8.self))
+        return try AndroidProject(package: folder, salangane: salangane, description: String(decoding: JSONSerialization.data(withJSONObject: manifest), as: UTF8.self))
     }
 }
 
@@ -47,76 +50,200 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         #expect(message { _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]) } == "")
     }
 
-    @Test func defaultValues() throws {
-        let trial = try Trial()
-        let folder = try trial.project(["ANDROID_ID=a.b"]).write()
-        #expect(folder.path == trial.folder.appending(path: ".build/gradle").path)
-        #expect(try trial.read("app/src/main/res/values/salangane.xml").contains(">Lib<"))
-        let build = try trial.read("app/build.gradle.kts")
-        #expect(build.contains("versionCode = 1\n") && build.contains("versionName = \"1.0\"") && build.contains("applicationId = \"a.b\"") && build.contains("namespace = \"a.b\""))
-        #expect(try !trial.read("app/src/main/AndroidManifest.xml").contains("uses-permission"))
-        #expect(try trial.read("app/src/main/kotlin/MainActivity.kt").contains("package a.b\n") && trial.read("app/src/main/kotlin/MainActivity.kt").contains("SwiftUIPage(\"Lib\")"))
-        #expect(!trial.exists("local.properties"))
-        #expect(try trial.read("gradle.properties").contains("salangane.package=\(trial.folder.path)\n") || trial.read("gradle.properties").contains("salangane.package=\(trial.folder.path)"))
-        for theme in ["values", "values-night"] { #expect(trial.exists("app/src/main/res/\(theme)/theme.xml")) }
+    @Test func createsTheProjectOnce() throws {
+        let trial = try Trial(), project = try trial.project(["ANDROID_ID=a.b"])
+        #expect(project.folder.path == trial.folder.appending(path: "AndroidApp").path && project.output.path == trial.folder.appending(path: ".build/gradle/build").path)
+        #expect(try project.prepare())
+        // Every file of the template, as it is: a file forgotten in the list would be missing from every new app.
+        let template = repository.appending(path: "Plugin/DeployAndroid/Template/AndroidApp")
+        let names = try FileManager.default.subpathsOfDirectory(atPath: template.path).filter { !$0.hasSuffix(".DS_Store") && !["src", "src/main", "src/main/kotlin"].contains($0) }
+        #expect(names.count == 6)
+        for name in names { #expect(try trial.exists(name) && trial.read(name) == String(contentsOf: template.appending(path: name), encoding: .utf8).replacing("SALANGANE_ID", with: "a.b").replacing("SALANGANE_LIBRARY", with: "Lib"), "\(name)") }
+        #expect(try trial.read("src/main/AndroidManifest.xml").contains("\"a.b.MainActivity\""))
+        let page = try trial.read("src/main/kotlin/MainActivity.kt")
+        #expect(page.contains("package a.b\n") && page.contains("SwiftUIPage(\"Lib\")"))
+        // Android Studio and IntelliJ start Gradle with it.
+        #expect(FileManager.default.isExecutableFile(atPath: project.folder.appending(path: "gradlew").path) && trial.exists("gradle/wrapper/gradle-wrapper.jar") && trial.exists("gradle/wrapper/gradle-wrapper.properties"))
+        // From then on, it belongs to the app: neither changed nor completed.
+        try trial.put("AndroidApp/build.gradle.kts", "// mine")
+        try FileManager.default.removeItem(at: trial.folder.appending(path: "AndroidApp/.gitignore"))
+        #expect(try !project.prepare())
+        #expect(try trial.read("build.gradle.kts") == "// mine" && !trial.exists(".gitignore"))
     }
 
-    @Test func namesThatNeedCare() throws {
+    /// Two pages with the same name would not build.
+    @Test(arguments: ["pages/MainActivity.kt", "MainActivity.java"]) func theAppsOwnPage(_ path: String) throws {
         let trial = try Trial()
-        func label(_ name: String) throws -> String {
-            _ = try trial.project(["ANDROID_ID=a.b", "ANDROID_NAME=\(name)"]).write()
-            let text = try trial.read("app/src/main/res/values/salangane.xml")
-            // Android would refuse a file that is not XML.
-            _ = try XMLDocument(xmlString: text)
-            return String(text.split(separator: "salangane_name\">")[1].split(separator: "</string>")[0])
-        }
-        #expect(try label("L'app") == "L\\'app")
-        #expect(try label("A & <b>") == "A &amp; &lt;b&gt;")
-        #expect(try label("\"a\"") == "\\&quot;a\\&quot;")
-        #expect(try label("@home") == "\\@home")
-        #expect(try label("?") == "\\?")
-        #expect(try label("a\\b") == "a\\\\b")
-        // An "=" belongs to the value.
-        #expect(try label("a=b") == "a=b")
-        // Kotlin would read a variable.
-        #expect(try trial.read("settings.gradle.kts").contains("includeBuild(\"/a \\\"\\$b\\\"/Plugin/Android/Gradle\")"))
+        try trial.put("Sources/App/Android/Kotlin/\(path)")
+        _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]).prepare()
+        #expect(!trial.exists("src/main/kotlin/MainActivity.kt") && trial.exists("src/main/AndroidManifest.xml"))
     }
 
-    @Test func versionsAndPermissions() throws {
+    @Test func aLibraryNameThatNeedsCare() throws {
         let trial = try Trial()
-        _ = try trial.project(["ANDROID_ID=a.b", "ANDROID_VERSION=2 $x", "ANDROID_BUILD=12", "ANDROID_PERMISSION=INTERNET", "ANDROID_PERMISSION=com.other.PERMISSION", "KOTLIN_IMPORT=app"]).write()
-        let build = try trial.read("app/build.gradle.kts"), manifest = try trial.read("app/src/main/AndroidManifest.xml")
-        #expect(build.contains("versionCode = 12") && build.contains("versionName = \"2 \\$x\""))
-        let names = try XMLDocument(xmlString: manifest).nodes(forXPath: "//uses-permission/@android:name").compactMap(\.stringValue)
-        #expect(names == ["android.permission.INTERNET", "com.other.PERMISSION"])
+        _ = try trial.project(library: "A$b\"", ["ANDROID_ID=a.b"]).prepare()
+        #expect(try trial.read("src/main/kotlin/MainActivity.kt").contains("SwiftUIPage(\"A\\$b\\\"\")"))
     }
 
-    @Test func theAppsOwnPage() throws {
+    @Test func aProjectWrittenByHandIsKept() throws {
         let trial = try Trial()
-        _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]).write()
-        #expect(trial.exists("app/src/main/kotlin/MainActivity.kt"))
-        try trial.put("Sources/App/Android/Kotlin/pages/MainActivity.kt")
-        _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]).write()
-        #expect(!trial.exists("app/src/main/kotlin/MainActivity.kt"))
+        try trial.put("AndroidApp/settings.gradle", "// mine")
+        #expect(try !trial.project(["ANDROID_ID=a.b"]).prepare())
+        #expect(!trial.exists("settings.gradle.kts") && trial.exists("local.properties"))
     }
 
-    /// Gradle starts again for a file that is newer, even if it says the same thing.
-    @Test func anIdenticalFileIsNotRewritten() throws {
+    /// Stopped in the middle, or a file added before the first build.
+    @Test func anUnfinishedProjectIsCompleted() throws {
         let trial = try Trial()
-        func date(_ path: String) throws -> Date? { try FileManager.default.attributesOfItem(atPath: trial.folder.appending(path: ".build/gradle/\(path)").path)[.modificationDate] as? Date }
-        try trial.put("local.properties", "sdk.dir=/sdk\n")
-        _ = try trial.project(["ANDROID_ID=a.b"]).write()
-        #expect(try trial.read("local.properties") == "sdk.dir=/sdk\n")
-        let before = try ["settings.gradle.kts", "app/build.gradle.kts", "local.properties"].map(date)
+        try trial.put("AndroidApp/build.gradle.kts", "// mine")
+        #expect(try trial.project(["ANDROID_ID=a.b"]).prepare())
+        #expect(try trial.read("build.gradle.kts") == "// mine" && trial.exists("settings.gradle.kts"))
+    }
+
+    @Test func theProjectThatUsedToBeGeneratedGoesAway() throws {
+        let trial = try Trial(), project = try trial.project(["ANDROID_ID=a.b"])
+        func isThere(_ path: String) -> Bool { FileManager.default.fileExists(atPath: trial.folder.appending(path: path).path) }
+        try trial.put(".build/gradle/settings.gradle.kts")
+        try trial.put(".build/gradle/app/build.gradle.kts")
+        _ = try project.prepare()
+        #expect(!isThere(".build/gradle"))
+        // What is built now stays.
+        try trial.put(".build/gradle/build/debugger.json")
+        _ = try project.prepare()
+        #expect(isThere(".build/gradle/build/debugger.json"))
+    }
+
+    @Test func whereThingsAreOnThisMachine() throws {
+        let trial = try Trial(), project = try trial.project(["ANDROID_ID=a.b"]), here = "salangane.dir=\(repository.path)\n"
+        func date() throws -> Date? { try FileManager.default.attributesOfItem(atPath: trial.folder.appending(path: "AndroidApp/local.properties").path)[.modificationDate] as? Date }
+        try trial.put("local.properties", "sdk.dir=/sdk\nswift.tools=/tools\n")
+        _ = try project.prepare()
+        #expect(try trial.read("local.properties") == "sdk.dir=/sdk\nswift.tools=/tools\n" + here)
+        // Gradle starts again for a file that is newer, even if it says the same thing.
+        let before = try date()
         Thread.sleep(forTimeInterval: 0.05)
-        _ = try trial.project(["ANDROID_ID=a.b"]).write()
-        #expect(try ["settings.gradle.kts", "app/build.gradle.kts", "local.properties"].map(date) == before)
-        _ = try trial.project(["ANDROID_ID=a.c"]).write()
-        #expect(try date("app/build.gradle.kts") != before[1] && date("settings.gradle.kts") == before[0])
-        // Deleted by the developer: it must not stay there.
+        _ = try project.prepare()
+        #expect(try date() == before)
+        // What someone added there stays; what comes from the package follows it.
+        try trial.put("AndroidApp/local.properties", "# mine\nmy.key = 1\nsdk.dir = /old\nswift.tools=/old\nsalangane.dir=/old\n")
+        try trial.put("local.properties", "sdk.dir=/new\n")
+        _ = try project.prepare()
+        #expect(try trial.read("local.properties") == "# mine\nmy.key = 1\nswift.tools=/old\nsdk.dir=/new\n" + here)
+        // An app without that older file keeps everything in the project.
         try FileManager.default.removeItem(at: trial.folder.appending(path: "local.properties"))
-        _ = try trial.project(["ANDROID_ID=a.c"]).write()
-        #expect(!trial.exists("local.properties"))
+        try trial.put("AndroidApp/local.properties", "sdk.dir=/mine\nswift.tools=/mine\n")
+        _ = try project.prepare()
+        #expect(try trial.read("local.properties") == "sdk.dir=/mine\nswift.tools=/mine\n" + here)
+    }
+
+    /// Java reads "\" in its own way in this file.
+    @Test func aFolderWithABackslash() throws {
+        let trial = try Trial()
+        try trial.put("AndroidApp/settings.gradle.kts")
+        _ = try trial.project(salangane: URL(filePath: "/a\\b $c"), ["ANDROID_ID=a.b"]).prepare()
+        #expect(try trial.read("local.properties") == "salangane.dir=/a\\\\b $c\n")
+    }
+}
+
+/// An Android SDK made of two small scripts: `adb` answers what is written in files, and `emulator` notes how it was started.
+private final class FakeSDK {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "salangane-sdk-\(UUID().uuidString)", directoryHint: .isDirectory)
+    var devices: Devices { Devices(sdk: folder, emulators: folder.appending(path: "avd"), patience: 2) }
+    var log: URL { folder.appending(path: "logs/emulator.log") }
+    init(devices: String = "", emulators: String = "", start: String = "sleep 5", booted: Bool = true) throws {
+        try put("devices", "List of devices attached\n" + devices)
+        try put("emulators", emulators)
+        if booted { try put("booted", "1\n") }
+        try script("platform-tools/adb", """
+            case "$*" in
+              devices) cat "$sdk/devices" ;;
+              *"getprop sys.boot_completed") cat "$sdk/booted" ;;
+              "-s emulator-5554 emu avd name") printf 'Phone\\r\\nOK\\r\\n' ;;
+              *) exit 1 ;;
+            esac
+            """)
+        try script("emulator/emulator", """
+            if [ "$1" = -list-avds ]; then cat "$sdk/emulators"; exit; fi
+            echo "$*" > "$sdk/started"
+            \(start)
+            """)
+    }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+    func put(_ path: String, _ text: String) throws {
+        let file = folder.appending(path: path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+    private func script(_ path: String, _ text: String) throws {
+        try put(path, "#!/bin/sh\nsdk='\(folder.path)'\n\(text)\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.appending(path: path).path)
+    }
+    /// It runs on its own: what it notes arrives a little later.
+    func started() -> String? {
+        for _ in 0..<40 { if let text = try? String(contentsOf: folder.appending(path: "started"), encoding: .utf8), !text.isEmpty { return text.trimmingCharacters(in: .newlines) }; Thread.sleep(forTimeInterval: 0.05) }
+        return nil
+    }
+}
+
+@Suite struct DeviceTests {
+    @Test func whatIsAskedFor() throws {
+        func read(_ text: String) throws -> (Devices.Request?, [String]) { var arguments = text.split(separator: " ").map(String.init); let request = try Devices.request(from: &arguments); return (request, arguments) }
+        for (text, request, others) in [("", nil, []), ("--debug", nil, ["--debug"]), ("--device", .device(nil), []), ("--device abc", .device("abc"), []), ("--emulator --debug", .emulator(nil), ["--debug"]),
+                                        ("--debug --emulator Phone x", .emulator("Phone"), ["--debug", "x"]), ("--emulator=Phone x", .emulator("Phone"), ["x"])] as [(String, Devices.Request?, [String])] {
+            let result = try read(text)
+            #expect(result.0 == request && result.1 == others, "\(text)")
+        }
+        for text in ["--device --emulator", "--device a --device b"] { #expect(message { _ = try read(text) }.contains("Choose one device"), "\(text)") }
+    }
+
+    @Test func theFirstDeviceThatIsReady() throws {
+        let sdk = try FakeSDK(devices: "emulator-5554\toffline\nabc\tdevice\ndef\tdevice\n", emulators: "Phone\n")
+        for request in [Devices.Request.device(nil), .emulator(nil)] { let choice = try sdk.devices.choose(request, log: sdk.log); #expect(choice.device == "abc" && choice.start == nil); try sdk.devices.wait(for: choice) }
+        #expect(try sdk.devices.choose(.device("def"), log: sdk.log).device == "def")
+        #expect(message { _ = try sdk.devices.choose(.device("ghi"), log: sdk.log) }.contains("ghi is not ready. Ready devices:\n  abc\n  def"))
+    }
+
+    @Test func nothingStartsUnlessAsked() throws {
+        let sdk = try FakeSDK(emulators: "Phone\n")
+        #expect(message { _ = try sdk.devices.choose(.device(nil), log: sdk.log) }.contains("--emulator"))
+        #expect(message { _ = try sdk.devices.choose(.device("Phone"), log: sdk.log) }.contains("Phone is not ready. Ready devices:\n  none"))
+        #expect(!FileManager.default.fileExists(atPath: sdk.folder.appending(path: "started").path))
+    }
+
+    @Test func startsTheFirstOne() throws {
+        let sdk = try FakeSDK(emulators: "INFO | a message\nPhone\nTablet\n"), choice = try sdk.devices.choose(.emulator(nil), log: sdk.log)
+        #expect(choice.device == "emulator-5554" && choice.start != nil)
+        #expect(sdk.started() == "-avd Phone -port 5554")
+        try sdk.devices.wait(for: choice)
+    }
+
+    @Test func startsTheOneThatIsNamed() throws {
+        // Another one is open: it keeps its port, and is left alone.
+        let sdk = try FakeSDK(devices: "emulator-5554\tdevice\n", emulators: "Phone\nTablet\n")
+        let open = try sdk.devices.choose(.emulator("Phone"), log: sdk.log)
+        #expect(open.device == "emulator-5554" && open.start == nil)
+        #expect(try sdk.devices.choose(.emulator("Tablet"), log: sdk.log).device == "emulator-5556")
+        #expect(sdk.started() == "-avd Tablet -port 5556")
+        #expect(message { _ = try sdk.devices.choose(.emulator("Watch"), log: sdk.log) }.contains("Watch is not an emulator of this Mac. Emulators:\n  Phone\n  Tablet"))
+    }
+
+    @Test func oneThatIsStartingIsWaitedFor() throws {
+        let sdk = try FakeSDK(devices: "emulator-5560\toffline\n", emulators: "Phone\n", booted: false), choice = try sdk.devices.choose(.emulator(nil), log: sdk.log)
+        #expect(choice.device == "emulator-5560" && choice.start == nil)
+        #expect(message { try sdk.devices.wait(for: choice) }.contains("emulator-5560 did not finish starting in 2 seconds"))
+    }
+
+    @Test func whatPreventsItIsSaid() throws {
+        #expect(message { let sdk = try FakeSDK(); _ = try sdk.devices.choose(.emulator(nil), log: sdk.log) }.contains("has no Android emulator"))
+        let broken = try FakeSDK(emulators: "Phone\n", start: "echo no space left; exit 1", booted: false), choice = try broken.devices.choose(.emulator(nil), log: broken.log)
+        #expect(message { try broken.devices.wait(for: choice) }.contains("stopped before it was ready:\nno space left"))
+        let full = try FakeSDK(devices: stride(from: 5554, through: 5682, by: 2).map { "emulator-\($0)\tdevice\n" }.joined(), emulators: "Tablet\n")
+        #expect(message { _ = try full.devices.choose(.emulator("Tablet"), log: full.log) }.contains("Too many emulators"))
+        let bare = try FakeSDK()
+        try FileManager.default.removeItem(at: bare.folder.appending(path: "emulator"))
+        #expect(message { _ = try bare.devices.choose(.emulator(nil), log: bare.log) }.contains("emulator/emulator is missing"))
+        try FileManager.default.removeItem(at: bare.folder.appending(path: "devices"))
+        #expect(message { _ = try bare.devices.choose(.device(nil), log: bare.log) }.contains("adb failed"))
     }
 }
 
@@ -143,8 +270,7 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
     }
     /// The template is what every app receives: the test app and the example must have it.
     @Test func theAppsOfTheRepositoryAreUpToDate() throws {
-        let root = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../..").standardizedFileURL
-        let template = try String(contentsOf: root.appending(path: "Plugin/DeployAndroid/Template/Extensions.swift"), encoding: .utf8)
-        for app in ["Example", "Plugin/Tests/App"] { #expect(try updated(String(contentsOf: root.appending(path: "\(app)/Package.swift"), encoding: .utf8), template) == nil, "\(app)") }
+        let template = try String(contentsOf: repository.appending(path: "Plugin/DeployAndroid/Template/Extensions.swift"), encoding: .utf8)
+        for app in ["Example", "Plugin/Tests/App"] { #expect(try updated(String(contentsOf: repository.appending(path: "\(app)/Package.swift"), encoding: .utf8), template) == nil, "\(app)") }
     }
 }

@@ -17,7 +17,7 @@ struct TestSalangane: CommandPlugin {
           --pictures            only the screens of the example, compared between an iPhone and Android
           --record              keeps the pictures of today as the reference for Android
           --coverage            also says how many lines of our Swift, Kotlin and Gradle code the Android tests go through
-          --device <name>       the Android device, as "adb devices" names it; not needed if there is only one
+          --device <name>       the Android device, as "adb devices" names it; otherwise the emulator of the tests, started if needed
           --simulator <name>    the iPhone simulator; otherwise an open one, or the last of the list
         """
 
@@ -36,7 +36,7 @@ struct TestSalangane: CommandPlugin {
         let root = context.package.directoryURL, tests = root.appending(path: "Plugin/Tests")
         try checkSandbox(root)
         // Before building: no point in waiting to learn that there is no device.
-        let android = onlyApple ? nil : try Android(tests: tests, settings: Settings(root), device: device, coverage: coverage)
+        let android = onlyApple ? nil : try Android(tests: tests, settings: Settings(root), device: device, anyDevice: onlyEngine, coverage: coverage)
         let app = android.map { AndroidApp(root: root, settings: $0.settings, device: $0.device, coverage: coverage) }
         let build = app.map { BuildScenarios(root: root, settings: $0.settings, device: $0.device, measured: coverage ? $0.measured : nil) }, tool = ToolTests(root: root)
         let apple = onlyAndroid || onlyEngine || onlyBuild ? nil : try Apple(tests: tests, simulator: simulator)
@@ -45,20 +45,23 @@ struct TestSalangane: CommandPlugin {
 
         async let first = report("Android", onlyBuild || onlyPictures ? nil : android)
         async let second = report("Apple", onlyPictures ? nil : apple)
+        // Only on the Mac, in a package of its own: nothing to share.
+        async let fourth = report("deploy-android", onlyApple || onlyEngine || onlyPictures ? nil : tool)
         // One after the other: they use the same device and the same build folder.
-        async let third = report("Android, whole app", onlyApple || onlyEngine ? nil : Whole(tool: onlyPictures ? nil : tool, app: onlyBuild || onlyPictures ? nil : app, pictures: pictures, build: onlyPictures ? nil : build))
-        let passed = await [first, second, third]
+        async let third = report("Android, whole app", onlyApple || onlyEngine ? nil : Whole(app: onlyBuild || onlyPictures ? nil : app, pictures: pictures, build: onlyPictures ? nil : build))
+        let passed = await [first, second, third, fourth]
         if coverage, !passed.contains(false), let android { print(try android.measure(sources: root.appending(path: "Plugin/Sources").path, root: root, app: onlyEngine ? nil : app, tool: tool)) }
         guard !passed.contains(false) else { throw Failure("Some tests failed") }
     }
 
     private func report(_ side: String, _ tests: (any Side)?) async -> Bool {
         guard let tests else { return true }
+        let start = Date.now
         // On a thread of its own: it waits for other programs.
         let (text, passed): (String, Bool) = await withCheckedContinuation { continuation in
             Thread.detachNewThread { do { continuation.resume(returning: try tests.run()) } catch { continuation.resume(returning: ("\(error)", false)) } }
         }
-        print("\(side): \(passed ? "passed" : "FAILED")\n\(text)\n")
+        print("\(side): \(passed ? "passed" : "FAILED"), in \(Int(Date.now.timeIntervalSince(start))) seconds\n\(text)\n")
         return passed
     }
 
@@ -74,10 +77,15 @@ protocol Side: Sendable { func run() throws -> (text: String, passed: Bool) }
 
 /// Everything that goes through `deploy-android`.
 struct Whole: Side {
-    let tool: ToolTests?, app: AndroidApp?, pictures: Pictures?, build: BuildScenarios?
+    let app: AndroidApp?, pictures: Pictures?, build: BuildScenarios?
     func run() throws -> (text: String, passed: Bool) {
-        let results = try [tool?.run(), app?.run(), pictures?.run(), build?.run()].compactMap { $0 }
-        return (results.map(\.text).joined(separator: "\n"), results.allSatisfy(\.passed))
+        var texts: [String] = [], passed = true
+        for part in [app?.run, pictures?.run, build?.run].compactMap({ $0 }) {
+            let start = Date.now, result = try part()
+            texts.append("\(result.text), in \(Int(Date.now.timeIntervalSince(start))) seconds")
+            passed = passed && result.passed
+        }
+        return (texts.joined(separator: "\n"), passed)
     }
 }
 
@@ -89,11 +97,11 @@ struct Settings: Sendable {
     var environment: [String: String] { ["SWIFT_ANDROID_TOOLS": tools.path, "ANDROID_HOME": adb.deletingLastPathComponent().deletingLastPathComponent().path] }
 
     init(_ root: URL) throws {
-        let files = ["local.properties", "Example/local.properties"].compactMap { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
+        let files = ["local.properties", "Example/AndroidApp/local.properties"].compactMap { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
         let lines = files.flatMap { $0.split(whereSeparator: \.isNewline) }, environment = ProcessInfo.processInfo.environment
         func written(_ name: String) -> String? { lines.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) } }
-        guard let tools = environment["SWIFT_ANDROID_TOOLS"] ?? written("swift.tools") else { throw Failure("Say where the Swift tools are: swift.tools in Example/local.properties, or SWIFT_ANDROID_TOOLS") }
-        guard let sdk = written("sdk.dir") ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in Example/local.properties") }
+        guard let tools = environment["SWIFT_ANDROID_TOOLS"] ?? written("swift.tools") else { throw Failure("Say where the Swift tools are: swift.tools in Example/AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS") }
+        guard let sdk = written("sdk.dir") ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in Example/AndroidApp/local.properties") }
         (self.tools, adb) = (URL(filePath: tools), URL(filePath: sdk).appending(path: "platform-tools/adb"))
         for file in [self.tools, adb] where !FileManager.default.fileExists(atPath: file.path) { throw Failure("\(file.path) is missing") }
     }
@@ -110,13 +118,14 @@ struct Android: Side {
     private var products: URL { scratch.appending(path: "out/Products/Debug-android-aarch64") }
     private var profiles: URL { scratch.appending(path: "profiles") }
 
-    init(tests: URL, settings: Settings, device wanted: String?, coverage: Bool) throws {
+    init(tests: URL, settings: Settings, device wanted: String?, anyDevice: Bool, coverage: Bool) throws {
         (self.tests, self.settings, self.coverage) = (tests, settings, coverage)
-        let lines = try start(settings.adb, ["devices"]).text.split(whereSeparator: \.isNewline)
-        let ready = lines.compactMap { line in let parts = line.split(separator: "\t"); return parts.count == 2 && parts[1] == "device" ? String(parts[0]) : nil }
-        if let wanted, !ready.contains(wanted) { throw Failure("\(wanted) is not ready") }
-        guard wanted != nil || ready.count == 1 else { throw Failure(ready.isEmpty ? "No Android device ready: plug one in, or open an emulator" : "Several devices: choose one with --device\n\(ready.joined(separator: "\n"))") }
-        device = wanted ?? ready[0]
+        let devices = Devices(sdk: settings.adb.deletingLastPathComponent().deletingLastPathComponent())
+        let choice = try TestDevice.choose(wanted, among: devices, any: anyDevice, log: tests.appending(path: ".build/emulator.log"))
+        try devices.wait(for: choice)
+        device = choice.device
+        // Seen once it runs: the name of an emulator says nothing of its screen.
+        if !anyDevice, let gap = try TestDevice.gap(device, settings.adb) { throw Failure("\(device) is not the device of the tests: \(gap). \(TestDevice.advice)") }
     }
 
     func run() throws -> (text: String, passed: Bool) {

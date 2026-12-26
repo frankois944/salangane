@@ -1,9 +1,14 @@
 import Foundation
 
-/// The app's Gradle project, written from `Package.swift` into `.build/gradle`. Nobody has to edit it: it is rewritten every time.
+/// The app's Android project, in `AndroidApp`, next to `Package.swift`. It belongs to the app: created from a template when it is missing, and never changed afterwards.
+///
+/// Only its `local.properties` is completed every time: it says where things are on this machine, and stays outside the repository.
 struct AndroidProject {
-    private let package: URL, salangane: URL, kotlin: URL
-    private let library: String, id: String, name: String, version: String, build: String, permissions: [String]
+    private let package: URL, salangane: URL, kotlin: URL, library: String, id: String
+    /// The Gradle project.
+    var folder: URL { package.appending(path: "AndroidApp", directoryHint: .isDirectory) }
+    /// Where Gradle puts what it builds: Salangane's Gradle plugin says the same.
+    var output: URL { package.appending(path: ".build/gradle/build", directoryHint: .isDirectory) }
 
     /// `description` is the answer of `swift package dump-package`: plugins themselves do not see the settings of a target.
     init(package: URL, salangane: URL, description: String) throws {
@@ -18,127 +23,69 @@ struct AndroidProject {
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(description.utf8))
         guard let product = manifest.products.first(where: { $0.type.library == ["dynamic"] }) else { throw Failure("Package.swift has no library of type .dynamic: it is the one Android opens") }
         let library = product.name, app = manifest.targets.first { product.targets.contains($0.name) }
-        let defines = manifest.targets.flatMap(\.settings).compactMap(\.kind.define?._0)
-        func values(_ key: String) -> [String] { defines.filter { $0.hasPrefix("ANDROID_\(key)=") }.map { String($0.dropFirst("ANDROID_\(key)=".count)) } }
-        guard let id = values("ID").first else { throw Failure("Package.swift does not describe the Android app: add to the \"\(library)\" target\n\n    androidSettings: .init(id: \"com.example.app\", name: \"My app\", version: \"1.0\", build: 1)") }
+        let ids = manifest.targets.flatMap(\.settings).compactMap(\.kind.define?._0).filter { $0.hasPrefix("ANDROID_ID=") }
+        guard let id = ids.first?.dropFirst("ANDROID_ID=".count) else { throw Failure("Package.swift does not describe the Android app: add to the \"\(library)\" target\n\n    androidSettings: .init(id: \"com.example.app\", name: \"My app\", version: \"1.0\", build: 1)") }
         // Android rejects the others, with an error that does not say where it comes from.
         guard id.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil else { throw Failure("\"\(id)\" is not an Android identifier: letters, digits and at least one dot, like com.example.app") }
-        (self.package, self.salangane, self.library, self.id) = (package, salangane, library, id)
+        (self.package, self.salangane, self.library, self.id) = (package, salangane, library, String(id))
         let sources = package.appending(path: app?.path ?? "Sources/\(library)")
         kotlin = sources.appending(path: "Android/Kotlin")
-        // Its former place: without this message, the app's Kotlin would be silently ignored.
+        // The former place of the Kotlin: without this message, it would be silently ignored.
         if FileManager.default.fileExists(atPath: sources.appending(path: "Kotlin").path), !FileManager.default.fileExists(atPath: kotlin.path) {
             throw Failure("The Kotlin of the app now goes in the Android folder: move \(sources.path)/Kotlin to \(sources.path)/Android")
         }
-        (name, version, build, permissions) = (values("NAME").first ?? library, values("VERSION").first ?? "1.0", values("BUILD").first ?? "1", values("PERMISSION"))
     }
 
-    /// Writes the project, and returns its folder.
-    func write() throws -> URL {
-        let project = package.appending(path: ".build/gradle", directoryHint: .isDirectory)
-        func put(_ path: String, _ text: String?) throws {
-            let file = project.appending(path: path)
-            guard let text else { try? FileManager.default.removeItem(at: file); return }
-            // Rewriting an identical file would make Gradle start again.
-            if (try? String(contentsOf: file, encoding: .utf8)) == text { return }
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try text.write(to: file, atomically: true, encoding: .utf8)
-        }
-        try put("settings.gradle.kts", """
-            pluginManagement {
-                includeBuild(\(quoted(salangane.appending(path: "Plugin/Android/Gradle").path)))
-                repositories { google(); mavenCentral(); gradlePluginPortal() }
+    /// Creates what is missing, and says whether the project is new.
+    func prepare() throws -> Bool {
+        let files = FileManager.default
+        // The project that used to be generated there: someone could believe it still counts.
+        let former = package.appending(path: ".build/gradle")
+        if files.fileExists(atPath: former.appending(path: "settings.gradle.kts").path) { try files.removeItem(at: former) }
+
+        let isNew = !["settings.gradle.kts", "settings.gradle"].contains { files.fileExists(atPath: folder.appending(path: $0).path) }
+        if isNew {
+            let template = salangane.appending(path: "Plugin/DeployAndroid/Template/AndroidApp")
+            func put(_ path: String, _ write: (URL) throws -> Void) throws {
+                let file = folder.appending(path: path)
+                if files.fileExists(atPath: file.path) { return }
+                try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try write(file)
             }
-            plugins { id("io.github.frankois944.salangane.settings") }
-            rootProject.name = \(quoted(library))
-            include(":app")
-
-            """)
-        try put("gradle.properties", """
-            org.gradle.jvmargs=-Xmx3g
-            org.gradle.configuration-cache=true
-            android.useAndroidX=true
-            salangane.package=\(package.path)
-
-            """)
-        // Specific to each machine, next to `Package.swift` and outside the repository.
-        try put("local.properties", try? String(contentsOf: package.appending(path: "local.properties"), encoding: .utf8))
-        try put("app/build.gradle.kts", """
-            plugins { id("io.github.frankois944.salangane") }
-
-            android {
-                namespace = \(quoted(id))
-                defaultConfig {
-                    applicationId = \(quoted(id))
-                    versionCode = \(build)
-                    versionName = \(quoted(version))
+            // Gradle itself, for whoever opens the project in Android Studio or IntelliJ: the version Salangane uses.
+            for path in ["gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"] {
+                try put(path) { try files.copyItem(at: salangane.appending(path: "Plugin/Android/Gradle/\(path)"), to: $0) }
+            }
+            // The settings last: they are what says that the project is complete.
+            for path in [".gitignore", "gradle.properties", "build.gradle.kts", "src/main/AndroidManifest.xml", "src/main/kotlin/MainActivity.kt", "settings.gradle.kts"] {
+                // An app can already have its page, with the rest of its Kotlin.
+                if path.hasSuffix("MainActivity.kt"), hasOwnPage { continue }
+                try put(path) {
+                    // Kotlin would read a variable after "$".
+                    let name = library.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"").replacing("$", with: "\\$")
+                    try String(contentsOf: template.appending(path: path), encoding: .utf8).replacing("SALANGANE_ID", with: id).replacing("SALANGANE_LIBRARY", with: name).write(to: $0, atomically: true, encoding: .utf8)
                 }
             }
-
-            """)
-        try put("app/src/main/AndroidManifest.xml", """
-            <?xml version="1.0" encoding="utf-8"?>
-            <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            \(permissions.map { "    <uses-permission android:name=\"\(escaped($0.contains(".") ? $0 : "android.permission.\($0)"))\" />\n" }.joined())    <application
-                    android:allowBackup="false"
-                    android:label="@string/salangane_name"
-                    android:theme="@style/Salangane">
-                    <!-- Swift follows these changes itself: without configChanges, Android would recreate the page. -->
-                    <activity
-                        android:name=".MainActivity"
-                        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|uiMode"
-                        android:exported="true"
-                        android:launchMode="singleTask"
-                        android:windowSoftInputMode="adjustNothing">
-                        <intent-filter>
-                            <action android:name="android.intent.action.MAIN" />
-                            <category android:name="android.intent.category.LAUNCHER" />
-                        </intent-filter>
-                    </activity>
-                </application>
-            </manifest>
-
-            """)
-        // Android reads "\", "'", """ and a leading "@" in its own way in its strings.
-        let label = escaped(name).replacing("\\", with: "\\\\").replacing("'", with: "\\'").replacing("&quot;", with: "\\&quot;")
-        try put("app/src/main/res/values/salangane.xml", """
-            <?xml version="1.0" encoding="utf-8"?>
-            <resources>
-                <string name="salangane_name">\(label.hasPrefix("@") || label.hasPrefix("?") ? "\\" + label : label)</string>
-            </resources>
-
-            """)
-        // Two files: the theme that handles both light and dark only exists since Android 10.
-        for (folder, theme) in [("values", "Theme.DeviceDefault.Light"), ("values-night", "Theme.DeviceDefault")] {
-            try put("app/src/main/res/\(folder)/theme.xml", """
-                <?xml version="1.0" encoding="utf-8"?>
-                <resources>
-                    <style name="Salangane" parent="@android:style/\(theme)">
-                        <item name="android:windowActionBar">false</item>
-                        <item name="android:windowNoTitle">true</item>
-                    </style>
-                </resources>
-
-                """)
         }
-        // The developer can write their own with their Kotlin, to configure the page.
-        try put("app/src/main/kotlin/MainActivity.kt", hasOwnPage ? nil : """
-            package \(id)
-
-            import io.github.frankois944.salangane.SwiftUIPage
-
-            class MainActivity : SwiftUIPage(\(quoted(library)))
-
-            """)
-        return project
+        try writeLocalProperties()
+        return isNew
     }
 
     private var hasOwnPage: Bool {
         let files = FileManager.default.enumerator(at: kotlin, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
-        return files.contains { $0.lastPathComponent == "MainActivity.kt" }
+        return files.contains { ["MainActivity.kt", "MainActivity.java"].contains($0.lastPathComponent) }
     }
 
-    /// A Kotlin string: "$" would make it read a variable.
-    private func quoted(_ text: String) -> String { "\"" + text.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"").replacing("$", with: "\\$") + "\"" }
-    private func escaped(_ text: String) -> String { text.replacing("&", with: "&amp;").replacing("<", with: "&lt;").replacing(">", with: "&gt;").replacing("\"", with: "&quot;") }
+    /// Adds where Salangane is. What the developer or Android Studio wrote there stays.
+    /// Older apps have another one, next to `Package.swift`: as long as it is there, what it says comes first.
+    private func writeLocalProperties() throws {
+        func lines(_ file: URL) -> [String] { ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline).map(String.init) }
+        func key(_ line: String) -> String { line.prefix { $0 != "=" }.trimmingCharacters(in: .whitespaces) }
+        let file = folder.appending(path: "local.properties")
+        let ours = lines(package.appending(path: "local.properties")) + ["salangane.dir=\(salangane.path.replacing("\\", with: "\\\\"))"]
+        let replaced = Set(ours.map(key))
+        let text = (lines(file).filter { !replaced.contains(key($0)) } + ours).joined(separator: "\n") + "\n"
+        // Rewriting an identical file would make Gradle start again.
+        if (try? String(contentsOf: file, encoding: .utf8)) != text { try text.write(to: file, atomically: true, encoding: .utf8) }
+    }
 }

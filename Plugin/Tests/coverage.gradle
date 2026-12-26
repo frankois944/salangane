@@ -12,7 +12,7 @@ allprojects { project ->
     }
     // Reads what the device wrote (`kotlin`) and what Gradle itself wrote while building (`gradle`), and says it line by line.
     project.afterEvaluate {
-        if (project.path != ':app') return
+        if (project.path != ':') return
         project.configurations.create('coverageReport')
         project.dependencies.add('coverageReport', "org.jacoco:org.jacoco.ant:$version")
         project.tasks.register('coverageReport') {

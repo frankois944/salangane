@@ -12,6 +12,8 @@ class SalanganeSettings : Plugin<Settings> {
             @Suppress("UnstableApiUsage") repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
             @Suppress("UnstableApiUsage") repositories { google(); mavenCentral() }
         }
+        // What is built never goes in the app's project.
+        settings.gradle.rootProject { layout.buildDirectory.set(layout.projectDirectory.dir("../.build/gradle/build")) }
         settings.include(":salangane")
         settings.project(":salangane").projectDir = root.resolve("Plugin/Android/Kotlin")
     }
