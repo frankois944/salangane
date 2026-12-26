@@ -86,7 +86,9 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 
 ### SonarQube Cloud
 
-It analyzes the code by itself (automatic analysis), after each push on `main` and on pull requests. `.sonarcloud.properties` says what is code and what is a test: a new folder of code at the root of `Plugin` is added there. It shows no coverage: that would need an analysis started by GitHub Actions, with the tests on an emulator.
+`sonar-scanner`, at the root, analyzes the code with the settings of `sonar-project.properties`; a new folder of code at the root of `Plugin` is added there. The key comes from `SONAR_TOKEN`, never from a file. Automatic Analysis stays off on the site: Sonar refuses both at once. Nothing starts it after a push yet.
+
+Sonar only shows the coverage if it receives it (`-Dsonar.coverageReportPaths=…`, in its own XML format). `test-salangane --coverage` does not write that file yet: an analysis without it would erase the coverage shown on the site.
 
 ### What cannot be tested
 
