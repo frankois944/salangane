@@ -28,7 +28,9 @@ struct Terminal {
             switch answer.lowercased() {
             case "yes", "y": return .yes
             case "no", "n": return .no
-            case "other folder", "other", "folder", "o" where canMove:
+            case "other folder", "other", "folder", "o":
+                // Not in the `case`: there, it would only count for the last word.
+                guard canMove else { continue }
                 guard let path = read("Folder: ") else { return .no }
                 if let folder = Self.folder(path) { return .folder(folder) }
                 write("Its full path is needed, without \":\"\n")
