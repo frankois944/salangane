@@ -13,7 +13,15 @@ public struct DefaultButtonStyle: ButtonStyle { public func makeBody(configurati
 public struct PlainButtonStyle: ButtonStyle { public func makeBody(configuration: Configuration) -> some View { PlainLabel(configuration: configuration, isTinted: false) } }
 public struct GlassProminentButtonStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label.foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 9).background(Color.accentColor, in: .capsule).opacity(configuration.isPressed ? 0.7 : 1)
+        ProminentLabel(configuration: configuration)
+    }
+}
+private struct ProminentLabel: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    var body: some View {
+        configuration.label.foregroundStyle(isEnabled ? Color.white : .primary.opacity(0.27)).padding(.horizontal, 16).padding(.vertical, 9)
+            .background(isEnabled ? Color.accentColor : .primary.opacity(0.08), in: .capsule).opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 public struct BorderedButtonStyle: ButtonStyle {
@@ -117,6 +125,7 @@ extension Label where Title == Text, Icon == Image {
     public var isOn: Bool { get { binding.wrappedValue } nonmutating set { binding.wrappedValue = newValue } }
 }
 @MainActor @preconcurrency public protocol ToggleStyle { associatedtype Body: View; typealias Configuration = ToggleStyleConfiguration; @ViewBuilder func makeBody(configuration: Configuration) -> Body }
+extension ToggleStyle where Self == SwitchToggleStyle { public static var `switch`: Self { Self() }; public static var automatic: Self { Self() } }
 public struct SwitchToggleStyle: ToggleStyle {
     public init() {}
     public func makeBody(configuration: Configuration) -> some View { SwitchView(configuration: configuration) }
@@ -367,7 +376,6 @@ extension Host {
     /// What is typed in the system's field.
     public func typed(_ text: String) { FieldBox.current?.write(text); wake() }
     public func submitted() { FieldBox.current?.submit(); wake() }
-    public func stoppedTyping() { FieldBox.current?.resign(); wake() }
     /// The system's back button. False if there is nothing to close.
     public func goBack() -> Bool {
         if let field = FieldBox.current { field.resign(); return true }
@@ -386,6 +394,7 @@ public struct TextField: Primitive {
     let prompt: String, text: Binding<String>
     public init(_ title: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil, axis: Axis = .horizontal) { self.prompt = prompt?.plain ?? title.text(); self.text = text }
     @_disfavoredOverload public init(_ title: LocalizedStringResource, text: Binding<String>, prompt: Text? = nil, axis: Axis = .horizontal) { self.prompt = prompt?.plain ?? String(localized: title); self.text = text }
+    @_disfavoredOverload public init(_ title: some StringProtocol, text: Binding<String>, prompt: Text? = nil, axis: Axis = .horizontal) { self.prompt = prompt?.plain ?? String(title); self.text = text }
     public static func _update(_ node: Node, _ view: Self) {
         let box: FieldBox
         if let known = node.box as? FieldBox { box = known } else { box = FieldBox(node); node.onRemove.append { [weak box] in box?.resign() } }
@@ -400,7 +409,7 @@ public struct TextField: Primitive {
 public struct LabeledContent<Label: View, Content: View>: View {
     let content: Content, label: Label
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) { (self.content, self.label) = (content(), label()) }
-    public var body: some View { HStack { label; Spacer(minLength: 8); content } }
+    public var body: some View { HStack { label; Spacer(minLength: 8); content.foregroundStyle(.secondary) } }
 }
 /// Nothing is read aloud on Android yet.
 public enum AccessibilityNotification { public struct Announcement { public init(_ text: String) {}; public func post() {} } }

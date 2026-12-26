@@ -1,0 +1,188 @@
+import Foundation
+import SwiftUI
+
+/// Small screens with fixed content, photographed on both sides by `test-salangane` and compared. Opened by their name: the `gallery` setting, `-gallery texts` on Apple's side.
+///
+/// Every named element says its place, in points: letters are not the same on both sides, places are.
+struct Gallery: View {
+    let name: String
+    /// The same everywhere, whatever the size of the device.
+    static let size = CGSize(width: 320, height: 480)
+
+    var body: some View {
+        content
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+            .background(isDark ? Color.black : .white)
+            .place("canvas")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .preferredColorScheme(isDark ? .dark : .light)
+    }
+    private var isDark: Bool { name.hasSuffix("-dark") }
+
+    @ViewBuilder private var content: some View {
+        switch name.replacingOccurrences(of: "-dark", with: "") {
+        case "texts": GalleryTexts()
+        case "stacks": GalleryStacks()
+        case "shapes": GalleryShapes()
+        case "drawing": GalleryDrawing()
+        case "buttons": GalleryButtons()
+        case "controls": GalleryControls()
+        case "form": GalleryForm()
+        case "grid": GalleryGrid()
+        case "scroll": GalleryScroll()
+        default: Text(verbatim: "?")
+        }
+    }
+}
+
+private extension View {
+    /// Writes its place where the tests read it, which count from the corner of "canvas".
+    func place(_ name: String) -> some View {
+        background(GeometryReader { proxy in
+            let frame = proxy.frame(in: .global)
+            Color.clear.onAppear {
+                print("[place]", name, frame.minX, frame.minY, frame.width, frame.height)
+                // Otherwise the text waits for more, when it goes to a file.
+                fflush(nil)
+            }
+        })
+    }
+}
+
+private struct GalleryTexts: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "Large title").font(.largeTitle).place("text.largeTitle")
+            Text(verbatim: "Title").font(.title).place("text.title")
+            Text(verbatim: "Headline").font(.headline).place("text.headline")
+            Text(verbatim: "Body").place("text.body")
+            Text(verbatim: "Caption").font(.caption).foregroundStyle(.secondary).place("text.caption")
+            Text(verbatim: "Bold, red").bold().foregroundStyle(.red).place("text.bold")
+            Text(verbatim: "A longer text, which needs several lines to be read from start to end.").place("text.lines")
+            Text(verbatim: "A longer text, which is cut at the end of its only line.").lineLimit(1).place("text.cut")
+            Text(verbatim: "Centered\non two lines").multilineTextAlignment(.center).frame(maxWidth: .infinity).place("centered")
+            HStack(alignment: .firstTextBaseline) { Text(verbatim: "Base").font(.title).place("text.base"); Text(verbatim: "line").font(.caption).place("text.line") }
+        }
+        .padding()
+    }
+}
+
+private struct GalleryStacks: View {
+    private func block(_ name: String, _ color: Color, _ width: CGFloat, _ height: CGFloat) -> some View { color.frame(width: width, height: height).place(name) }
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .bottom, spacing: 8) { block("a", .red, 40, 20); block("b", .green, 60, 50); Spacer(); block("c", .blue, 30, 30) }.place("row")
+            HStack(spacing: 0) { Color.orange.place("half.1"); Color.purple.place("half.2"); Color.brown.frame(width: 50).place("half.3") }.frame(height: 40)
+            ZStack(alignment: .bottomTrailing) { block("back", .gray, 200, 80); block("front", .yellow, 50, 30).padding(6) }
+            Color.pink.frame(width: 100, height: 40).offset(x: 30, y: 10).place("moved")
+            Color.purple.frame(maxWidth: .infinity).frame(height: 30).padding(.horizontal, 40).place("padded")
+            Color.green.aspectRatio(2, contentMode: .fit).frame(height: 60).place("ratio")
+            Divider().place("divider")
+            HStack { block("low", .brown, 40, 20); block("high", .blue, 40, 20).layoutPriority(1) }.frame(maxWidth: .infinity, alignment: .trailing).place("trailing")
+        }
+        .padding()
+    }
+}
+
+private struct GalleryShapes: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 14) { Circle().fill(.red).place("circle"); Rectangle().fill(.green); RoundedRectangle(cornerRadius: 16).fill(.blue); Capsule().fill(.orange) }.frame(height: 50)
+            HStack(spacing: 14) { Circle().stroke(.red, lineWidth: 6); Rectangle().strokeBorder(.green, lineWidth: 6); RoundedRectangle(cornerRadius: 16).strokeBorder(.blue, style: StrokeStyle(lineWidth: 4, dash: [8, 4])); Ellipse().stroke(.orange, lineWidth: 2) }.frame(height: 50)
+            LinearGradient(colors: [.red, .yellow, .blue], startPoint: .leading, endPoint: .trailing).frame(height: 50).place("linear")
+            RadialGradient(colors: [.white, .purple], center: .center, startRadius: 0, endRadius: 60).frame(height: 80).clipShape(RoundedRectangle(cornerRadius: 20)).place("radial")
+            HStack(spacing: 14) {
+                Color.red.opacity(0.4).frame(width: 60, height: 60)
+                Color.blue.frame(width: 60, height: 60).rotationEffect(.degrees(30))
+                Color.green.frame(width: 60, height: 60).scaleEffect(0.6)
+            }.place("effects")
+        }
+        .padding()
+    }
+}
+
+private struct GalleryDrawing: View {
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.yellow.opacity(0.3)))
+            context.stroke(Path { $0.move(to: CGPoint(x: 20, y: 200)); $0.addCurve(to: CGPoint(x: 260, y: 40), control1: CGPoint(x: 100, y: 0), control2: CGPoint(x: 160, y: 300)) }, with: .color(.blue), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            context.fill(Path { $0.addArc(center: CGPoint(x: 80, y: 280), radius: 50, startAngle: .degrees(0), endAngle: .degrees(250), clockwise: false); $0.closeSubpath() }, with: .color(.red))
+            var turned = context
+            turned.translateBy(x: 200, y: 280)
+            turned.rotate(by: .degrees(45))
+            turned.fill(Path(roundedRect: CGRect(x: -40, y: -40, width: 80, height: 80), cornerRadius: 12), with: .linearGradient(Gradient(colors: [.green, .blue]), startPoint: CGPoint(x: -40, y: 0), endPoint: CGPoint(x: 40, y: 0)))
+            var mixed = context
+            mixed.blendMode = .multiply
+            mixed.fill(Path(ellipseIn: CGRect(x: 100, y: 230, width: 100, height: 100)), with: .color(.orange))
+        }
+        .frame(width: 280, height: 360).place("canvas.inner").padding()
+    }
+}
+
+private struct GalleryButtons: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button {} label: { Text(verbatim: "Plain button") }.place("text.plain")
+            Button {} label: { Text(verbatim: "Bordered") }.buttonStyle(.bordered).place("bordered")
+            Button {} label: { Text(verbatim: "Prominent") }.buttonStyle(.borderedProminent).place("prominent")
+            Button {} label: { Text(verbatim: "Disabled") }.buttonStyle(.borderedProminent).disabled(true).place("disabled")
+            Button(role: .destructive) {} label: { Text(verbatim: "Delete") }.buttonStyle(.bordered).place("delete")
+            Button {} label: { Label { Text(verbatim: "With an icon") } icon: { Image(systemName: "star.fill") } }.place("label")
+            HStack(spacing: 16) { ForEach(["person.fill", "gearshape.fill", "plus", "minus", "chevron.right"], id: \.self) { Image(systemName: $0).font(.title2).place("icon.\($0)") } }
+            Button {} label: { Text(verbatim: "Whole width").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).tint(.green).place("wide")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding()
+    }
+}
+
+private struct GalleryControls: View {
+    @State private var isOn = true
+    @State private var isOff = false
+    @State private var number = 5.0
+    @State private var name = ""
+    @State private var choice = 1
+    var body: some View {
+        VStack(spacing: 18) {
+            Toggle(isOn: $isOn) { Text(verbatim: "On") }.place("toggle.on")
+            Toggle(isOn: $isOff) { Text(verbatim: "Off") }.place("toggle.off")
+            NumberPicker(number: $number, bounds: 0...10).place("slider")
+            StepPicker(number: $choice, bounds: 1...3) { Text(verbatim: "Steps") }.place("stepper")
+            TextField(String("Name"), text: $name).place("field")
+            Picker(selection: $choice) { Text(verbatim: "One").tag(1); Text(verbatim: "Two").tag(2); Text(verbatim: "Three").tag(3) } label: { Text(verbatim: "Choice") }.segments().place("segments")
+        }
+        .padding()
+    }
+}
+
+private struct GalleryForm: View {
+    @State private var isOn = true
+    var body: some View {
+        Form {
+            Section { Text(verbatim: "First row").place("row.1"); Toggle(isOn: $isOn) { Text(verbatim: "Setting") }.place("row.2"); LabeledContent { Text(verbatim: "Value") } label: { Text(verbatim: "Name") }.place("row.3") } header: { Text(verbatim: "Header").place("text.header") } footer: { Text(verbatim: "Footer").place("text.footer") }
+            Section { ForEach(1..<4) { row in Text(verbatim: "Row \(row)").place("other.\(row)") } }
+        }
+    }
+}
+
+private struct GalleryGrid: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.fixed(60))], spacing: 8) { ForEach(0..<9) { cell in Color(hue: Double(cell) / 9, saturation: 0.6, brightness: 0.9).frame(height: 40).place("flexible.\(cell)") } }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 50), spacing: 10)], spacing: 10) { ForEach(0..<8) { cell in Color.gray.frame(height: 30).place("adaptive.\(cell)") } }
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow { Color.red.frame(width: 40, height: 20).place("cell.1"); Color.green.frame(width: 80, height: 30).place("cell.2") }
+                GridRow { Color.blue.frame(width: 60, height: 20).place("cell.3"); Color.orange.frame(width: 30, height: 20).place("cell.4") }
+            }.place("grid")
+        }
+        .padding()
+    }
+}
+
+private struct GalleryScroll: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { ForEach(0..<8) { item in RoundedRectangle(cornerRadius: 10).fill(.blue).frame(width: 90, height: 70).place("card.\(item)") } }.padding(.horizontal) }.place("cards")
+            ScrollView(showsIndicators: false) { VStack(spacing: 4) { ForEach(0..<20) { row in (row % 2 == 0 ? Color.orange : .brown).frame(height: 44) } } }.place("rows")
+        }
+    }
+}

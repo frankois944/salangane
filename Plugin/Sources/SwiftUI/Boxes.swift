@@ -741,7 +741,11 @@ public struct LazyVGrid<Content: View>: Primitive {
 @MainActor public struct GeometryProxy {
     let box: Box
     public var size: CGSize { box.frame.size }
-    public var safeAreaInsets: EdgeInsets { EdgeInsets() }
+    /// What the view would gain by ignoring the safe area.
+    public var safeAreaInsets: EdgeInsets { watched { box in
+        let inside = box.frame, whole = box.extended(inside, .all)
+        return EdgeInsets(top: inside.minY - whole.minY, leading: inside.minX - whole.minX, bottom: whole.maxY - inside.maxY, trailing: whole.maxX - inside.maxX)
+    } }
     public func frame(in space: CoordinateSpace) -> CGRect { space == .local ? CGRect(origin: .zero, size: size) : watched { $0.globalFrame } }
     public subscript<T>(_ anchor: Anchor<T>) -> T { watched(anchor.read) }
     /// The place of another view is only certain once everything is placed: it will be read again at that point.

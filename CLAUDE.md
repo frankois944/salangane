@@ -9,10 +9,10 @@ xcodebuild -project Example/Example.xcodeproj -scheme Example -destination 'gene
 # the others: -scheme Example with 'generic/platform=macOS', 'tvOS Simulator' or 'visionOS Simulator', and -scheme ExampleWatch with 'watchOS Simulator'.
 # If Xcode does not offer the destination (missing simulator): -target Example -sdk appletvsimulator, xrsimulator, macosx, or -target ExampleWatch -sdk watchsimulator
 cd Example && swift package --disable-sandbox deploy-android    # builds everything, installs and opens; --build-only to only build, --debug to install a version Xcode can debug
-swift package --disable-sandbox test-salangane                  # at the root: the tests, on an Android device and in the iPhone simulator. --android or --apple for one side, --coverage for the lines covered on Android
+swift package --disable-sandbox test-salangane                  # at the root: every test, on an Android device and in the iPhone simulator. See "Tests"
 ```
 
-`Example/local.properties` says where the Swift tools are (`swift.tools`). Ask before downloading a tool or a library. A change of the engine comes with its tests, then is tried on both sides, on screen.
+`Example/local.properties` says where the Swift tools are (`swift.tools`). Ask before downloading a tool or a library. A change comes with its tests, by the protocol of "Tests".
 
 ## Rules
 
@@ -47,11 +47,46 @@ swift package --disable-sandbox test-salangane                  # at the root: t
 
 ## Tests
 
-- They are in `Plugin/Tests`, a package of its own, and the command is in `Plugin/TestSalangane`. Nothing runs on a Mac: our `CoreGraphics` hides Apple's there, and Foundation no longer builds.
-- `Common` only uses the public SwiftUI and Foundation, and runs on both sides. A wrong expected value fails against Apple's: the reference is there, not in what our code returns. New tests go there whenever possible.
-- `Engine` sees inside our modules, only on Android: gestures, drawings, windows, controls. `Bench` replaces Kotlin: texts of a known size (a letter is half its size wide), a clock moved by hand, and a reader of the list of drawings, to change together with `Renderer` and `Drawings.kt`.
-- Not covered: Kotlin, `AndroidBridge`, `SalanganeKotlin`, the Gradle tasks and `deploy-android`. `SourceTests` only compares the names and types on both sides of the bridge.
+### Protocol: every new feature, every fixed bug
+
+**A feature is not finished until it is completely tested.** The code coverage must be as high as possible, and never go down. In this order, without skipping a step:
+
+1. **Both sides**, `Plugin/Tests/Common`: what an app sees (places, sizes, texts, values, order of the calls). The same test runs against Apple's SwiftUI, which decides what is right: write the expected value, then see it pass there. Every way to write the feature is called at least once (`LocalizedStringKey`, `LocalizedStringResource`, `String`, optional arguments).
+2. **The engine**, `Plugin/Tests/Engine`: what Apple does not let us see (drawings, colors, fingers, windows, animations), with the limits: empty, disabled, too long, dark theme, large text, right after a change.
+3. **What touches Android**: a change of the bridge, of the Kotlin, of a drawing or of the page gets its test in `Plugin/Tests/App`, in the real app. A new command of `Renderer` is replayed there and its pixels are read.
+4. **What touches the build**: a change of `Plugin/Android/Gradle`, `Plugin/DeployAndroid`, `AddOverrides` or of the extensions of `Package.swift` gets its scenario in `Plugin/TestSalangane/Build.swift`, or its test in `Plugin/Tests/Tool` for what only writes text.
+5. **The screen**, compared between iOS and Android: a component gets its place in `Example/Sources/Common/Gallery.swift`, in all its states, light and dark. Each part has a name (`.place("…")`). Look at both pictures in the report, not only at the numbers. A limit that is raised says why, next to it, in `Pictures.swift`.
+6. **The coverage**: `test-salangane --coverage`, then read `Plugin/Tests/.build/coverage/uncovered.txt`. No line of the change may be in it, unless it cannot be reached; say then which one and why. Code that nothing calls is removed, not tested.
+7. **Everything**, before a commit: `test-salangane` with no option, and the example built for every Apple platform.
+
+A bug first gets the test that shows it, which must fail, and only then its fix. A test is never weakened to pass: either the expected value was wrong, and Apple's side proves it, or the code is. A test that needs an exact time, the network or a value that changes is made independent of it.
+
+### Commands
+
+```bash
+swift package --disable-sandbox test-salangane --engine      # the engine on Android: the quickest, while working
+swift package --disable-sandbox test-salangane --apple       # the common tests, against Apple's SwiftUI
+swift package --disable-sandbox test-salangane --android     # the engine, the app that tests itself and the builds
+swift package --disable-sandbox test-salangane --build       # only the builds
+swift package --disable-sandbox test-salangane --pictures    # only the screens, iOS against Android. The report: Plugin/Tests/.build/gallery/index.html
+swift package --disable-sandbox test-salangane --record      # keeps the pictures of today as Android's reference: only after having looked at them
+swift package --disable-sandbox test-salangane --coverage    # everything, with the lines covered in Swift, in Kotlin and in deploy-android
+```
+
+### Where they are
+
+- The command is in `Plugin/TestSalangane`, the tests in `Plugin/Tests`, a package of its own. The engine does not run on a Mac: our `CoreGraphics` hides Apple's there, and Foundation no longer builds.
+- `Common` only uses the public SwiftUI and Foundation, and runs on both sides.
+- `Engine` sees inside our modules, only on Android. `Bench` replaces Kotlin: texts of a known size (a letter is half its size wide), a clock moved by hand, and a reader of the list of drawings, to change together with `Renderer` and `Drawings.kt`. The first drawing is the background of the page.
+- `App` is a small app that tests itself on the device, through the real bridge and the real Kotlin, with Android's own `Instrumentation` and no library. It is built by the real `deploy-android`, and its difficult name is on purpose.
+- `Tool` checks on the Mac what `deploy-android` writes. `Build.swift` builds a copy of `App` for real, changed between two builds: first build, nothing changed, Swift, Kotlin or a resource changed, mistakes, wrong options, debugging.
+- `References` holds Android's pictures: they only fit the emulator they were taken on. A picture is compared with iOS (places, then colors), and with its reference, almost without tolerance.
+- The Gradle side of the coverage is in `Plugin/Tests/coverage.gradle` (JaCoCo 0.8.15).
 - In the tests, Swift's main queue is not the main thread: an observed change arrives after `await stage.settle()`.
+
+### What cannot be tested
+
+Say it when it grows. Today: the code for older versions of Android than the device's (fonts, `multiply`, shape of the screen), `fatalError` that nothing should reach, and `DeployAndroid.swift` itself, which SwiftPM runs: the scenarios go through it, but its lines are not counted. The dark colors, the accessibility and the measurements of speed have no test yet.
 
 ## Pitfalls already met
 
@@ -86,6 +121,12 @@ swift package --disable-sandbox test-salangane                  # at the root: t
 - A Kotlin function called by Swift that can fail carries `@Throws`, otherwise the error closes the app.
 - Apple's symbols may not leave its devices: a new one is redrawn in `Symbols.swift`.
 - Offline, the versions of the Android libraries are pinned in `Plugin/Android/Kotlin/build.gradle.kts`, as `api`.
+
+- SwiftPM keeps what it read in `Package.swift`: after `.build` is deleted, it does not read it again, the folder `.kotlin(…)` creates stays missing, and everything stops on "invalid custom path". `swift package --disable-sandbox --manifest-cache none deploy-android` gets out of it. The tests always do so.
+- `BlendMode.MULTIPLY` only exists since Android 10, and only replaces the color: inside a layer, the old way erased everything already drawn (`Drawings.kt`).
+- swift-java does not import Kotlin's enums; the rest of the class arrives.
+- Two Swift files of an app cannot have the same name, even in different folders.
+- What Swift prints is only written at once with `fflush(nil)`: the pictures wait for the places printed by `Gallery.swift`.
 
 ## Style
 

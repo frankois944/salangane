@@ -117,7 +117,6 @@ final class TextBox: Box {
         // Its color may have changed without its place moving.
         r.text(TextCache.measure(shown.0).id, frame.minX, frame.minY, opacity: 1)
     }
-    override func didUpdate() {}
     override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
         guard guide.id > 2 else { return size.height * guide.part }
         let m = TextCache.measure(fit(p))
@@ -154,7 +153,11 @@ final class ImageBox: Box {
 
 // MARK: Shapes
 
-@MainActor @preconcurrency public protocol Shape: View, Sendable { nonisolated func path(in rect: CGRect) -> Path }
+@MainActor @preconcurrency public protocol Shape: View, Sendable {
+    nonisolated func path(in rect: CGRect) -> Path
+    nonisolated func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize
+}
+extension Shape { public nonisolated func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize { proposal.replacingUnspecifiedDimensions() } }
 extension Shape { public var body: some View { ShapeView(shape: self, style: ForegroundStyle()) } }
 @MainActor @preconcurrency public protocol InsettableShape: Shape { associatedtype Inset: InsettableShape; nonisolated func inset(by amount: CGFloat) -> Inset }
 
@@ -166,11 +169,13 @@ public struct ShapeView<S: Shape>: Primitive {
         let box = node.box as? ShapeBox ?? ShapeBox(node)
         node.box = box
         (box.shape, box.style, box.stroke, box.isEOFilled) = (view.shape.path, view.style, view.stroke, view.isEOFilled)
+        box.fits = view.shape.sizeThatFits
     }
 }
 final class ShapeBox: Box {
     var shape: (CGRect) -> Path = { Path($0) }, style: any ShapeStyle = Color.primary, stroke: StrokeStyle?, isEOFilled = false
-    override func measure(_ p: ProposedViewSize) -> CGSize { p.replacingUnspecifiedDimensions() }
+    var fits: (ProposedViewSize) -> CGSize = { $0.replacingUnspecifiedDimensions() }
+    override func measure(_ p: ProposedViewSize) -> CGSize { fits(p) }
     override func draw(_ r: Renderer) {
         let path = shape(frame), paint = style._paint(env, frame).paint
         if let stroke { r.stroke(path, paint, stroke) } else { r.fill(path, paint, evenOdd: isEOFilled) }
@@ -197,7 +202,6 @@ extension InsettableShape {
 }
 extension ShapeView {
     public func stroke(_ style: some ShapeStyle, lineWidth: CGFloat = 1) -> some View { overlay { shape.stroke(style, lineWidth: lineWidth) } }
-    public func overlayBorder() -> Self { self }
 }
 extension ShapeView where S: InsettableShape {
     public func strokeBorder(_ style: some ShapeStyle, lineWidth: CGFloat = 1) -> some View { overlay { shape.strokeBorder(style, lineWidth: lineWidth) } }
@@ -218,6 +222,8 @@ public struct Rectangle: InsettableShape {
 public struct Circle: InsettableShape {
     var amount: CGFloat = 0
     public nonisolated init() {}
+    /// Always a square: in a row, the others have what it leaves.
+    public nonisolated func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize { let size = proposal.replacingUnspecifiedDimensions(), side = min(size.width, size.height); return CGSize(width: side, height: side) }
     public nonisolated func path(in r: CGRect) -> Path { let side = max(min(r.width, r.height) - amount * 2, 0); return Path(ellipseIn: CGRect(x: r.midX - side / 2, y: r.midY - side / 2, width: side, height: side)) }
     public nonisolated func inset(by d: CGFloat) -> Self { var s = self; s.amount += d; return s }
 }

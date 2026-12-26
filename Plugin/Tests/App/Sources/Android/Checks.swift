@@ -1,0 +1,58 @@
+import Foundation
+import JavaUtil
+import KotlinImporter
+import SalanganeKotlin
+
+/// The Swift side of Kotlin: what `importKotlin` wrote, and the callbacks.
+enum Checks {
+    private static func check(_ name: String, _ isRight: Bool) { report("check \(isRight ? "passed" : "FAILED") \(name)") }
+    /// Says when nobody retains it any more.
+    private final class Witness: @unchecked Sendable { let log: Log; init(_ log: Log) { self.log = log }; deinit { log.add("gone") } }
+    private final class Log: @unchecked Sendable { private let lock = NSLock(); private var kept: [String] = []; func add(_ word: String) { lock.withLock { kept.append(word) } }; var words: [String] { lock.withLock { kept } } }
+
+    static func run() async {
+        Overridden.check { check($0, $1) }
+        let shapes = Shapes(3)
+        check("values of every type", shapes.numbers(1, 2, 1.5, 2.5, true) == "1 2 1.5 2.5 true")
+        check("two constructors", Shapes("four").current() == 4)
+        shapes.setName("🐦 é")
+        check("property", shapes.getName() == "🐦 é" && !shapes.isEmpty())
+        check("optional", shapes.maybe("é") == "É" && shapes.maybe("") == "")
+        check("same name, other type", shapes.same(1 as Int32) == "int 1" && shapes.same("a") == "text a")
+        check("bytes", shapes.reversed([1, 2, -3]) == [-3, 2, 1])
+        check("list", shapes.words().map { list in (0..<list.size()).map { list.get($0)?.toString() ?? "" } } == ["a", "é", "🐦"])
+        check("object", shapes.next()?.next()?.current() == 5)
+        check("static function", (try? JavaClass<Single>().answer()) == 42)
+        do { _ = try shapes.fail(); check("error", false) } catch { check("error", "\(error)".contains("no way")) }
+
+        let log = Log()
+        let listener: Shapes.Listener = callback { name, values in
+            log.add("\(name) \(values.count)")
+            switch name {
+            case "accepts": return JavaBoolean(values[0]?.toString() == "a" && values[1]?.as(JavaInteger.self)?.intValue() == 3)
+            case "title": return JavaString("title")
+            default: return nil
+            }
+        }
+        check("interface answered by Swift", shapes.ask(listener) == "true false title" && log.words == ["changed 0", "accepts 2", "accepts 2", "title 0"])
+        let silent: Shapes.Listener = callback { (_: [JavaObject?]) in }
+        // Java refuses "nothing" where it expects a boolean.
+        check("no answer", shapes.ask(silent) == "false false null")
+        check("what every object has", shapes.identity(silent))
+        forgotten(shapes, log)
+        for _ in 0..<20 where !log.words.contains("gone") { shapes.collect() }
+        check("a forgotten callback is released", log.words.contains("gone"))
+
+        check("suspend, right away", (try? await awaitResult { shapes.now("a", $0 as Continuation<JavaObject>?) })?.toString() == "now a")
+        check("suspend, later", (try? await awaitResult { shapes.later("a", $0 as Continuation<JavaObject>?) })?.toString() == "later a")
+        do { _ = try await awaitResult { shapes.broken($0 as Continuation<JavaObject>?) }; check("suspend, error", false) } catch { check("suspend, error", "\(error)".contains("broken")) }
+        // The call itself can fail, before Kotlin has a chance to answer.
+        do { _ = try await awaitResult { (_: Continuation<JavaObject>) in _ = try shapes.fail(); return nil }; check("suspend, error at once", false) } catch { check("suspend, error at once", "\(error)".contains("no way")) }
+    }
+    /// In a function of its own: Swift lets go of the object on the way out.
+    private static func forgotten(_ shapes: Shapes, _ log: Log) {
+        let witness = Witness(log)
+        let listener: Shapes.Listener = callback { (_: [JavaObject?]) in _ = witness }
+        _ = shapes.ask(listener)
+    }
+}

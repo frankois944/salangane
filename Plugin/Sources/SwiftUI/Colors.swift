@@ -18,10 +18,12 @@ public struct Color: Hashable, Sendable {
     }
     private init(_ semantic: Semantic) { self.init(white: 0); self.semantic = semantic }
 
-    public static let clear = Color(white: 0, opacity: 0), black = Color(white: 0), white = Color(white: 1), gray = Color(red: 0.56, green: 0.56, blue: 0.58)
-    public static let red = Color(red: 1, green: 0.23, blue: 0.19), orange = Color(red: 1, green: 0.58, blue: 0), yellow = Color(red: 1, green: 0.8, blue: 0)
-    public static let green = Color(red: 0.2, green: 0.78, blue: 0.35), blue = Color(red: 0, green: 0.48, blue: 1), purple = Color(red: 0.69, green: 0.32, blue: 0.87)
-    public static let brown = Color(red: 0.64, green: 0.52, blue: 0.37), pink = Color(red: 1, green: 0.18, blue: 0.33)
+    /// Apple's, in light mode, since iOS 26.
+    private nonisolated static func system(_ red: Double, _ green: Double, _ blue: Double) -> Color { Color(red: red / 255, green: green / 255, blue: blue / 255) }
+    public static let clear = Color(white: 0, opacity: 0), black = Color(white: 0), white = Color(white: 1), gray = system(142, 142, 147)
+    public static let red = system(255, 56, 60), orange = system(255, 141, 40), yellow = system(255, 204, 0)
+    public static let green = system(52, 199, 89), blue = system(0, 136, 255), purple = system(203, 48, 224)
+    public static let brown = system(172, 127, 94), pink = system(255, 45, 85)
     public static let primary = Color(.primary), secondary = Color(.secondary), accentColor = Color(.accent)
 
     public func opacity(_ opacity: Double) -> Color { var color = self; color.alpha *= opacity; return color }
@@ -104,6 +106,9 @@ extension ShapeStyle where Self == Color {
     public static var yellow: Color { .yellow }
     public static var green: Color { .green }
     public static var blue: Color { .blue }
+    public static var purple: Color { .purple }
+    public static var brown: Color { .brown }
+    public static var pink: Color { .pink }
     public static var primary: Color { .primary }
     public static var secondary: Color { .secondary }
 }

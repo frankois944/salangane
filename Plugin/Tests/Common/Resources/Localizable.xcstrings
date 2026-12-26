@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "basket.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld eggs"
+          }
+        }
+      }
+    },
     "%@ then %@": {
       "localizations": {
         "fr": {

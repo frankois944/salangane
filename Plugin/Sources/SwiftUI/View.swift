@@ -178,14 +178,6 @@ extension DynamicProperty { public mutating func _install(_ node: Node, _ slot: 
     var kids: [Box] { children.count == 1 && !children[0].isDetached ? children[0].items : children.flatMap { $0.isDetached ? [] : $0.items } }
 
     func forgetItems() { knownItems = nil }
-    func invalidateUp() {
-        var node: Node? = self
-        while let current = node {
-            current.knownItems = nil
-            current.box?.forget()
-            node = current.isDetached ? current.owner : current.parent
-        }
-    }
 
     var isVisible: Bool {
         var node: Node? = self

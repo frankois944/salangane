@@ -34,7 +34,7 @@ The plugin was written without any. `swift package --disable-sandbox test-salang
 Where they run, to be settled first:
 
 - [x] Our `SwiftUI` and `CoreGraphics` modules have the same names as Apple's: find out whether they can be tested on a Mac. Otherwise, the tests run on the emulator. They cannot: they run on the emulator, and those of `Common` in the iPhone simulator too, against Apple's SwiftUI.
-- [ ] One `swift package` command starts them all, Swift and Kotlin. Done for Swift. Kotlin needs a test library, to be agreed on first.
+- [x] One `swift package` command starts them all, Swift and Kotlin. Kotlin needs no library: an app tests itself with Android's `Instrumentation`.
 - [x] A fake `Platform`, with texts of a known size, so that the layout can be tested without Android.
 - [x] Expected values come from the real SwiftUI whenever possible, not from what our code returns today: a test must not freeze a mistake.
 
@@ -45,47 +45,47 @@ To catch up, in this order:
 - [x] **P1** Lists and scrolling (`Lists.swift`, `Gestures.swift`): places of rows and sections, limits of the scrolling, fling, `scrollTo`.
 - [x] **P1** Gestures (`Gestures.swift`): tap, drag, scroll, several fingers, cancelled by the system, played from a recorded list of fingers.
 - [ ] **P1** Texts (`SalanganeTexts`): catalogs, languages, missing translations, typed keys, plurals in several languages, `zero`, compared with Apple's Foundation. Done, except the typed keys.
-- [ ] **P1** Bridge: `Bridge.swift` and `Bridge.kt` have the same functions, and `Renderer` and `Drawings.kt` agree on every command. The names, the types and the numbers of the drawings are compared in the sources; the values of each drawing are only read by the tests' own reader, not by Kotlin.
+- [x] **P1** Bridge: `Bridge.swift` and `Bridge.kt` have the same functions, and `Renderer` and `Drawings.kt` agree on every command. The app that tests itself reads the pixels Kotlin draws.
 - [x] **P1** Navigation and windows (`Windows.swift`): path, back button, sheets, popovers, alerts, menus, and what closes them.
 - [x] **P2** Controls (`Controls.swift`): `Button`, `Toggle`, `Picker`, `Slider` with its steps and limits, `Stepper`, `TextField` and its focus.
 - [x] **P2** Lifecycle: order of `onAppear`, `onDisappear`, `task` and `onChange`, compared with iOS.
 - [ ] **P2** Animation (`Host.swift`): curves, springs, a change in the middle of a movement, transitions, reduced motion. Done, except the reduced motion and `transition` when leaving.
 - [x] **P2** Shapes and colors (`Paths.swift`, `Colors.swift`): operations on paths, trimming, gradients, light and dark.
-- [ ] **P2** Kotlin: measured texts (`Texts.kt`), replayed drawings (`Drawings.kt`), the text field (`Screen.kt`).
-- [ ] **P2** Life of the page: rotation, language change, background, page recreated by Android with the same `Host`.
-- [ ] **P2** `SavedDefaults`, `Overrides`, `@Entry`, callbacks from Kotlin (`Callbacks.swift`). `SavedDefaults` and `@Entry` done.
-- [ ] **P2** The tool: `AndroidProject.swift`, `ManifestBlock.swift`, reading the Xcode project, `ImportKotlin.kt`.
+- [x] **P2** Kotlin: measured texts (`Texts.kt`), replayed drawings (`Drawings.kt`), the text field (`Screen.kt`).
+- [x] **P2** Life of the page: rotation, language change, background, page recreated by Android with the same `Host`.
+- [x] **P2** `SavedDefaults`, `Overrides`, `@Entry`, callbacks from Kotlin (`Callbacks.swift`).
+- [x] **P2** The tool: `AndroidProject.swift`, `ManifestBlock.swift`, reading the Xcode project, `ImportKotlin.kt`.
 - [x] **P3** `Charts`, and the views written for UIKit.
 - [ ] One test for each pitfall listed in `CLAUDE.md` that can be reproduced.
 
 From then on: a new feature comes with its tests, and a fixed bug with the test that shows it.
 
-- [x] Measure the coverage, to find what was forgotten. No percentage to reach. `test-salangane --coverage`: 77 % of the lines of our Swift on Android, 0 % of `AndroidBridge`.
+- [x] Measure the coverage, to find what was forgotten. It must be as high as possible and never go down. `test-salangane --coverage`, on 2026-12-26: 96.6 % of our Swift on Android, 96.7 % of the Kotlin and of the Gradle tasks, 99.4 % of what `deploy-android` writes.
 
 ### 1.2 A gallery of screens
 
-- [ ] A `Gallery` folder in `Example/Sources/Common`: one small screen per component, showing all its states (normal, pressed, disabled, selected, empty, long text).
-- [ ] Open a given screen directly at launch, on both sides, without going through the menu. The way to do it is behind the `Platform` protocol.
-- [ ] Fixed content: no current date, no random value, no network.
+- [ ] A gallery in `Example/Sources/Common`: one small screen per component, showing all its states (normal, pressed, disabled, selected, empty, long text). `Gallery.swift` has nine screens; pressed and very long texts are missing.
+- [x] Open a given screen directly at launch, on both sides, without going through the menu. The `gallery` setting is enough.
+- [x] Fixed content: no current date, no random value, no network.
 - [ ] A fixed clock: `Host.frame(at:)` already receives the time, so an animation can be stopped at a chosen moment on Android. Find the equivalent for iOS, or only compare its start and end.
 - [ ] A few complete screens as well (settings, form, long list, chat, detail page): components can each be right and still be wrong together.
 
 ### 1.3 Screenshots: iOS against Android
 
-- [ ] One `swift package` command that builds both apps, opens every screen, takes the pictures and compares them. No script to run by hand.
-- [ ] Pictures from `simctl` and `adb`, which need no new library.
-- [ ] The same size in points on both sides, and the same safe areas. The system bars are left out of the comparison.
-- [ ] Three comparisons, because fonts and symbols can never be identical:
+- [x] One `swift package` command that builds both apps, opens every screen, takes the pictures and compares them. No script to run by hand.
+- [x] Pictures from `simctl` and `adb`, which need no new library.
+- [x] The same size in points on both sides, and the same safe areas. The system bars are left out of the comparison.
+- [x] Three comparisons, because fonts and symbols can never be identical:
   - **Places**: the frame of each named element, on both sides. Proposed limit: 1 point, 2 for texts. This is the most reliable one.
   - **Picture**: a perceptual difference, with a limit per screen, written next to it with its reason.
   - **Android against its previous picture**: almost no tolerance. It catches what breaks without anyone noticing.
 - [ ] A variant with the same free font on both sides (`Font.custom`), so that a difference in layout is not hidden by a difference in letters.
-- [ ] A report in HTML: iOS, Android, the difference, sorted from worst to best.
-- [ ] Decide where the reference pictures live: in the repository, or outside if they become too heavy.
+- [x] A report in HTML: iOS, Android, the difference, sorted from worst to best.
+- [x] Decide where the reference pictures live: in the repository, `Plugin/Tests/References`. They are light.
 
 Variants, on a chosen set of screens and not on all of them:
 
-- [ ] light and dark;
+- [ ] light and dark: done for two screens;
 - [ ] small, normal and largest accessibility text;
 - [ ] phone and tablet, portrait and landscape;
 - [ ] a long language (German), a right-to-left one (Arabic), one without spaces (Japanese);

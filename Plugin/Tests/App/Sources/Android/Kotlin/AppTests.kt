@@ -1,0 +1,477 @@
+package io.github.frankois944.salangane.tests
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.LocaleManager
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.LocaleList
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.system.Os
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.EditText
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
+import kotlin.math.abs
+
+/**
+ * The tests of the page, started by `am instrument` in the app itself. Android gives everything they need: `Instrumentation` opens pages, sends fingers and keys.
+ *
+ * What Swift sees comes back through `Reports`; what Kotlin draws is read in a picture.
+ */
+class AppTests : Instrumentation() {
+    private lateinit var page: Activity
+    private var coverage = false
+    private val density get() = targetContext.resources.displayMetrics.density
+
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        coverage = arguments?.getString("coverage") == "true"
+        // Read when the Swift library opens; the tests choose the real file at the end.
+        Os.setenv("LLVM_PROFILE_FILE", File(targetContext.cacheDir, "unused.profraw").path, true)
+        start()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val only: List<Pair<String, () -> Unit>> = listOf(
+            "launch" to ::launch, "what the app declares" to ::declared, "size and phase" to ::sizeAndPhase, "button" to ::button, "two fingers" to ::twoFingers, "drag" to ::drag, "taken back by the system" to ::cancelled,
+            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "empty page" to ::emptyPage, "texts" to ::texts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
+            "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "rotation" to ::rotation,
+            "back with nothing to close" to ::backToHome, "fonts before Android 9" to ::oldFonts, "background" to ::background, "recreated page" to ::recreated, "another language" to ::language)
+        var failed = 0
+        for ((name, test) in only) {
+            val problem = try { test(); null } catch (e: Throwable) { e.message?.lineSequence()?.first() ?: e.toString() }
+            if (problem != null) failed++
+            sendStatus(0, Bundle().apply { putString("salangane", if (problem == null) "passed $name" else "FAILED $name: $problem") })
+        }
+        if (coverage) saveCoverage()
+        finish(if (failed == 0) Activity.RESULT_OK else 1, Bundle().apply { putString("salangane", "end ${only.size - failed} passed, $failed failed") })
+    }
+
+    /** Swift writes its own; Kotlin's is asked of JaCoCo, which is only there when the app is built for it. */
+    private fun saveCoverage() {
+        val folder = targetContext.filesDir
+        order("coverage ${File(folder, "swift.profraw").path}")
+        val agent = Class.forName("org.jacoco.agent.rt.RT").getMethod("getAgent").invoke(null)!!
+        File(folder, "kotlin.exec").writeBytes(Class.forName("org.jacoco.agent.rt.IAgent").getMethod("getExecutionData", Boolean::class.java).invoke(agent, false) as ByteArray)
+    }
+
+    // What the tests are made of
+
+    private fun check(isRight: Boolean, message: () -> String = { "wrong" }) { if (!isRight) throw AssertionError(message()) }
+    /** Waits for Swift to say it, and returns the whole sentence. */
+    private fun wait(start: String, seconds: Double = 5.0): String {
+        val end = SystemClock.uptimeMillis() + (seconds * 1000).toLong()
+        while (SystemClock.uptimeMillis() < end) { Received.all().firstOrNull { it == start || it.startsWith("$start ") }?.let { return it }; Thread.sleep(10) }
+        throw AssertionError("\"$start\" never came, but ${Received.all().takeLast(12)}")
+    }
+    private fun until(what: String, seconds: Double = 5.0, isTrue: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + (seconds * 1000).toLong()
+        while (!isTrue()) { if (SystemClock.uptimeMillis() > end) throw AssertionError("$what did not happen"); Thread.sleep(20) }
+    }
+    private fun order(text: String) { runOnMainSync { Received.listener!!(text) }; wait("done $text"); settle() }
+    /** The next frames are drawn. */
+    private fun settle() { waitForIdleSync(); Thread.sleep(120); waitForIdleSync() }
+    private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
+
+    /** From points to pixels of the window. */
+    private fun touch(kind: Int, vararg points: Pair<Float, Float>, start: Long, index: Int = 0) {
+        val properties = Array(points.size) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val places = Array(points.size) { MotionEvent.PointerCoords().apply { x = points[it].first * density; y = points[it].second * density; pressure = 1f; size = 1f } }
+        val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), kind or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), points.size, properties, places, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+        sendPointerSync(event)
+        event.recycle()
+    }
+    private fun tap(x: Float, y: Float) { val now = SystemClock.uptimeMillis(); touch(MotionEvent.ACTION_DOWN, x to y, start = now); touch(MotionEvent.ACTION_UP, x to y, start = now); settle() }
+    private fun swipe(from: Pair<Float, Float>, to: Pair<Float, Float>) {
+        val now = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, from, start = now)
+        for (step in 1..10) { Thread.sleep(8); touch(MotionEvent.ACTION_MOVE, from.first + (to.first - from.first) * step / 10 to from.second + (to.second - from.second) * step / 10, start = now) }
+        touch(MotionEvent.ACTION_UP, to, start = now)
+        settle()
+    }
+
+    private val screen get() = (page.findViewById<ViewGroup>(android.R.id.content)).getChildAt(0) as ViewGroup
+    /** The page as Kotlin draws it, on a white background. */
+    private fun picture(): Bitmap {
+        val picture = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+        runOnMainSync { Canvas(picture).also { it.drawColor(Color.MAGENTA); screen.draw(it) } }
+        return picture
+    }
+    private fun Bitmap.at(x: Float, y: Float) = getPixel((x * this@AppTests.density).toInt(), (y * this@AppTests.density).toInt())
+    private fun looksLike(a: Int, b: Int, gap: Int = 12) = abs(Color.red(a) - Color.red(b)) <= gap && abs(Color.green(a) - Color.green(b)) <= gap && abs(Color.blue(a) - Color.blue(b)) <= gap
+    private fun name(color: Int) = "#%06X".format(color and 0xFFFFFF)
+    private fun expect(picture: Bitmap, x: Float, y: Float, color: Int, what: String) = picture.at(x, y).let { check(looksLike(it, color)) { "$what is ${name(it)}, not ${name(color)}" } }
+    private val red = 0xFFFF383C.toInt()
+    private val green = 0xFF34C759.toInt()
+    private val blue = 0xFF0088FF.toInt()
+
+    // The tests, in the order of a visit
+
+    private fun open() = startActivitySync(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(targetContext, "io.github.frankois944.salangane.tests.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun launch() {
+        page = open()
+        wait("ready")
+        wait("phase active")
+        settle()
+    }
+
+    private fun declared() {
+        val manager = targetContext.packageManager
+        val info = manager.getPackageInfo(targetContext.packageName, PackageManager.GET_PERMISSIONS or PackageManager.GET_PROVIDERS)
+        val app = info.applicationInfo!!
+        check(manager.getApplicationLabel(app) == "App's \"tests\" & <more>") { "name: ${manager.getApplicationLabel(app)}" }
+        check(info.versionName == "1.2 beta" && @Suppress("DEPRECATION") info.versionCode == 34) { "version: ${info.versionName}" }
+        check(info.requestedPermissions.orEmpty().contains("android.permission.INTERNET")) { "permissions: ${info.requestedPermissions?.toList()}" }
+        check(app.minSdkVersion == 24 && app.targetSdkVersion == 37) { "SDK ${app.minSdkVersion}, ${app.targetSdkVersion}" }
+        check(info.providers.orEmpty().any { it.authority == "${targetContext.packageName}.swiftui.files" && !it.exported }) { "no provider for shared files" }
+        val activity = manager.getActivityInfo(page.componentName, 0)
+        for (change in listOf(ActivityInfo.CONFIG_ORIENTATION, ActivityInfo.CONFIG_SCREEN_SIZE, ActivityInfo.CONFIG_FONT_SCALE, ActivityInfo.CONFIG_UI_MODE)) check(activity.configChanges and change != 0) { "the page would be recreated: $change" }
+        // The Swift code itself does not leave with the app, nor its Kotlin.
+        val files = targetContext.assets.list("app").orEmpty().toSet()
+        check(files == setOf("Localizable.xcstrings", "data.txt")) { "files: $files" }
+    }
+
+    private fun sizeAndPhase() {
+        val size = wait("size").split(" ")
+        check(abs(size[1].toInt() - screen.width / density) <= 1 && abs(size[2].toInt() - screen.height / density) <= 1) { "$size, for ${screen.width}x${screen.height} at $density" }
+        check(page.window.decorView.height == screen.height) { "the page is not under the system bars" }
+    }
+
+    private fun button() {
+        expect(picture(), 70f, 125f, red, "the button")
+        tap(70f, 125f)
+        wait("tap 1")
+        expect(picture(), 70f, 125f, green, "the button after a tap")
+        // Next to it.
+        tap(150f, 125f)
+        check(Received.all().none { it == "tap 2" }) { "a tap next to the button counts" }
+    }
+
+    private fun twoFingers() {
+        Received.clear()
+        val now = SystemClock.uptimeMillis()
+        val a = 70f to 125f
+        val b = 250f to 125f
+        touch(MotionEvent.ACTION_DOWN, a, start = now)
+        touch(MotionEvent.ACTION_POINTER_DOWN, a, b, start = now, index = 1)
+        touch(MotionEvent.ACTION_POINTER_UP, a, b, start = now, index = 1)
+        wait("other")
+        check(Received.all().none { it.startsWith("tap") }) { "the first finger is still down" }
+        touch(MotionEvent.ACTION_UP, a, start = now)
+        wait("tap 2")
+    }
+
+    private fun drag() { Received.clear(); swipe(50f to 500f, 170f to 480f); check(wait("drag") == "drag 120 -20") { wait("drag") } }
+
+    private fun cancelled() {
+        Received.clear()
+        val now = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, 70f to 125f, start = now)
+        touch(MotionEvent.ACTION_CANCEL, 70f to 125f, start = now)
+        settle()
+        check(Received.all().none { it.startsWith("tap") }) { "a cancelled finger counts" }
+    }
+
+    private fun scrolling() {
+        Received.clear()
+        tap(100f, 250f)
+        wait("row 0")
+        repeat(4) { swipe(100f to 400f, 100f to 240f) }
+        Thread.sleep(1200)
+        Received.clear()
+        tap(100f, 420f)
+        wait("row 9")
+        // Nothing sticks out.
+        expect(picture(), 100f, 222f, Color.WHITE, "above the list")
+        expect(picture(), 100f, 440f, Color.WHITE, "below the list")
+    }
+
+    private fun field() = (0 until screen.childCount).map { screen.getChildAt(it) }.filterIsInstance<EditText>().firstOrNull()
+    private fun typing() {
+        Received.clear()
+        check(field() == null) { "a field without focus" }
+        tap(100f, 190f)
+        until("the field") { field() != null }
+        val field = field()!!
+        check(field.text.toString() == "old" && field.hint == "Name" && field.isFocused) { "field: ${field.text}, ${field.hint}, ${field.isFocused}" }
+        check(abs(field.left / density - 20) <= 1 && abs(field.width / density - 300) <= 1) { "field at ${field.left / density}, ${field.width / density} wide" }
+        runOnMainSync { field.append("é🐦") }
+        wait("name oldé🐦")
+        settle()
+        check(field.text.toString() == "oldé🐦" && field.selectionStart == field.text.length) { "Swift wrote over what is typed" }
+        runOnMainSync { field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE) }
+        wait("submit oldé🐦")
+        until("the end of the field") { field() == null }
+        // The back button closes the field first, and stays in the app.
+        tap(100f, 190f)
+        until("the field") { field() != null }
+        runOnMainSync { page.onBackPressed() }
+        until("the end of the field") { field() == null }
+        check(!page.isFinishing) { "the app is closed" }
+    }
+
+    private fun drawings() {
+        order("page drawings")
+        val picture = picture()
+        // To look at it when a color is wrong: `adb shell run-as <app> cat files/drawings.png`.
+        File(targetContext.filesDir, "drawings.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val white = Color.WHITE
+        val black = Color.BLACK
+        val r = Color.RED
+        val g = Color.GREEN
+        val b = Color.BLUE
+        // The cell, the place in it, the color.
+        fun cell(index: Int, x: Int, y: Int, color: Int, what: String) = expect(picture, 10f + index % 6 * 50 + x, 100f + index / 6 * 50 + y, color, what)
+        cell(0, 1, 1, r, "a rectangle"); cell(0, 39, 39, r, "a rectangle"); cell(0, 43, 20, white, "outside a rectangle")
+        cell(1, 20, 20, g, "a circle"); cell(1, 3, 3, white, "the corner of a circle"); cell(1, 38, 20, g, "the edge of a circle")
+        cell(2, 20, 2, b, "a rounded rectangle"); cell(2, 2, 2, white, "its corner")
+        cell(3, 10, 10, r, "a triangle"); cell(3, 35, 35, white, "outside a triangle")
+        cell(4, 20, 20, 0xFF800080.toInt(), "the middle of a gradient"); check(Color.red(picture.at(212f, 120f)) > 230 && Color.blue(picture.at(248f, 120f)) > 230) { "ends of a gradient" }
+        cell(5, 20, 20, g, "the middle of a radial gradient"); cell(5, 1, 1, r, "its edge")
+        cell(6, 5, 20, b, "a stroke"); cell(6, 20, 20, white, "inside a stroke")
+        cell(7, 5, 20, r, "a dash"); cell(7, 15, 20, white, "between two dashes"); cell(7, 25, 20, r, "the next dash"); cell(7, 5, 5, white, "above a dash")
+        cell(8, 5, 5, r, "a ring"); cell(8, 20, 20, white, "the hole of a ring")
+        cell(9, 20, 20, 0xFF808080.toInt(), "half black")
+        cell(10, 20, 20, g, "yellow multiplied by cyan")
+        cell(11, 20, 20, r, "a clipped rectangle"); cell(11, 2, 2, white, "what is clipped")
+        cell(12, 30, 20, r, "what is left of a cut"); cell(12, 10, 20, white, "what is cut")
+        cell(13, 2, 2, r, "a union"); cell(13, 38, 20, r, "a union, second part"); cell(13, 38, 2, white, "outside a union")
+        cell(14, 30, 20, r, "a difference"); cell(14, 10, 20, white, "what is removed")
+        val soft = Color.red(picture.at(180f + 0f, 220f)); check(soft in 70..190) { "the edge of a blur is $soft" }
+        cell(16, 10, 30, r, "a turned square"); cell(16, 30, 30, white, "where it was")
+        cell(17, 20, 20, r, "a curve"); cell(17, 3, 35, white, "outside a curve")
+        val ink = (0 until 40).count { Color.red(picture.at(10f + it, 270f)) < 100 }; check(ink in 4..36) { "a text of $ink dark pixels" }
+        cell(18, 20, 4, white, "above a text")
+        cell(19, 20, 20, 0xFF808080.toInt(), "a layer at half opacity")
+        cell(20, 20, 20, g, "a gradient of one color")
+        cell(21, 20, 20, white, "inside a dashed circle"); check((0 until 40).any { looksLike(picture.at(160f + it, 251f), r, 60) }) { "no dash on the circle" }
+        check(black == Color.BLACK)
+    }
+
+    private fun emptyPage() {
+        order("page empty")
+        expect(picture(), 30f, 120f, Color.WHITE, "a page with nothing")
+        order("page controls")
+        expect(picture(), 250f, 125f, 0xFFFF8D28.toInt(), "the page that came back")
+    }
+
+    private fun texts() {
+        Received.clear()
+        order("page texts")
+        fun size(name: String) = wait("text $name").split(" ").let { it[2].toFloat() to it[3].toFloat() }
+        val small = size("small")
+        val large = size("large")
+        check(abs(large.first / small.first - 2) < 0.1 && abs(large.second / small.second - 2) < 0.25) { "$small and $large" }
+        check(size("bold").first > large.first) { "bold: ${size("bold")}" }
+        check(abs(size("ones").first - size("eights").first) < 0.1) { "digits: ${size("ones")}, ${size("eights")}" }
+        check(size("serif").first != large.first) { "serif: ${size("serif")}" }
+        check(abs(size("missing").first - large.first) < 0.1) { "a missing font: ${size("missing")}" }
+        check(size("lines").second > large.second * 2.5 && size("lines").first <= 100.5) { "lines: ${size("lines")}" }
+        check(abs(size("cut").second - large.second) < 1 && size("cut").first <= 100.5) { "cut: ${size("cut")}" }
+        check(abs(size("centered").first - size("trailing").first) <= 2 && size("centered").second == size("trailing").second) { "aligned: ${size("centered")}, ${size("trailing")}" }
+        check(size("emoji").first > 40) { "emoji: ${size("emoji")}" }
+        order("page controls")
+    }
+
+    private fun back() {
+        order("sheet")
+        wait("sheet opened")
+        Thread.sleep(600)
+        check(looksLike(picture().at(100f, 600f), blue)) { "the sheet is ${name(picture().at(100f, 600f))}" }
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        wait("sheet closed")
+        check(!page.isFinishing) { "the app is closed too" }
+    }
+
+    /** What the page asks Android to open, without opening it. */
+    private fun asked(filter: IntentFilter, body: () -> Unit): Intent {
+        var seen: Intent? = null
+        val monitor = object : ActivityMonitor() { override fun onStartActivity(intent: Intent): ActivityResult { seen = intent; return ActivityResult(Activity.RESULT_OK, null) } }
+        addMonitor(monitor)
+        try { body(); until("a request to Android") { seen != null } } finally { removeMonitor(monitor) }
+        return seen!!
+    }
+    private fun links() {
+        val link = asked(IntentFilter()) { order("open https://example.com/a?b=c") }
+        check(link.action == Intent.ACTION_VIEW && link.data == Uri.parse("https://example.com/a?b=c")) { "$link" }
+        val settings = asked(IntentFilter()) { order("open app-settings:") }
+        check(settings.action == android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS && settings.data?.schemeSpecificPart == targetContext.packageName) { "$settings" }
+        // Nobody opens this one: the app must go on.
+        order("open nothing-knows-this:a")
+        check(!page.isFinishing)
+    }
+    @Suppress("DEPRECATION") private fun sharing() {
+        val one = asked(IntentFilter()) { order("share a.txt") }.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        check(one.action == Intent.ACTION_SEND && one.type == "text/plain") { "$one" }
+        val file = one.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+        check(targetContext.contentResolver.openInputStream(file)!!.use { it.readBytes().decodeToString() } == "content") { "$file" }
+        val two = asked(IntentFilter()) { order("share a.txt b.png") }.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        check(two.action == Intent.ACTION_SEND_MULTIPLE && two.type == "*/*" && two.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.size == 2) { "$two" }
+    }
+    private fun keptOn() {
+        fun isOn() = page.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+        order("awake on"); check(isOn()) { "not kept on" }
+        order("awake off"); check(!isOn()) { "still kept on" }
+    }
+
+    private fun internet() {
+        val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            while (!server.isClosed) runCatching { server.accept() }.onSuccess { socket -> thread(isDaemon = true) { socket.use {
+                val path = it.getInputStream().bufferedReader().readLine().split(" ")[1]
+                val body = when (path) { "/ok" -> byteArrayOf(0, -1, 65); "/missing" -> byteArrayOf(1); else -> { Thread.sleep(3000); byteArrayOf() } }
+                it.getOutputStream().apply { write("HTTP/1.1 ${if (path == "/missing") "404 Not Found" else "200 OK"}\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray()); write(body); flush() }
+            } } }
+        }
+        fun fetch(address: String): String { Received.clear(); order("fetch $address"); return wait("fetched").removePrefix("fetched ") }
+        val address = "http://127.0.0.1:${server.localPort}"
+        try {
+            check(fetch("$address/ok") == "200 0,255,65") { wait("fetched") }
+            check(fetch("$address/missing") == "404 1") { wait("fetched") }
+            check(fetch("$address/slow") == "offline") { wait("fetched") }
+        } finally { server.close() }
+        check(fetch("$address/ok") == "offline") { "closed: ${wait("fetched")}" }
+    }
+
+    private fun printed() { order("print"); until("the text in Android's log") { "printed by Swift" in shell("logcat -d -s Swift") } }
+
+    private fun checks() {
+        Received.clear()
+        order("checks")
+        wait("checked", 20.0)
+        val all = Received.all().filter { it.startsWith("check ") }
+        val wrong = all.filter { "FAILED" in it }
+        check(wrong.isEmpty() && all.size > 25) { "${all.size} checks, ${wrong.map { it.removePrefix("check FAILED ") }}" }
+    }
+
+    private fun darkTheme() {
+        val before = shell("cmd uimode night").substringAfter(": ").trim()
+        try {
+            shell("cmd uimode night no"); settle()
+            Received.clear()
+            shell("cmd uimode night yes")
+            check(wait("scheme") == "scheme dark") { wait("scheme") }
+            Received.clear()
+            shell("cmd uimode night no")
+            check(wait("scheme") == "scheme light") { wait("scheme") }
+        } finally { shell("cmd uimode night $before") }
+        settle()
+    }
+
+    private fun rotation() {
+        val same = page
+        Received.clear()
+        runOnMainSync { page.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        try {
+            val size = wait("size").split(" ")
+            check(size[1].toInt() > size[2].toInt()) { "$size" }
+            check(!same.isDestroyed) { "the page was recreated" }
+        } finally {
+            Received.clear()
+            runOnMainSync { page.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            wait("size"); Thread.sleep(800); settle()
+        }
+    }
+
+    private fun returnToPage() {
+        Received.clear()
+        targetContext.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(targetContext, page.componentName.className).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        wait("phase active")
+        settle()
+    }
+
+    /** Android decides: the page closes or goes behind the others. Either way, the Swift app must still be there when the user comes back. */
+    private fun backToHome() {
+        val old = page
+        Received.clear()
+        runOnMainSync { page.onBackPressed() }
+        wait("phase background")
+        if (!old.isFinishing) return returnToPage()
+        until("the end of the page") { old.isDestroyed }
+        Received.clear()
+        page = open()
+        wait("phase active")
+        until("the new page on screen") { screen.width > 0 }
+        Thread.sleep(500); settle()
+        check(Received.all().none { it == "ready" }) { "the Swift app started again" }
+    }
+
+    /** This device never asks for them: called by their name, only to see that each weight gives another drawing. */
+    private fun oldFonts() {
+        val kind = Class.forName("io.github.frankois944.salangane.Texts")
+        val old = kind.getDeclaredMethod("legacy", Typeface::class.java, Boolean::class.java, Int::class.java, Boolean::class.java).apply { isAccessible = true }
+        val texts = kind.getDeclaredConstructor(android.content.res.AssetManager::class.java).apply { isAccessible = true }.newInstance(targetContext.assets)
+        fun font(weight: Int, serif: Boolean = false, custom: Typeface? = null, italic: Boolean = false) = old.invoke(texts, custom, serif, weight, italic) as Typeface
+        fun width(font: Typeface) = Paint().apply { typeface = font; textSize = 200f }.measureText("Hamburg")
+        val widths = listOf(100, 300, 400, 500, 700, 900).map { width(font(it)) }
+        check(widths.toSet().size >= 5 && widths.first() < widths.last()) { "widths by weight: $widths" }
+        check(width(font(400, serif = true)) != widths[2]) { "serif" }
+        check(font(700, serif = true, italic = true).let { it.isBold && it.isItalic } && font(400, custom = Typeface.MONOSPACE, italic = true).let { !it.isBold && it.isItalic }) { "italic" }
+    }
+
+    private fun background() {
+        Received.clear()
+        runOnMainSync { page.moveTaskToBack(true) }
+        wait("phase background")
+        returnToPage()
+    }
+
+    /** What Android does when it lacks memory: a new page, the same Swift app. */
+    private fun replaced(cause: () -> Unit) {
+        val old = page
+        val monitor = addMonitor(page.componentName.className, null, false)
+        cause()
+        page = waitForMonitorWithTimeout(monitor, 8000) ?: throw AssertionError("no new page")
+        removeMonitor(monitor)
+        until("the end of the old page") { old.isDestroyed }
+        until("the new page on screen") { screen.width > 0 }
+        Thread.sleep(500); settle()
+    }
+    private fun recreated() {
+        order("page controls")
+        Received.clear()
+        tap(70f, 125f)
+        val count = wait("tap").removePrefix("tap ").toInt()
+        val color = picture().at(70f, 125f)
+        replaced { runOnMainSync { page.recreate() } }
+        check(Received.all().none { it == "ready" }) { "the Swift app started again" }
+        expect(picture(), 70f, 125f, color, "the button of the new page")
+        // The texts too are still known, by their numbers.
+        tap(70f, 125f)
+        wait("tap ${count + 1}")
+        order("page texts")
+        check((20 until 80).any { Color.red(picture().at(it.toFloat(), 90f)) < 150 }) { "no text on the new page" }
+        order("page controls")
+    }
+
+    private fun language() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val manager = targetContext.getSystemService(LocaleManager::class.java)
+        order("language"); check(wait("language") == "language Hello, Ana! 1 apple") { wait("language") }
+        try {
+            replaced { runOnMainSync { manager.applicationLocales = LocaleList.forLanguageTags("fr") } }
+            Received.clear()
+            order("language")
+            check(wait("language") == "language Bonjour, Ana ! 1 pomme") { wait("language") }
+        } finally { replaced { runOnMainSync { manager.applicationLocales = LocaleList.getEmptyLocaleList() } } }
+    }
+}

@@ -4,14 +4,19 @@ import PackagePlugin
 /// `swift package --disable-sandbox test-salangane`: runs the tests of the plugin, in `Plugin/Tests`.
 ///
 /// On an Android device, against our SwiftUI, and at the same time in an iPhone simulator, against Apple's.
+/// Then the parts no test can hold in its hands: an app that tests its own page (`App.swift`), and real builds (`Build.swift`).
 @main
 struct TestSalangane: CommandPlugin {
     private static let usage = """
         swift package --disable-sandbox test-salangane [options]
 
-          --android             only on Android
+          --android             only on Android: the engine, the app that tests itself and the builds
+          --engine              only the engine on Android, without the app nor the builds: the quickest
+          --build               only the builds: what deploy-android writes, builds and says
           --apple               only on Apple's side
-          --coverage            also says how much of our Swift the Android tests go through
+          --pictures            only the screens of the example, compared between an iPhone and Android
+          --record              keeps the pictures of today as the reference for Android
+          --coverage            also says how many lines of our Swift, Kotlin and Gradle code the Android tests go through
           --device <name>       the Android device, as "adb devices" names it; not needed if there is only one
           --simulator <name>    the iPhone simulator; otherwise an open one, or the last of the list
         """
@@ -20,22 +25,30 @@ struct TestSalangane: CommandPlugin {
         var options = ArgumentExtractor(arguments)
         let wantsHelp = options.extractFlag(named: "help") > 0
         let onlyAndroid = options.extractFlag(named: "android") > 0, onlyApple = options.extractFlag(named: "apple") > 0
+        let onlyEngine = options.extractFlag(named: "engine") > 0, onlyBuild = options.extractFlag(named: "build") > 0
+        let onlyPictures = options.extractFlag(named: "pictures") > 0, records = options.extractFlag(named: "record") > 0
         let coverage = options.extractFlag(named: "coverage") > 0
         let device = options.extractOption(named: "device").last, simulator = options.extractOption(named: "simulator").last
         if wantsHelp { return print(Self.usage) }
         guard options.remainingArguments.isEmpty else { throw Failure("Unknown option: \(options.remainingArguments.joined(separator: " "))\n\n\(Self.usage)") }
-        guard !(onlyAndroid && onlyApple), !(onlyApple && coverage) else { throw Failure("These options do not go together\n\n\(Self.usage)") }
+        guard [onlyAndroid, onlyApple, onlyEngine, onlyBuild, onlyPictures].count(where: { $0 }) <= 1, !((onlyApple || onlyBuild || onlyPictures) && coverage), !(records && (onlyAndroid || onlyApple || onlyEngine || onlyBuild)) else { throw Failure("These options do not go together\n\n\(Self.usage)") }
 
         let root = context.package.directoryURL, tests = root.appending(path: "Plugin/Tests")
         try checkSandbox(root)
         // Before building: no point in waiting to learn that there is no device.
         let android = onlyApple ? nil : try Android(tests: tests, settings: Settings(root), device: device, coverage: coverage)
-        let apple = onlyAndroid ? nil : try Apple(tests: tests, simulator: simulator)
+        let app = android.map { AndroidApp(root: root, settings: $0.settings, device: $0.device, coverage: coverage) }
+        let build = app.map { BuildScenarios(root: root, settings: $0.settings, device: $0.device, measured: coverage ? $0.measured : nil) }, tool = ToolTests(root: root)
+        let apple = onlyAndroid || onlyEngine || onlyBuild ? nil : try Apple(tests: tests, simulator: simulator)
 
-        async let first = report("Android", android)
-        async let second = report("Apple", apple)
-        let passed = await [first, second]
-        if coverage, passed[0], let android { print(try android.measure(sources: root.appending(path: "Plugin/Sources").path)) }
+        let pictures = apple.flatMap { apple in app.map { Pictures(root: root, settings: $0.settings, device: $0.device, simulator: apple.simulator, records: records) } }
+
+        async let first = report("Android", onlyBuild || onlyPictures ? nil : android)
+        async let second = report("Apple", onlyPictures ? nil : apple)
+        // One after the other: they use the same device and the same build folder.
+        async let third = report("Android, whole app", onlyApple || onlyEngine ? nil : Whole(tool: onlyPictures ? nil : tool, app: onlyBuild || onlyPictures ? nil : app, pictures: pictures, build: onlyPictures ? nil : build))
+        let passed = await [first, second, third]
+        if coverage, !passed.contains(false), let android { print(try android.measure(sources: root.appending(path: "Plugin/Sources").path, app: onlyEngine ? nil : app, tool: tool)) }
         guard !passed.contains(false) else { throw Failure("Some tests failed") }
     }
 
@@ -59,9 +72,21 @@ struct TestSalangane: CommandPlugin {
 
 protocol Side: Sendable { func run() throws -> (text: String, passed: Bool) }
 
+/// Everything that goes through `deploy-android`.
+struct Whole: Side {
+    let tool: ToolTests?, app: AndroidApp?, pictures: Pictures?, build: BuildScenarios?
+    func run() throws -> (text: String, passed: Bool) {
+        let results = try [tool?.run(), app?.run(), pictures?.run(), build?.run()].compactMap { $0 }
+        return (results.map(\.text).joined(separator: "\n"), results.allSatisfy(\.passed))
+    }
+}
+
 /// Where the tools of this Mac are: the same settings as `deploy-android`, at the root or in the example.
 struct Settings: Sendable {
     let tools: URL, adb: URL
+
+    /// What `deploy-android` looks for in an app without a `local.properties`.
+    var environment: [String: String] { ["SWIFT_ANDROID_TOOLS": tools.path, "ANDROID_HOME": adb.deletingLastPathComponent().deletingLastPathComponent().path] }
 
     init(_ root: URL) throws {
         let files = ["local.properties", "Example/local.properties"].compactMap { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
@@ -126,14 +151,16 @@ struct Android: Side {
     }
 
     /// The part of each file the tests went through, by lines.
-    func measure(sources: String) throws -> String {
+    func measure(sources: String, app: AndroidApp?, tool: ToolTests) throws -> String {
         try? FileManager.default.removeItem(at: profiles)
         try FileManager.default.createDirectory(at: profiles, withIntermediateDirectories: true)
         for suite in Self.suites { try adb("pull", "\(Self.folder)/\(suite).profraw", profiles.path) }
+        // The app goes through the bridge, which the engine's tests replace.
+        let whole = try app?.collect()
         let merged = profiles.appending(path: "all.profdata").path
-        let merging = try start(swift.appending(path: "llvm-profdata"), ["merge", "-sparse"] + Self.suites.map { profiles.appending(path: "\($0).profraw").path } + ["-o", merged])
+        let merging = try start(swift.appending(path: "llvm-profdata"), ["merge", "-sparse"] + Self.suites.map { profiles.appending(path: "\($0).profraw").path } + (whole.map { [$0.profile.path] } ?? []) + ["-o", merged])
         guard merging.status == 0 else { throw Failure(merging.text) }
-        let programs = try FileManager.default.contentsOfDirectory(at: products, includingPropertiesForKeys: nil).filter { $0.pathExtension == "so" && $0.lastPathComponent.contains("Tests") }.map(\.path)
+        let programs = try FileManager.default.contentsOfDirectory(at: products, includingPropertiesForKeys: nil).filter { $0.pathExtension == "so" && $0.lastPathComponent.contains("Tests") }.map(\.path) + (whole.map { [$0.library.path] } ?? [])
         guard let first = programs.first else { throw Failure("No test program in \(products.path)") }
         let result = try start(swift.appending(path: "llvm-cov"), ["export", "-summary-only", "-instr-profile", merged, first] + programs.dropFirst().flatMap { ["-object", $0] })
         guard result.status == 0, let start = result.text.firstIndex(of: "{") else { throw Failure(result.text) }
@@ -142,8 +169,29 @@ struct Android: Side {
             let percent = count == 0 ? 100 : 100 * Double(covered) / Double(count)
             return String(format: "%6.1f %%  %5d / %5d  ", percent, covered, count) + name
         }
-        let lines = files.map { line(String($0.filename.dropFirst(sources.count + 1)), $0.summary.lines.covered, $0.summary.lines.count) }
-        return (["Lines covered on Android"] + lines + [line("total", files.reduce(0) { $0 + $1.summary.lines.covered }, files.reduce(0) { $0 + $1.summary.lines.count })]).joined(separator: "\n")
+        func table(_ title: String, _ rows: [(name: String, covered: Int, count: Int)]) -> [String] {
+            [title] + rows.map { line($0.name, $0.covered, $0.count) } + [line("total", rows.reduce(0) { $0 + $1.covered }, rows.reduce(0) { $0 + $1.count }), ""]
+        }
+        var text = table("Lines covered on Android, in Swift", files.map { (String($0.filename.dropFirst(sources.count + 1)), $0.summary.lines.covered, $0.summary.lines.count) })
+        let list = profiles.deletingLastPathComponent().appending(path: "uncovered.txt"), missed = try uncovered(merged, programs, sources)
+        try (missed.joined(separator: "\n") + "\n").write(to: list, atomically: true, encoding: .utf8)
+        text += ["\(missed.count) lines of Swift are left, written in \(list.path)", ""]
+        if let app { text += table("In Kotlin", try app.kotlin()) + table("In deploy-android", try tool.measure()) }
+        return text.joined(separator: "\n")
+    }
+
+    /// Each line no test went through: "SwiftUI/Boxes.swift:12: its code".
+    private func uncovered(_ profile: String, _ programs: [String], _ sources: String) throws -> [String] {
+        let shown = try start(swift.appending(path: "llvm-cov"), ["show", "-instr-profile", profile, programs[0]] + programs.dropFirst().flatMap { ["-object", $0] } + ["-show-expansions=false", "-show-instantiations=false", sources])
+        guard shown.status == 0 else { throw Failure(shown.text) }
+        var file = "", lines: [String] = []
+        for line in shown.text.split(separator: "\n") {
+            if line.hasPrefix(sources), line.hasSuffix(":") { file = String(line.dropFirst(sources.count + 1).dropLast()); continue }
+            // "   12|      0|    its code"
+            let parts = line.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count == 3, Int(parts[0]) != nil, parts[1] == "0" { lines.append("\(file):\(parts[0]): \(parts[2])") }
+        }
+        return lines
     }
 
     private func adb(_ arguments: String...) throws { try adb(arguments) }
@@ -153,13 +201,15 @@ struct Android: Side {
     }
 
     private struct State: Decodable { struct Object: Decodable { let artifacts: [Artifact] }; struct Artifact: Decodable { let targetName: String, path: String }; let object: Object }
-    private struct Coverage: Decodable {
-        struct Part: Decodable { let files: [File] }
-        struct File: Decodable { let filename: String, summary: Summary }
-        struct Summary: Decodable { let lines: Count }
-        struct Count: Decodable { let count: Int, covered: Int }
-        let data: [Part]
-    }
+}
+
+/// What `llvm-cov` answers.
+struct Coverage: Decodable {
+    struct Part: Decodable { let files: [File] }
+    struct File: Decodable { let filename: String, summary: Summary }
+    struct Summary: Decodable { let lines: Count }
+    struct Count: Decodable { let count: Int, covered: Int }
+    let data: [Part]
 }
 
 /// The same `Common` tests, against the real SwiftUI.

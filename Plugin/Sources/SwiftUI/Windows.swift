@@ -253,7 +253,6 @@ final class NavigationBox: Box {
         }
         if !middle.isEmpty { node.children[1].isHidden = true }
     }
-    private var shownBar: [Box] { bar.filter { !$0.node.isHidden && !($0.node.parent === node.children[1] && node.children[1].isHidden) } }
     override func draw(_ r: Renderer) {
         content?.draw(r)
         let hasMiddle = page?.items.contains { $0.placement.side == 1 && $0.node?.isGone == false } ?? false

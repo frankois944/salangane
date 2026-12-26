@@ -24,6 +24,7 @@ class SalanganeApp : Plugin<Project> {
         val swiftTools = providers.environmentVariable("SWIFT_ANDROID_TOOLS").orElse(
             providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("swift.tools").orEmpty() }).orElse("")
         val swiftConfiguration = providers.gradleProperty("salangane.swift").orElse("release")
+        val measures = providers.gradleProperty("salangane.coverage").map { it == "true" }.orElse(false)
         val swift = SwiftPackage.read(screens.asFile, swiftTools.get(), providers)
         val android = extensions.getByType<ApplicationAndroidComponentsExtension>()
 
@@ -56,6 +57,7 @@ class SalanganeApp : Plugin<Project> {
             swiftPackage.set(screens)
             tools.set(swiftTools)
             configuration.set(swiftConfiguration)
+            coverage.set(measures)
             sources.set(screens.dir(".build/Generated"))
             output.from(swift.kotlinModules.map { screens.dir(".build/Generated/${it.name}") })
             for (module in swift.kotlinModules) {
@@ -70,6 +72,7 @@ class SalanganeApp : Plugin<Project> {
         val buildSwift = tasks.register<BuildSwift>("buildSwift") {
             tools.set(swiftTools)
             configuration.set(swiftConfiguration)
+            coverage.set(measures)
             library.set(swift.library)
             debugger.set(layout.buildDirectory.file("debugger.json"))
             swiftPackage.set(screens)
