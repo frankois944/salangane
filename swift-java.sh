@@ -57,7 +57,8 @@ for folder in "${ANDROID_NDK_HOME:-}" "${ANDROID_NDK_ROOT:-}" "$android"/ndk/* "
     if [ -d "$folder/toolchains/llvm/prebuilt/darwin-x86_64" ] && grep -qx "Pkg.ReleaseName = $NDK" "$folder/source.properties" 2>/dev/null; then ndk="$folder"; break; fi
 done
 [ -n "$ndk" ] || fail "the Android NDK $NDK was not found"
-export ANDROID_NDK_HOME="$ndk"
+# SwiftPM reads the second one first.
+export ANDROID_NDK_HOME="$ndk" ANDROID_NDK_ROOT="$ndk"
 llvm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin"
 
 work="$root/.build/swift-java"

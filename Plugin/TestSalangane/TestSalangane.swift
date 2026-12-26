@@ -126,14 +126,14 @@ struct Android: Side {
     }
 
     func run() throws -> (text: String, passed: Bool) {
-        let environment = ["SALANGANE_TESTS": "android", "ANDROID_NDK_HOME": ndk.path], package = ["--package-path", tests.path, "--scratch-path", scratch.path]
+        let environment = ["SALANGANE_TESTS": "android", "ANDROID_NDK_HOME": ndk.path, "ANDROID_NDK_ROOT": ndk.path], package = ["--package-path", tests.path, "--scratch-path", scratch.path]
         let resolved = try start(swift.appending(path: "swift"), ["package"] + package + ["resolve"], environment)
         guard resolved.status == 0 else { return (resolved.text, false) }
         // SwiftPM links swift-syntax, which our macros need, but does not know that it also holds Swift modules.
         let state = try JSONDecoder().decode(State.self, from: Data(contentsOf: scratch.appending(path: "workspace-state.json")))
         guard let syntax = state.object.artifacts.first(where: { $0.targetName == "SwiftSyntaxMac" })?.path else { throw Failure("SwiftPM did not download SwiftSyntaxMac") }
-        let built = try start(swift.appending(path: "swift"), ["build", "--build-tests"] + package + ["--swift-sdks-path", settings.swiftSDK.deletingLastPathComponent().path, "--swift-sdk", "swift-\(settings.needs.swiftSDK.version)-RELEASE_android",
-            "--triple", "aarch64-unknown-linux-android24", "-Xswiftc", "-enforce-exclusivity=unchecked", "-Xswiftc", "-I\(syntax)/include"] + (coverage ? ["--enable-code-coverage"] : []), environment)
+        let built = try LostNDK.retry { try start(swift.appending(path: "swift"), ["build", "--build-tests"] + package + ["--swift-sdks-path", settings.swiftSDK.deletingLastPathComponent().path, "--swift-sdk", "swift-\(settings.needs.swiftSDK.version)-RELEASE_android",
+            "--triple", "aarch64-unknown-linux-android24", "-Xswiftc", "-enforce-exclusivity=unchecked", "-Xswiftc", "-I\(syntax)/include"] + (coverage ? ["--enable-code-coverage"] : []), environment) }
         guard built.status == 0 else { return (built.text.split(separator: "\n").filter { $0.contains("error:") }.joined(separator: "\n"), false) }
 
         // `Testing` only exists as a shared library: they all go to the device, once.

@@ -302,10 +302,10 @@ final class FakeMac {
     /// Before anything else, in every command: a new one that forgets it fails here.
     @Test func everyCommandChecksFirst() throws {
         let manifest = try String(contentsOf: repository.appending(path: "Package.swift"), encoding: .utf8)
-        let commands = manifest.matches(of: /verb: "([a-z-]+)"/).map { String($0.1) }
-        #expect(commands.count >= 3)
-        for command in commands {
-            let name = command.split(separator: "-").map(\.capitalized).joined()
+        // The folder does not follow the name of the command.
+        let commands = manifest.matches(of: /verb: "([a-z-]+)"[^"]*"[^"]*"[^"]*"Plugin\/([A-Za-z]+)"/).map { (String($0.1), String($0.2)) }
+        #expect(commands.count >= 3 && commands.count == manifest.matches(of: /verb:/).count)
+        for (command, name) in commands {
             let source = try String(contentsOf: repository.appending(path: "Plugin/\(name)/\(name).swift"), encoding: .utf8)
             #expect(source.contains("async throws {\n        try Sandbox.check(\"\(command)\", arguments)\n"), "\(command)")
         }
