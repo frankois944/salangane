@@ -50,13 +50,55 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
      */
     @get:Internal protected val scratch get() = caches.resolve("build-swift-$swiftVersion-${System.getProperty("os.arch")}${if (coverage.get()) "-coverage" else ""}")
 
-    protected fun run(vararg command: String, output: OutputStream? = null, errors: OutputStream? = null, mayFail: Boolean = false) = processes.exec {
+    protected fun run(vararg command: String, output: OutputStream? = null, errors: OutputStream? = null, mayFail: Boolean = false) =
+        start(command, output, errors).also { if (!mayFail) it.assertNormalExitValue() }.exitValue
+
+    private fun start(command: Array<out String>, output: OutputStream?, errors: OutputStream?) = processes.exec {
         commandLine(*command)
+        // SwiftPM reads the second one first: a wrong one, left by the developer, would win.
         environment("ANDROID_NDK_HOME", places.ndk.path)
+        environment("ANDROID_NDK_ROOT", places.ndk.path)
         output?.let { standardOutput = it }
         errors?.let { errorOutput = it }
-        isIgnoreExitValue = mayFail
-    }.exitValue
+        isIgnoreExitValue = true
+    }
+
+    /**
+     * `swift build`. When memory is short, macOS empties the cache where SwiftPM 6.4.4 notes the place of the NDK, and SwiftPM then says that there is none
+     * (https://github.com/swiftlang/swift-build/pull/1799): only then, it is started again, five times in all. Memory can stay short for a while, and a build that fails this way only takes a moment.
+     * `LostNDK.swift` does the same for the tests of the engine: change them together.
+     */
+    protected fun swiftBuild(vararg options: String, output: OutputStream? = null, errors: OutputStream? = null, mayFail: Boolean = false): Int {
+        val command = arrayOf(places.swift.path, "build", *options)
+        repeat(4) {
+            val said = Listener(output ?: System.out)
+            val complained = Listener(errors ?: System.err)
+            val result = start(command, said, complained)
+            said.finish()
+            complained.finish()
+            if (result.exitValue == 0 || !(said.lostNDK || complained.lostNDK)) {
+                if (!mayFail) result.assertNormalExitValue()
+                return result.exitValue
+            }
+            logger.lifecycle("SwiftPM did not see the Android NDK, which is there: building once more")
+        }
+        // The last time, the message is shown if it comes again.
+        return run(*command, output = output, errors = errors, mayFail = mayFail)
+    }
+
+    /** Lets everything through line by line, except the wrong message: Xcode would count it as an error. */
+    private class Listener(private val next: OutputStream) : OutputStream() {
+        var lostNDK = false
+        private val line = ByteArrayOutputStream()
+
+        override fun write(byte: Int) { line.write(byte); if (byte == '\n'.code) finish() }
+
+        fun finish() {
+            if ("No Android NDK is installed at any of the standard locations" in line.toString()) lostNDK = true else line.writeTo(next)
+            line.reset()
+            next.flush()
+        }
+    }
 
     // Functions, not properties: Gradle reads those while preparing the build, too early to download anything.
     /** 64-bit ARM, Android 7 at least. The same options everywhere, or SwiftPM would start all over again. */
@@ -83,11 +125,11 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
     protected fun swiftJavaTool() = binary("SwiftJavaTool")
 
     /** Builds, and returns the folder where SwiftPM put the result. */
-    protected fun build(vararg options: String): File {
-        val command = arrayOf(places.swift.path, "build", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", configuration.get(), *options)
-        run(*command)
+    protected fun build(vararg others: String): File {
+        val options = arrayOf("--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", configuration.get(), *others)
+        swiftBuild(*options)
         val folder = ByteArrayOutputStream()
-        run(*command, "--show-bin-path", output = folder)
+        swiftBuild(*options, "--show-bin-path", output = folder)
         return File(folder.toString().trim())
     }
 }

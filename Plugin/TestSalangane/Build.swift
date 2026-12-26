@@ -64,11 +64,31 @@ struct BuildScenarios {
         try FileManager.default.removeItem(at: copy.appending(path: ".build/gradle/build"))
         let cached = try build()
         check("build cache", cached.status == 0 && cached.text.contains("> Task :compileDebugKotlin FROM-CACHE") && FileManager.default.fileExists(atPath: apk.path), cached.text)
-        // The NDK of the environment is taken, if it is the right one.
+        // SwiftPM sometimes says that there is no NDK, by mistake. This Swift says it too, the first times it builds, then leaves it to the real one.
+        for (times, isBuilt) in [(4, true), (9, false)] {
+            let tools = copy.appending(path: ".build/forgetful-\(times)"), calls = tools.appending(path: "calls")
+            let program = tools.appending(path: "swift-\(settings.needs.swift.version)-RELEASE/usr/bin/swift"), message = "error: No Android NDK is installed at any of the standard locations"
+            try FileManager.default.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: tools.appending(path: settings.swiftSDK.lastPathComponent), withDestinationURL: settings.swiftSDK)
+            try """
+                #!/bin/sh
+                if [ "$1" = build ]; then
+                    echo call >> "\(calls.path)"
+                    if [ $(wc -l < "\(calls.path)") -le \(times) ]; then echo "\(message)" >&2; exit 1; fi
+                fi
+                exec "\(settings.swift.appending(path: "usr/bin/swift").path)" "$@"
+                """.write(to: program, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+            let result = try deploy(copy, ["--build-only"] + gradle, settings, adding: ["SWIFTLY_TOOLCHAINS_DIR": tools.path])
+            let count = ((try? String(contentsOf: calls, encoding: .utf8)) ?? "").split(separator: "\n").count
+            // An error that was got over is not shown: Xcode would count it.
+            check("an NDK that SwiftPM does not see, \(times) times", (result.status == 0) == isBuilt && result.text.contains("building once more") && result.text.contains(message) != isBuilt && (isBuilt || count == 5), "\(count) calls\n\(result.text)")
+        }
+        // The NDK of the environment is taken, if it is the right one. SwiftPM reads the second variable first: wrong, it must not reach it.
         let other = copy.appending(path: ".build/ndk")
         try FileManager.default.createSymbolicLink(at: other, withDestinationURL: settings.ndk)
         for (path, isUsed) in [(other.path, true), ("/nowhere", false)] {
-            let moved = try deploy(copy, ["--build-only"] + gradle, settings, adding: ["ANDROID_NDK_HOME": path, "ANDROID_NDK_ROOT": ""])
+            let moved = try deploy(copy, ["--build-only"] + gradle, settings, adding: ["ANDROID_NDK_HOME": path, "ANDROID_NDK_ROOT": "/nowhere"])
             let said = (try? String(contentsOf: copy.appending(path: ".build/gradle/build/debugger.json"), encoding: .utf8)) ?? ""
             check("ANDROID_NDK_HOME is \(path)", moved.status == 0 && !said.isEmpty && said.replacing("\\/", with: "/").contains(other.path) == isUsed, moved.status == 0 ? said : moved.text)
         }
@@ -169,10 +189,15 @@ struct BuildScenarios {
         check("a build number Android refuses", number.status != 0 && number.text.contains("CURRENT_PROJECT_VERSION is \"1.2\"") && !number.text.contains("> Task"), number.text)
         try replace("AndroidApp/build.gradle.kts", "android {\n", "println(\"Gradle sees \" + System.getenv(\"SDKROOT\") + \", \" + System.getenv(\"MACOSX_DEPLOYMENT_TARGET\") + \".\")\nandroid {\n")
         let named = try xcode("Release", ["--build-only"] + gradle, ["PRODUCT_BUNDLE_IDENTIFIER": "com.example.fromXcode"]), its = try describe("release")
-        check("the values of Xcode", named.status == 0 && its.contains("package: name='com.example.fromXcode' versionCode='35' versionName='2.0'") && its.contains("application-label:'It's $HOME \"X\"'") && its.contains("name='\(AndroidApp.id).MainActivity'"), named.status == 0 ? its : named.text)
+        // aapt2 writes "\" before a quote when it shows it.
+        check("the values of Xcode", named.status == 0 && its.contains("package: name='com.example.fromXcode' versionCode='35' versionName='2.0'") && its.contains("application-label:'It's $HOME \\\"X\\\"'") && its.contains("name='\(AndroidApp.id).MainActivity'"), named.status == 0 ? its : named.text)
         check("the environment of Xcode is forgotten", named.text.contains("Gradle sees null, null."), named.text)
 
         // On the device: installed and open, then ready for Xcode.
+        // Without the release app, now or once it is over: Android refuses to put an older version in its place, even with `-d`.
+        func uninstall() throws { try start(settings.adb, ["-s", device, "uninstall", AndroidApp.id]) }
+        try uninstall()
+        defer { try? uninstall() }
         let open = try deploy(copy, ["--device", device] + gradle, settings)
         check("installed and open", open.status == 0 && open.text.contains("\(AndroidApp.id) is open on \(device)"), open.text)
         var isRunning = false
