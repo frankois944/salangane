@@ -3,18 +3,20 @@ import Foundation
 /// Downloads and puts in place what `Checkup` found missing. What is already there is never replaced.
 struct Installer {
     let package: URL, checkup: Checkup
-    private let home: URL, say: (String) -> Void
+    private let say: (String) -> Void
 
-    /// Shared by every app of this Mac.
-    var tools: URL { checkup.tools ?? home.appending(path: "Library/Developer/SwiftAndroid", directoryHint: .isDirectory) }
-    /// Where Android Studio puts it too.
-    var sdk: URL { checkup.sdk ?? home.appending(path: "Library/Android/sdk", directoryHint: .isDirectory) }
+    private var places: Places { checkup.places }
+    private var home: URL { places.home }
+    /// Where Android Studio puts it, unless the developer chose.
+    var sdk: URL { folders[.android] ?? places.androidSDK }
+    /// The folders the developer chose, instead of the usual ones.
+    var folders: [Checkup.Part: URL] = [:]
 
     /// What to install: everything that is missing, unless `choose` asked.
     var parts: Set<Checkup.Part>
 
-    init(package: URL, checkup: Checkup, home: URL = FileManager.default.homeDirectoryForCurrentUser, say: @escaping (String) -> Void = { print($0); fflush(nil) }) {
-        (self.package, self.checkup, self.home, self.say, parts) = (package, checkup, home, say, checkup.installable)
+    init(package: URL, checkup: Checkup, say: @escaping (String) -> Void = { print($0); fflush(nil) }) {
+        (self.package, self.checkup, self.say, parts) = (package, checkup, say, checkup.installable)
     }
 
     private var needs: Dependencies { checkup.needs }
@@ -22,12 +24,13 @@ struct Installer {
     var needsLicense: Bool { !checkup.isLicenseAccepted && !parts.isDisjoint(with: Self.licensed) }
     private static let licensed: Set<Checkup.Part> = [.ndk, .android]
     private var hasInstaller: Bool { FileManager.default.isExecutableFile(atPath: sdk.appending(path: "cmdline-tools/latest/bin/sdkmanager").path) }
+    // The NDK goes in the Android SDK: it is asked after it.
     private var names: [(part: Checkup.Part, name: String)] {
-        [(.swift, "Swift \(needs.swift.version)"), (.ndk, "Android NDK \(needs.ndk.version)"), (.swiftSDK, "Swift SDK for Android"), (.java, "Java \(needs.javaVersion)"), (.android, "Android SDK"), (.link, "links between the Swift SDK and the NDK")]
+        [(.swift, "Swift \(needs.swift.version)"), (.swiftSDK, "Swift SDK for Android"), (.java, "Java \(needs.javaVersion)"), (.android, "Android SDK"), (.ndk, "Android NDK \(needs.ndk.version)"), (.link, "links between the Swift SDK and the NDK")]
     }
 
     /// One question for each thing that is missing, and only what is agreed to stays.
-    mutating func choose(_ agrees: (String) -> Bool) {
+    mutating func choose(_ ask: (_ question: String, _ canMove: Bool) -> Terminal.Answer) {
         let missing = parts
         parts = []
         for (part, name) in names where missing.contains(part) {
@@ -35,9 +38,15 @@ struct Installer {
             if part == .link, missing.contains(.ndk) { continue }
             // Google's installer is written in Java.
             if part == .android, missing.contains(.java), !parts.contains(.java) { say("The Android SDK is skipped: its installer needs Java"); continue }
-            if agrees("Install \(name)?") { parts.insert(part) }
+            if part == .link { if ask("Make the \(name)?", false) == .yes { parts.insert(part) }; continue }
+            // macOS and Gradle only find Java in its usual folder, and an Android SDK that is already there stays where it is.
+            switch ask("Install \(name) in \(folder(of: part).path)?", part != .java && !(part == .android && checkup.sdk != nil)) {
+            case .yes: parts.insert(part)
+            case .folder(let folder): parts.insert(part); folders[part] = folder
+            case .no: break
+            }
         }
-        if needsLicense, !agrees("The NDK and the Android SDK are under Google's license: \(Accepted.license)\nDo you accept it?") {
+        if needsLicense, ask("The NDK and the Android SDK are under Google's license: \(Accepted.license)\nDo you accept it?", false) != .yes {
             parts.subtract(Self.licensed)
             say("Without the license, the NDK and the Android SDK are skipped")
         }
@@ -45,27 +54,37 @@ struct Installer {
 
     /// What is about to be downloaded, said before starting.
     var plan: String {
-        let lines = names.filter { parts.contains($0.part) }.map { "  \($0.name)" }
-        var folders: [String] = []
-        if !parts.isDisjoint(with: [.swift, .ndk, .swiftSDK, .link]) { folders.append(tools.path) }
-        if parts.contains(.java) { folders.append(machines.path) }
-        if parts.contains(.android) { folders.append(sdk.path) }
-        return "To install:\n" + lines.joined(separator: "\n") + "\nIn \(folders.joined(separator: ", "))"
+        "To install:\n" + names.filter { parts.contains($0.part) }.map { "  \($0.name), in \(folder(of: $0.part).path)" }.joined(separator: "\n")
+    }
+
+    /// Where a part goes: the usual folder of its own installer, or the one the developer chose.
+    private func folder(of part: Checkup.Part) -> URL {
+        if let folder = folders[part] { return folder }
+        return switch part {
+        case .swift, .swiftSDK: places.toolchains
+        case .ndk: sdk.appending(path: "ndk", directoryHint: .isDirectory)
+        case .link: bundle
+        // macOS looks for Java there, without any setting.
+        case .java: home.appending(path: "Library/Java/JavaVirtualMachines", directoryHint: .isDirectory)
+        case .android: sdk
+        }
     }
 
     func run() throws {
-        if parts.contains(.swift) { try install("Swift \(needs.swift.version)", needs.swift, at: tools.appending(path: needs.swiftFolder)) }
-        if parts.contains(.ndk) { try install("Android NDK \(needs.ndk.version)", needs.ndk, at: ndk) }
+        if parts.contains(.swift) { try install("Swift \(needs.swift.version)", needs.swift, at: folder(of: .swift).appending(path: "\(needs.swiftFolder).xctoolchain")) }
+        var ndk = places.ndk
+        // In the Android SDK, under its full version, as Google's tools do: only the NDK itself says it.
+        if parts.contains(.ndk) { ndk = try install("Android NDK \(needs.ndk.version)", needs.ndk, at: folder(of: .ndk).appending(path: needs.ndkFolder)) { folders[.ndk] == nil ? Places.property("Pkg.Revision", ofNDK: $0) : nil } }
         if parts.contains(.swiftSDK) { try install("Swift SDK for Android", needs.swiftSDK, at: bundle) }
         // One of the two may have been refused.
-        if !parts.isDisjoint(with: [.ndk, .swiftSDK, .link]), [ndk, bundle].allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) {
+        if !parts.isDisjoint(with: [.ndk, .swiftSDK, .link]), let ndk, Places.exists(bundle) {
             // Comes with the Swift SDK: it only makes links.
             try call([bundle.appending(path: "swift-android/scripts/setup-android-sdk.sh").path], adding: ["ANDROID_NDK_HOME": ndk.path])
             say("The Swift SDK is linked to the NDK")
         }
         var java = checkup.otherJava
         if parts.contains(.java) {
-            let folder = machines.appending(path: "temurin-\(needs.javaVersion).jdk", directoryHint: .isDirectory)
+            let folder = folder(of: .java).appending(path: "temurin-\(needs.javaVersion).jdk", directoryHint: .isDirectory)
             try install("Java \(needs.javaVersion)", needs.java, at: folder)
             java = folder.appending(path: "Contents/Home").path
         }
@@ -73,10 +92,8 @@ struct Installer {
         try writeLocalProperties()
     }
 
-    private var ndk: URL { tools.appending(path: needs.ndkFolder) }
-    private var bundle: URL { tools.appending(path: needs.bundle) }
-    /// macOS looks for Java there, without any setting.
-    private var machines: URL { home.appending(path: "Library/Java/JavaVirtualMachines", directoryHint: .isDirectory) }
+    /// The one already there, or where the new one goes.
+    private var bundle: URL { places.swiftSDK ?? (folders[.swiftSDK] ?? places.toolchains).appending(path: needs.bundle) }
 
     private func installAndroid(_ java: String?) throws {
         if !hasInstaller { try install("Android command line tools", needs.androidTools, at: sdk.appending(path: "cmdline-tools/latest")) }
@@ -89,9 +106,12 @@ struct Installer {
     // MARK: - One file
 
     /// Opened on the side, then moved in one go: stopped halfway, nothing looks installed.
-    private func install(_ name: String, _ archive: Dependencies.Archive, at destination: URL) throws {
-        let files = FileManager.default, parent = destination.deletingLastPathComponent()
-        guard !files.fileExists(atPath: destination.path) else { throw Failure("\(destination.path) is already there, but incomplete: move it away, then run this command again") }
+    /// `rename`: the name of the folder, when only what is inside says it.
+    @discardableResult
+    private func install(_ name: String, _ archive: Dependencies.Archive, at planned: URL, rename: (URL) -> String? = { _ in nil }) throws -> URL {
+        let files = FileManager.default, parent = planned.deletingLastPathComponent()
+        func checkIsFree(_ folder: URL) throws { if files.fileExists(atPath: folder.path) { throw Failure("\(folder.path) is already there, but incomplete: move it away, then run this command again") } }
+        try checkIsFree(planned)
         let file = try download(name, archive)
         say("Opening \(name)")
         try files.createDirectory(at: parent, withIntermediateDirectories: true)
@@ -108,15 +128,19 @@ struct Installer {
         // A package holds others, each with its files in "Payload". The other archives hold a single folder.
         let found = file.pathExtension == "pkg" ? content.map { $0.appending(path: "Payload") }.first { files.fileExists(atPath: $0.path) } : content.first
         guard let found else { throw Failure("\(file.lastPathComponent) does not hold what was expected") }
+        let destination = rename(found).map { parent.appending(path: $0) } ?? planned
+        try checkIsFree(destination)
         try files.moveItem(at: found, to: destination)
         try files.removeItem(at: file)
         try? files.removeItem(at: trial)
         // Only when it is empty: another file may be waiting there.
         if try files.contentsOfDirectory(atPath: downloads.path).isEmpty { try files.removeItem(at: downloads) }
         say("Installed \(name)")
+        return destination
     }
 
-    private var downloads: URL { tools.appending(path: "downloads", directoryHint: .isDirectory) }
+    /// macOS may empty it: a download that stopped is only worth a while.
+    private var downloads: URL { home.appending(path: "Library/Caches/Salangane/downloads", directoryHint: .isDirectory) }
 
     /// Goes on where the last try stopped, and only returns a file whose checksum is right.
     private func download(_ name: String, _ archive: Dependencies.Archive) throws -> URL {
@@ -151,13 +175,18 @@ struct Installer {
 
     // MARK: - The rest
 
-    /// Says where the new folders are. The other lines stay.
+    /// Says where the Android SDK is, and the folders the developer chose: the rest is found without it. The other lines stay.
     private func writeLocalProperties() throws {
         var added: [(key: String, value: String)] = []
-        if checkup.tools == nil, !parts.isDisjoint(with: [.swift, .ndk, .swiftSDK]) { added.append(("swift.tools", tools.path)) }
-        if checkup.sdk == nil, parts.contains(.android) { added.append(("sdk.dir", sdk.path)) }
-        if added.isEmpty { return }
+        if checkup.sdk == nil, !parts.isDisjoint(with: [.android, .ndk]) { added.append(("sdk.dir", sdk.path)) }
+        let known = Set(places.chosen.map(\.standardizedFileURL.path))
+        var chosen = [Checkup.Part.swift, .swiftSDK, .ndk].filter(parts.contains).compactMap { folders[$0]?.path }.filter { !known.contains($0) }
         let file = package.appending(path: "AndroidApp/local.properties")
+        if !chosen.isEmpty {
+            if let before = Checkup.properties(file)["swift.tools"], !before.isEmpty { chosen.insert(before, at: 0) }
+            added.append(("swift.tools", chosen.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ":")))
+        }
+        if added.isEmpty { return }
         // Without a value, the key is there for nothing.
         let kept = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline).map(String.init).filter { line in !added.contains { line.prefix { $0 != "=" }.trimmingCharacters(in: .whitespaces) == $0.key } }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

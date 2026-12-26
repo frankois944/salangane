@@ -25,7 +25,7 @@ abstract class BuildSwift @Inject constructor(processes: ExecOperations) : Swift
 
     @TaskAction fun build() {
         val built = build(*android())
-        val llvm = ndk.resolve("toolchains/llvm/prebuilt/darwin-x86_64")
+        val llvm = places.ndk.resolve("toolchains/llvm/prebuilt/darwin-x86_64")
         val folder = output.get().asFile.resolve("arm64-v8a")
         folder.mkdirs()
         val name = "lib${library.get()}.so"

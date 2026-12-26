@@ -9,7 +9,7 @@ struct Checkup {
 
     /// What is asked of the Mac itself, which the tests replace.
     struct Mac {
-        var environment = ProcessInfo.processInfo.environment
+        var environment = ProcessInfo.processInfo.environment, home = FileManager.default.homeDirectoryForCurrentUser
         /// In bytes. macOS makes room by itself: this counts what it can free.
         var freeSpace = (try? FileManager.default.homeDirectoryForCurrentUser.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
         var ask: ([String]) -> (text: String, succeeded: Bool) = { Self.start($0) }
@@ -33,8 +33,9 @@ struct Checkup {
     }
 
     let items: [Item], needs: Dependencies
-    /// Their folders, even those that do not exist yet.
-    let tools: URL?, sdk: URL?
+    let places: Places
+    /// The Android SDK, even when its folder does not exist yet.
+    var sdk: URL? { places.sdk }
     let isLicenseAccepted: Bool, freeSpace: Int64?
     /// A Java Gradle accepts, already on this Mac, but that is not the one it would take.
     let otherJava: String?
@@ -45,15 +46,12 @@ struct Checkup {
         // As for `deploy-android`: the older file, next to Package.swift, comes first.
         let files = ["local.properties", "AndroidApp/local.properties"].map { Self.properties(package.appending(path: $0)) }
         func written(_ key: String) -> String? { files.lazy.compactMap { $0[key] }.first { !$0.isEmpty } }
-        func variable(_ key: String) -> String? { mac.environment[key].flatMap { $0.isEmpty ? nil : $0 } }
-        // The same order as Gradle's, for which SWIFT_ANDROID_TOOLS wins even when it is empty.
-        let tools = (mac.environment["SWIFT_ANDROID_TOOLS"] == nil ? written("swift.tools") : variable("SWIFT_ANDROID_TOOLS")).map { URL(filePath: $0) }
-        let sdk = (written("sdk.dir") ?? variable("ANDROID_HOME") ?? variable("ANDROID_SDK_ROOT")).map { URL(filePath: $0) }
-        let swift = Self.swiftTools(tools, needs)
+        let sdk = (written("sdk.dir") ?? Places.variable("ANDROID_HOME", mac.environment) ?? Places.variable("ANDROID_SDK_ROOT", mac.environment)).map { URL(filePath: $0) }
+        let places = Places(needs, chosen: files.compactMap { $0["swift.tools"] }, sdk: sdk, environment: mac.environment, home: mac.home)
         let (java, other) = Self.java(mac, needs), accepted = sdk.map(Self.isLicenseAccepted) ?? false
         self.needs = needs
-        (self.tools, self.sdk, otherJava, isLicenseAccepted, freeSpace) = (tools, sdk, other, accepted, mac.freeSpace)
-        items = [Self.processor(mac), Self.xcode(package, mac)] + swift + [java] + Self.androidSDK(sdk, accepted) + [Self.disk(mac)]
+        (self.places, otherJava, isLicenseAccepted, freeSpace) = (places, other, accepted, mac.freeSpace)
+        items = [Self.processor(mac), Self.xcode(package, mac)] + Self.swiftTools(places) + [java] + Self.androidSDK(sdk, accepted) + [Self.disk(mac)]
     }
 
     /// The whole list, then what to do for each thing that is missing.
@@ -115,34 +113,23 @@ struct Checkup {
 
     // MARK: - Swift for Android
 
-    private static func swiftTools(_ tools: URL?, _ needs: Dependencies) -> [Item] {
-        let release = needs.swiftFolder, bundle = needs.bundle
-        let folder = tools?.path ?? "~/Library/Developer/SwiftAndroid"
-        var items: [Item] = []
-        if let tools {
-            items.append(exists(tools) ? Item(name: "Swift tools", state: .ready, detail: tools.path) : Item(name: "Swift tools", state: .missing, detail: "\(tools.path) does not exist", fix: "Create this folder, or correct swift.tools in AndroidApp/local.properties (or SWIFT_ANDROID_TOOLS)."))
-        } else {
-            items.append(Item(name: "Swift tools", state: .missing, detail: "their folder is not known", fix: "Create a folder for the three tools below, \(folder) for example, and write its full path in AndroidApp/local.properties:\nswift.tools=\(FileManager.default.homeDirectoryForCurrentUser.path)/Library/Developer/SwiftAndroid"))
+    private static func swiftTools(_ places: Places) -> [Item] {
+        let needs = places.needs, swift = places.swift, ndk = places.ndk, bundle = places.swiftSDK
+        func item(_ part: Part, _ name: String, _ found: URL?, _ archive: Dependencies.Archive, _ fix: String) -> Item {
+            Item(name: name, state: found == nil ? .missing : .ready, detail: found?.path ?? "not found", fix: found == nil ? "Download:\n\(archive.address)\n\(fix)" : "", part: found == nil ? part : nil)
         }
-        func check(_ part: Part, _ name: String, _ path: String, _ archive: Dependencies.Archive, _ fix: String) -> Bool {
-            let isThere = tools.map { exists($0.appending(path: path)) } ?? false
-            items.append(Item(name: name, state: isThere ? .ready : .missing, detail: isThere ? "found" : "\(path) is missing", fix: isThere ? "" : "Download:\n\(archive.address)\n\(fix)", part: isThere ? nil : part))
-            return isThere
-        }
-        _ = check(.swift, "Swift \(needs.swift.version) of swift.org", "\(release)/usr/bin/swift", needs.swift, """
-            Xcode's Swift does not build for Android. Do not install this one: open it with "pkgutil --expand-full", and put what its Payload folder holds in \(folder)/\(release)
-            """)
-        let hasNDK = check(.ndk, "Android NDK \(needs.ndk.version)", "\(needs.ndkFolder)/toolchains/llvm/prebuilt/darwin-x86_64", needs.ndk, """
-            Unzip it in \(folder)
-            """)
-        let hasSDK = check(.swiftSDK, "Swift SDK for Android", "\(bundle)/swift-android/swift-sdk.json", needs.swiftSDK, """
-            Extract it in \(folder)/sdk
-            """)
-        // Links to the NDK: they exist but lead nowhere once it has moved. Without the SDK, there is nothing to link yet.
-        if hasSDK, let tools {
-            let linked = exists(tools.appending(path: "\(bundle)/swift-android/ndk-sysroot/usr/include"))
-            items.append(Item(name: "Swift SDK linked to the NDK", state: linked ? .ready : .missing, detail: linked ? "found" : "its links are missing or lead nowhere",
-                              fix: linked ? "" : (hasNDK ? "" : "Once the NDK is there:\n") + "ANDROID_NDK_HOME=\"\(folder)/\(needs.ndkFolder)\" \"\(folder)/\(bundle)/swift-android/scripts/setup-android-sdk.sh\"", part: linked ? nil : .link))
+        var items = [
+            item(.swift, "Swift \(needs.swift.version) of swift.org", swift, needs.swift, "Xcode's Swift does not build for Android. Open this one: the installer puts it in \(places.toolchains.path), as \"swiftly install \(needs.swift.version)\" does."),
+            item(.ndk, "Android NDK \(needs.ndk.version)", ndk, needs.ndk, "Unzip it in \(places.androidSDK.path)/ndk, or set ANDROID_NDK_HOME."),
+        ]
+        // Not an error: another one is used, or the line above says that there is none.
+        items += places.refusedVariables.map { Item(name: $0.name, state: .advice, detail: "\($0.reason): not used", fix: "Correct this variable, or remove it.") }
+        items.append(item(.swiftSDK, "Swift SDK for Android", bundle, needs.swiftSDK, "Extract it in \(places.toolchains.path)"))
+        // Links to the NDK, for every app of this Mac: they lead nowhere once it has moved, or to another one.
+        if let bundle {
+            let end = bundle.appending(path: "swift-android/ndk-sysroot/usr/include"), linked = exists(end) && ndk.map { end.resolvingSymlinksInPath().path.hasPrefix($0.resolvingSymlinksInPath().path + "/") } ?? true
+            items.append(Item(name: "Swift SDK linked to the NDK", state: linked ? .ready : .missing, detail: linked ? "found" : "its links are missing, or lead to another NDK",
+                              fix: linked ? "" : ndk.map { "ANDROID_NDK_HOME=\"\($0.path)\" \"\(bundle.path)/swift-android/scripts/setup-android-sdk.sh\"" } ?? "Once the NDK is there, run this command again.", part: linked ? nil : .link))
         }
         return items
     }
@@ -188,11 +175,10 @@ struct Checkup {
 
     // MARK: - Files
 
-    /// Follows links: one that leads nowhere does not exist.
-    private static func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: file.path) }
+    private static func exists(_ file: URL) -> Bool { Places.exists(file) }
 
     /// As Java reads them: spaces around the name do not count, and "\" protects the next character.
-    private static func properties(_ file: URL) -> [String: String] {
+    static func properties(_ file: URL) -> [String: String] {
         let lines = ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         return Dictionary(lines.filter { !$0.hasPrefix("#") && !$0.hasPrefix("!") }.compactMap { line in
             let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }

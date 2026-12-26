@@ -64,6 +64,14 @@ struct BuildScenarios {
         try FileManager.default.removeItem(at: copy.appending(path: ".build/gradle/build"))
         let cached = try build()
         check("build cache", cached.status == 0 && cached.text.contains("> Task :compileDebugKotlin FROM-CACHE") && FileManager.default.fileExists(atPath: apk.path), cached.text)
+        // The NDK of the environment is taken, if it is the right one.
+        let other = copy.appending(path: ".build/ndk")
+        try FileManager.default.createSymbolicLink(at: other, withDestinationURL: settings.ndk)
+        for (path, isUsed) in [(other.path, true), ("/nowhere", false)] {
+            let moved = try deploy(copy, ["--build-only"] + gradle, settings, adding: ["ANDROID_NDK_HOME": path, "ANDROID_NDK_ROOT": ""])
+            let said = (try? String(contentsOf: copy.appending(path: ".build/gradle/build/debugger.json"), encoding: .utf8)) ?? ""
+            check("ANDROID_NDK_HOME is \(path)", moved.status == 0 && !said.isEmpty && said.replacing("\\/", with: "/").contains(other.path) == isUsed, moved.status == 0 ? said : moved.text)
+        }
         try write("Sources/Common/Added.swift", "func added() -> Int { 1 }\n")
         try write("Sources/Common/more.txt", "more")
         try replace("Package.swift", "\"Common/data.txt\"]", "\"Common/data.txt\", \"Common/more.txt\"]")
@@ -100,7 +108,7 @@ struct BuildScenarios {
         let library = try build(), imported = copy.appending(path: ".build/Generated/Waiting")
         check("a library", library.status == 0 && FileManager.default.fileExists(atPath: imported.appending(path: "AwaitResult.swift").path), library.text)
         let tools = try deploy(copy, ["--build-only"], nil)
-        check("without the Swift tools", tools.status != 0 && tools.text.contains("SWIFT_ANDROID_TOOLS") && tools.text.contains("setup-android"), tools.text)
+        check("without the Swift tools", tools.status != 0 && tools.text.contains("Swift \(settings.needs.swift.version) of swift.org was not found") && tools.text.contains("setup-android"), tools.text)
 
         // The project belongs to the app: what is written there wins, stays, and the rest still comes from Package.swift.
         try replace("Package.swift", "name: \"App's \\\"tests\\\" & <more>\"", "name: \"@a\\\\b\"")
