@@ -9,6 +9,8 @@ struct DeployAndroid: CommandPlugin {
     private static let usage = """
         swift package --disable-sandbox deploy-android [options] [-- Gradle options]
 
+          Run it in the folder of an app that depends on Salangane, next to its Package.swift.
+
           --build-only        builds without installing
           --debug             installs a version Xcode can debug, without opening it: the Run button does (see the "Android" scheme)
           --device [name]     the device, as "adb devices" names it; without a name or without this option, the first of the list
@@ -17,6 +19,7 @@ struct DeployAndroid: CommandPlugin {
         """
 
     func performCommand(context: PluginContext, arguments: [String]) async throws {
+        try Sandbox.check("deploy-android", arguments)
         // What follows "--" is for Gradle, even if one of our options has the same name.
         let own = Array(arguments.prefix { $0 != "--" })
         var others = own
@@ -32,8 +35,8 @@ struct DeployAndroid: CommandPlugin {
         guard !buildOnly || request == nil else { throw Failure("--device and --emulator install the app: they do not go with --build-only") }
 
         let package = context.package.directoryURL
+        try Sandbox.checkApp("deploy-android", context.package.dependencies.map(\.package.displayName))
         guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL else { throw Failure("This package does not depend on Salangane") }
-        try checkSandbox(package)
         try updateManifest(of: package, from: salangane)
         let project = try AndroidProject(package: package, salangane: salangane, description: describe(package, scratch: package))
         if try project.prepare() { print("AndroidApp was created: it is the Android project of the app, to keep in its repository") }
@@ -127,23 +130,14 @@ struct DeployAndroid: CommandPlugin {
 
     // MARK: - Find
 
-    /// Gradle writes outside the package and talks to other programs: SwiftPM's sandbox prevents it, with obscure errors.
-    private func checkSandbox(_ package: URL) throws {
-        let trial = package.appending(path: ".trial-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: trial.path, contents: nil) else {
-            throw Failure("Cannot write to \(package.path). Gradle does not work inside SwiftPM's sandbox:\n\n    swift package --disable-sandbox deploy-android")
-        }
-        try FileManager.default.removeItem(at: trial)
-    }
-
     /// The same SDK as Gradle: `local.properties` comes before the environment.
     private func findDevices(_ project: URL) throws -> Devices {
         let properties = (try? String(contentsOf: project.appending(path: "local.properties"), encoding: .utf8)) ?? ""
         let written = properties.split(whereSeparator: \.isNewline).first { $0.hasPrefix("sdk.dir=") }.map { String($0.dropFirst("sdk.dir=".count)) }
         let environment = ProcessInfo.processInfo.environment
-        guard let sdk = written ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in \(project.path)/local.properties") }
+        guard let sdk = written ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in \(project.path)/local.properties. What this Mac needs: swift package --disable-sandbox setup-android") }
         let devices = Devices(sdk: URL(filePath: sdk))
-        guard FileManager.default.isExecutableFile(atPath: devices.adb.path) else { throw Failure("\(devices.adb.path) is missing") }
+        guard FileManager.default.isExecutableFile(atPath: devices.adb.path) else { throw Failure("\(devices.adb.path) is missing. What this Mac needs: swift package --disable-sandbox setup-android") }
         return devices
     }
 
