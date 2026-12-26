@@ -126,7 +126,7 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
         // Removing a class can break those that mention it: several rounds, but not endlessly.
         repeat(8) {
             val messages = ByteArrayOutputStream()
-            if (run(tool("swift-6.4.4-RELEASE/usr/bin/swift").path, "build", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", configuration.get(), *android(), "--target", module,
+            if (run(tool(swiftProgram()).path, "build", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", configuration.get(), *android(), "--target", module,
                     output = messages, errors = messages, mayFail = true) == 0) return removed
             val text = messages.toString().replace(Regex("\u001B(\\[[0-9;]*m|\\]8;;[^\u001B]*\u001B\\\\)"), "")
             // An error in a macro does not give the line of the file, except in the excerpt that follows it.

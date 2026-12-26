@@ -22,6 +22,7 @@ struct TestSalangane: CommandPlugin {
         """
 
     func performCommand(context: PluginContext, arguments: [String]) async throws {
+        try Sandbox.check("test-salangane", arguments)
         var options = ArgumentExtractor(arguments)
         let wantsHelp = options.extractFlag(named: "help") > 0
         let onlyAndroid = options.extractFlag(named: "android") > 0, onlyApple = options.extractFlag(named: "apple") > 0
@@ -34,7 +35,6 @@ struct TestSalangane: CommandPlugin {
         guard [onlyAndroid, onlyApple, onlyEngine, onlyBuild, onlyPictures].count(where: { $0 }) <= 1, !((onlyApple || onlyBuild || onlyPictures) && coverage), !(records && (onlyAndroid || onlyApple || onlyEngine || onlyBuild)) else { throw Failure("These options do not go together\n\n\(Self.usage)") }
 
         let root = context.package.directoryURL, tests = root.appending(path: "Plugin/Tests")
-        try checkSandbox(root)
         // Before building: no point in waiting to learn that there is no device.
         let android = onlyApple ? nil : try Android(tests: tests, settings: Settings(root), device: device, anyDevice: onlyEngine, coverage: coverage)
         let app = android.map { AndroidApp(root: root, settings: $0.settings, device: $0.device, coverage: coverage) }
@@ -64,13 +64,6 @@ struct TestSalangane: CommandPlugin {
         print("\(side): \(passed ? "passed" : "FAILED"), in \(Int(Date.now.timeIntervalSince(start))) seconds\n\(text)\n")
         return passed
     }
-
-    /// The tests start other programs and write outside the package's folder.
-    private func checkSandbox(_ root: URL) throws {
-        let trial = root.appending(path: ".trial-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: trial.path, contents: nil) else { throw Failure("The tests do not work inside SwiftPM's sandbox:\n\n    swift package --disable-sandbox test-salangane") }
-        try FileManager.default.removeItem(at: trial)
-    }
 }
 
 protocol Side: Sendable { func run() throws -> (text: String, passed: Bool) }
@@ -91,7 +84,7 @@ struct Whole: Side {
 
 /// Where the tools of this Mac are: the same settings as `deploy-android`, at the root or in the example.
 struct Settings: Sendable {
-    let tools: URL, adb: URL
+    let tools: URL, adb: URL, needs: Dependencies
 
     /// What `deploy-android` looks for in an app without a `local.properties`.
     var environment: [String: String] { ["SWIFT_ANDROID_TOOLS": tools.path, "ANDROID_HOME": adb.deletingLastPathComponent().deletingLastPathComponent().path] }
@@ -102,6 +95,7 @@ struct Settings: Sendable {
         func written(_ name: String) -> String? { lines.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) } }
         guard let tools = environment["SWIFT_ANDROID_TOOLS"] ?? written("swift.tools") else { throw Failure("Say where the Swift tools are: swift.tools in Example/AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS") }
         guard let sdk = written("sdk.dir") ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in Example/AndroidApp/local.properties") }
+        needs = try Dependencies(salangane: root)
         (self.tools, adb) = (URL(filePath: tools), URL(filePath: sdk).appending(path: "platform-tools/adb"))
         for file in [self.tools, adb] where !FileManager.default.fileExists(atPath: file.path) { throw Failure("\(file.path) is missing") }
     }
@@ -110,9 +104,9 @@ struct Settings: Sendable {
 /// Builds the tests as programs, and runs them in Android's shell: no app is needed.
 struct Android: Side {
     let tests: URL, settings: Settings, device: String, coverage: Bool
-    private static let version = "6.4.4", folder = "/data/local/tmp/salangane-tests", suites = ["CommonTests", "EngineTests"]
-    private var swift: URL { settings.tools.appending(path: "swift-\(Self.version)-RELEASE/usr/bin") }
-    private var ndk: URL { settings.tools.appending(path: "android-ndk-r30") }
+    private static let folder = "/data/local/tmp/salangane-tests", suites = ["CommonTests", "EngineTests"]
+    private var swift: URL { settings.tools.appending(path: "\(settings.needs.swiftFolder)/usr/bin") }
+    private var ndk: URL { settings.tools.appending(path: settings.needs.ndkFolder) }
     /// Separate: the numbers written for the coverage are not in an ordinary build.
     private var scratch: URL { tests.appending(path: coverage ? ".build/coverage" : ".build/android") }
     private var products: URL { scratch.appending(path: "out/Products/Debug-android-aarch64") }
@@ -135,12 +129,12 @@ struct Android: Side {
         // SwiftPM links swift-syntax, which our macros need, but does not know that it also holds Swift modules.
         let state = try JSONDecoder().decode(State.self, from: Data(contentsOf: scratch.appending(path: "workspace-state.json")))
         guard let syntax = state.object.artifacts.first(where: { $0.targetName == "SwiftSyntaxMac" })?.path else { throw Failure("SwiftPM did not download SwiftSyntaxMac") }
-        let built = try start(swift.appending(path: "swift"), ["build", "--build-tests"] + package + ["--swift-sdks-path", settings.tools.appending(path: "sdk").path, "--swift-sdk", "swift-\(Self.version)-RELEASE_android",
+        let built = try start(swift.appending(path: "swift"), ["build", "--build-tests"] + package + ["--swift-sdks-path", settings.tools.appending(path: "sdk").path, "--swift-sdk", "swift-\(settings.needs.swiftSDK.version)-RELEASE_android",
             "--triple", "aarch64-unknown-linux-android24", "-Xswiftc", "-enforce-exclusivity=unchecked", "-Xswiftc", "-I\(syntax)/include"] + (coverage ? ["--enable-code-coverage"] : []), environment)
         guard built.status == 0 else { return (built.text.split(separator: "\n").filter { $0.contains("error:") }.joined(separator: "\n"), false) }
 
         // `Testing` only exists as a shared library: they all go to the device, once.
-        let libraries = settings.tools.appending(path: "sdk/swift-\(Self.version)-RELEASE_android.artifactbundle/swift-android/swift-resources/usr/lib/swift-aarch64/android")
+        let libraries = settings.tools.appending(path: "\(settings.needs.bundle)/swift-android/swift-resources/usr/lib/swift-aarch64/android")
         let common = ndk.appending(path: "toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
         let files = try [libraries, products].flatMap { try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }.filter { $0.pathExtension == "so" || $0.lastPathComponent.hasSuffix("-test-runner") }
         // Without `rm`, the results of the last time would be counted too.
@@ -185,7 +179,7 @@ struct Android: Side {
         let list = profiles.deletingLastPathComponent().appending(path: "uncovered.txt"), missed = try uncovered(merged, programs, sources)
         try (missed.joined(separator: "\n") + "\n").write(to: list, atomically: true, encoding: .utf8)
         text += ["\(missed.count) lines of Swift are left, written in \(list.path)", ""]
-        if let app { text += table("In Kotlin", try app.kotlin()) + table("In deploy-android", try tool.measure())
+        if let app { text += table("In Kotlin", try app.kotlin()) + table("In deploy-android and setup-android", try tool.measure())
             // Only with everything: a part would show a lower coverage than the real one.
             var report = SonarReport(root: root)
             let copies = ["/SalanganeOverrides/Foundation.swift": "Plugin/Android/Overrides/Foundation.swift"]

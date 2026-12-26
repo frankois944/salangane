@@ -1,0 +1,1 @@
+../SetupAndroid/Dependencies.swift

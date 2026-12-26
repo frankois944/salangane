@@ -1,0 +1,1 @@
+../../../../SetupAndroid/Checkup.swift

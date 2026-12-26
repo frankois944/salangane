@@ -374,22 +374,25 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
   - [ ] Open it in Android Studio or IntelliJ, and run the app from there. Its own `gradlew` builds the app, with the settings an IDE gives.
   - [x] Try the `Android` target in Xcode with this project: it builds, installs and prepares the debugger.
 - [ ] **P1** A command that installs what the Android build needs: `swift package --disable-sandbox setup-android`. Today, the developer finds and places these tools alone.
-  - [ ] It downloads the Swift of swift.org, its Android SDK and the NDK, at the versions Salangane uses, and says their size before starting. What is already there is not downloaded again.
-  - [ ] Each file is checked (checksum or signature) before it is opened.
-  - [ ] One folder with a neutral name, shared by every app of the Mac. Proposed: `~/Library/Developer/SwiftAndroid`.
-  - [ ] It writes `swift.tools` in `AndroidApp/local.properties`, and keeps the other lines.
-  - [ ] The versions are written in one place: today they are repeated in `SwiftTask.kt`, `SwiftPackage.kt`, `BuildSwift.kt`, `TestSalangane.swift` and `swift-java.sh`.
-  - [ ] It first looks at the whole deployment environment, and says in one list what is ready, what is missing and how to get it. An option only checks, and installs nothing:
-    - [ ] the Swift tools: Swift, its Android SDK, the NDK;
-    - [ ] a Java for Gradle, at a version it accepts;
-    - [ ] the Android SDK (`sdk.dir`), with `platform-tools` (`adb`), the platform and the build tools of `compileSdk`, and its accepted licenses;
-    - [ ] a device ready to receive the app: a phone with USB debugging, or an arm64 emulator;
-    - [ ] Xcode, at the version the project needs, and an Apple silicon Mac;
-    - [ ] enough free space on the disk.
+  - [x] It downloads the Swift of swift.org, its Android SDK and the NDK, at the versions Salangane uses. What is already there is not downloaded again.
+  - [x] Each file is checked (checksum or signature) before it is opened.
+  - [x] One folder with a neutral name, shared by every app of the Mac: `~/Library/Developer/SwiftAndroid`.
+  - [x] It writes `swift.tools` in `AndroidApp/local.properties`, and keeps the other lines.
+  - [x] The versions are written in one place: `Plugin/dependencies.json`, which the commands, Gradle and `swift-java.sh` read.
+  - [x] It first looks at the whole deployment environment, and says in one list what is ready, what is missing and how to get it. It looks at:
+    - [x] the Swift tools: Swift, its Android SDK, the NDK;
+    - [x] a Java for Gradle, at a version it accepts;
+    - [x] the Android SDK (`sdk.dir`), with `platform-tools` (`adb`), the platform and the build tools of `compileSdk`, and its accepted licenses;
+    - [x] a device ready to receive the app: a phone with USB debugging, or an arm64 emulator;
+    - [x] Xcode, at the version the project needs, and an Apple silicon Mac;
+    - [x] enough free space on the disk.
+  - [x] In a terminal, it asks for each thing before installing it (yes or no); `--install` installs everything without asking. Without a terminal and without that option, it only checks.
   - [ ] It works from a new clone and on a Mac without anything installed: try it on a new user account.
   - [ ] `README.md` or a page it points to says which command to run first.
-  - [ ] `deploy-android` names this command when the tools are missing.
-  - [ ] To be decided: whether it also installs the Android SDK, whose license the developer must accept, or only says how to get it.
+  - [x] `deploy-android` names this command when the tools are missing.
+  - [x] Every command stops at once inside SwiftPM's sandbox, and says how to run it.
+  - [x] Decided: it also installs Java and the Android SDK. The developer accepts the license, by answering or with `--accept-licenses`.
+  - [x] Try the real downloads of Java and of the Android SDK, in a temporary home folder.
 - [ ] **P1** Start an Android emulator from the plugin. Done for the emulators that already exist: `deploy-android --emulator`.
   - [x] Without a ready device, it starts one, waits until Android has really finished starting, then installs the app. A device already there is always used first.
   - [x] `--emulator [name]` and `--device [name]`: without a name, the first of the list.
@@ -400,7 +403,7 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
   - [ ] Without a window for the tests on GitHub (`-no-window`).
   - [x] An emulator that does not start says why (no image, no space, no virtualization), instead of waiting forever.
 - [ ] **P1** The tests on GitHub Actions, on an Apple silicon Mac. They install their tools with `setup-android`, like a developer: the command is then tried from nothing every time.
-  - [ ] `setup-android` works without anyone to answer: an option accepts what it asks, and its folder can be kept from one run to the next (`actions/cache`).
+  - [ ] `setup-android` works without anyone to answer (done: `--install --accept-licenses`), and its folder can be kept from one run to the next (`actions/cache`).
   - [ ] First what needs no device: the tests of `deploy-android`, the example for every Apple platform, the common tests in the iPhone simulator, `deploy-android --build-only`.
   - [ ] To check first: where the Android tests run. The emulator needs virtualization, which GitHub's Apple silicon Macs did not offer, and only `arm64-v8a` is built, which the x86 emulators of its Linux machines do not take. Otherwise: a Mac of our own, a service with real devices, or an x86_64 build for the tests.
   - [ ] The workflow, in `.github/workflows`: choose Xcode 27, which GitHub offers, run `setup-android`, then `test-salangane`. No script of its own: what a test needs goes in these two commands, so that it runs the same way on a developer's Mac.
