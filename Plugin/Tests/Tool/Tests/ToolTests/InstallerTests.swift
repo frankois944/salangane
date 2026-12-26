@@ -7,12 +7,13 @@ private final class Shop {
     let mac: FakeMac
     var said: [String] = []
     private var folder: URL { mac.folder.appending(path: "shop") }
-    var home: URL { mac.folder.appending(path: "home") }
+    var home: URL { mac.home }
 
     init(_ mac: FakeMac) throws {
         self.mac = mac
         try mac.put("shop/swift/usr/bin/swift")
         try mac.put("shop/ndk/android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/a.h")
+        try mac.put("shop/ndk/android-ndk-r30/source.properties", FakeMac.release("r30"))
         let bundle = "shop/sdk/swift-6.4.4-RELEASE_android.artifactbundle/swift-android"
         try mac.put("\(bundle)/swift-sdk.json")
         try mac.put("\(bundle)/scripts/setup-android-sdk.sh", "#!/bin/sh\ncd \"$(dirname \"$0\")/..\"\nmkdir -p ndk-sysroot/usr\nln -sfn \"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include\" ndk-sysroot/usr/include\n")
@@ -51,7 +52,7 @@ private final class Shop {
         return .init(version: version, url: file.absoluteString, checksum: String(try run("/usr/bin/shasum", "-a", sum, file.path).prefix { $0 != " " }))
     }
     func installer() -> Installer {
-        Installer(package: mac.folder.appending(path: "app"), checkup: mac.checkup(), home: home) { self.said.append($0) }
+        Installer(package: mac.folder.appending(path: "app"), checkup: mac.checkup()) { self.said.append($0) }
     }
     func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: mac.folder.appending(path: path).path) }
     func read(_ path: String) throws -> String { try String(contentsOf: mac.folder.appending(path: path), encoding: .utf8) }
@@ -69,16 +70,17 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         mac.failing = ["java"]
         let installer = shop.installer()
         #expect(installer.needsLicense)
-        for text in ["Swift 6.4.4\n", "Android NDK r30\n", "Swift SDK for Android\n", "Java 21\n", "Android SDK\n", "\(shop.home.path)/Library/Developer/SwiftAndroid", "\(shop.home.path)/Library/Java/JavaVirtualMachines", "\(shop.home.path)/Library/Android/sdk"] { #expect(installer.plan.contains(text), "\(text)") }
+        for text in ["Swift 6.4.4, in ", "Android NDK r30, in ", "Swift SDK for Android, in ", "Java 21, in ", "Android SDK, in ", "\(shop.home.path)/Library/Developer/Toolchains", "\(shop.home.path)/Library/Android/sdk/ndk", "\(shop.home.path)/Library/Java/JavaVirtualMachines", "\(shop.home.path)/Library/Android/sdk"] { #expect(installer.plan.contains(text), "\(text)") }
         try installer.run()
-        #expect(try shop.read("app/AndroidApp/local.properties") == "# mine\nmy.key=1\nswift.tools=\(shop.home.path)/Library/Developer/SwiftAndroid\nsdk.dir=\(shop.home.path)/Library/Android/sdk\n")
+        #expect(try shop.read("app/AndroidApp/local.properties") == "# mine\nmy.key=1\nsdk.dir=\(shop.home.path)/Library/Android/sdk\n")
         let java = "home/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home"
         #expect(try shop.exists("\(java)/bin/java") && shop.read("home/Library/Android/sdk/asked") == "y \(mac.folder.path)/\(java) platform-tools platforms;android-37.0 build-tools;36.0.0\n")
         mac.failing = []
         let result = mac.checkup()
         #expect(result.isReady && result.installable.isEmpty, "\(result.text)")
         // Neither the archives nor what was opened on the side stay.
-        #expect(try Set(FileManager.default.contentsOfDirectory(atPath: installer.tools.path)) == ["swift-6.4.4-RELEASE", "android-ndk-r30", "sdk"])
+        #expect(try !shop.exists("home/Library/Caches/Salangane/downloads") && !shop.exists("home/Library/Developer/SwiftAndroid") && FileManager.default.contentsOfDirectory(atPath: installer.sdk.appending(path: "ndk").path) == ["1.2.3"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: result.places.toolchains.path).sorted() == ["swift-6.4.4-RELEASE.xctoolchain", mac.needs.bundle])
         #expect(try FileManager.default.contentsOfDirectory(atPath: installer.sdk.appending(path: "cmdline-tools").path) == ["latest"])
     }
 
@@ -95,9 +97,15 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         // Only the links.
         try mac.remove("\(FakeMac.bundle)/ndk-sysroot")
         shop.said = []
-        #expect(shop.installer().plan.hasPrefix("To install:\n  links between the Swift SDK and the NDK\nIn "))
+        #expect(shop.installer().plan.hasPrefix("To install:\n  links between the Swift SDK and the NDK, in "))
         try shop.installer().run()
         #expect(mac.checkup().isReady && shop.said == ["The Swift SDK is linked to the NDK"])
+        // Another NDK comes first now: the links follow it.
+        try mac.ndk("other")
+        mac.environment["ANDROID_NDK_HOME"] = mac.folder.appending(path: "other").path
+        #expect(mac.checkup().installable == [.link])
+        try shop.installer().run()
+        #expect(try mac.checkup().isReady && FileManager.default.destinationOfSymbolicLink(atPath: mac.folder.appending(path: "\(FakeMac.bundle)/ndk-sysroot/usr/include").path).contains("/other/"))
     }
 
     /// Each thing has its own question.
@@ -108,12 +116,12 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         mac.failing = ["java"]
         func choose(_ refused: String...) -> (parts: Set<Checkup.Part>, asked: [String]) {
             var installer = shop.installer(), asked: [String] = []
-            installer.choose { question in asked.append(question); return !refused.contains { question.contains($0) } }
+            installer.choose { question, _ in asked.append(question); return refused.contains { question.contains($0) } ? .no : .yes }
             return (installer.parts, asked)
         }
         let all = choose()
         #expect(all.parts == [.swift, .ndk, .swiftSDK, .java, .android] && all.asked.count == 6)
-        #expect(all.asked[0] == "Install Swift 6.4.4?" && all.asked[5].contains("https://developer.android.com/studio/terms\nDo you accept it?"))
+        #expect(all.asked[0] == "Install Swift 6.4.4 in \(shop.home.path)/Library/Developer/Toolchains?" && all.asked[4] == "Install Android NDK r30 in \(mac.folder.path)/sdk/ndk?" && all.asked[5].contains("https://developer.android.com/studio/terms\nDo you accept it?"))
         #expect(choose("Swift 6.4.4", "Swift SDK").parts == [.ndk, .java, .android])
         // Refused, it only takes away what it covers.
         #expect(choose("license").parts == [.swift, .swiftSDK, .java] && shop.said.last?.contains("Without the license") == true)
@@ -125,7 +133,7 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         var installer = shop.installer()
         installer.parts = [.swiftSDK]
         try installer.run()
-        #expect(shop.exists("tools/sdk") && !shop.exists("\(FakeMac.bundle)/ndk-sysroot"))
+        #expect(mac.checkup().places.swiftSDK?.path.hasPrefix(mac.home.path) == true && !Places.exists(mac.checkup().places.toolchains.appending(path: "\(mac.needs.bundle)/swift-android/ndk-sysroot")))
     }
 
     @Test func onlyTheLinks() throws {
@@ -133,8 +141,8 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         try mac.remove("\(FakeMac.bundle)/ndk-sysroot")
         for agrees in [true, false] {
             var installer = shop.installer(), asked: [String] = []
-            installer.choose { asked.append($0); return agrees }
-            #expect(asked == ["Install links between the Swift SDK and the NDK?"] && installer.parts == (agrees ? [.link] : []))
+            installer.choose { question, canMove in asked.append(question); #expect(!canMove); return agrees ? .yes : .no }
+            #expect(asked == ["Make the links between the Swift SDK and the NDK?"] && installer.parts == (agrees ? [.link] : []))
         }
     }
 
@@ -153,12 +161,12 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
     @Test func aDownloadThatStopped() throws {
         let mac = try FakeMac(), shop = try Shop(mac), whole = try Data(contentsOf: #require(URL(string: mac.needs.ndk.address)))
         try mac.remove("tools/android-ndk-r30")
-        try mac.put("tools/downloads/other")
-        let file = mac.folder.appending(path: "tools/downloads/ndk.zip")
+        try mac.put("home/Library/Caches/Salangane/downloads/other")
+        let file = mac.folder.appending(path: "home/Library/Caches/Salangane/downloads/ndk.zip")
         try whole.prefix(whole.count / 2).write(to: file)
         try shop.installer().run()
         // Someone else's file stays.
-        #expect(mac.checkup().isReady && !shop.exists("tools/downloads/ndk.zip") && shop.exists("tools/downloads/other"))
+        #expect(mac.checkup().isReady && !shop.exists("home/Library/Caches/Salangane/downloads/ndk.zip") && shop.exists("home/Library/Caches/Salangane/downloads/other"))
         // Already complete: nothing to download.
         try mac.remove("tools/android-ndk-r30")
         try whole.write(to: file)
@@ -172,7 +180,7 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         try mac.remove("tools/android-ndk-r30")
         mac.needs.ndk = .init(version: "r30", url: right.address, checksum: String(repeating: "0", count: 64))
         #expect(message { try shop.installer().run() }.contains("ndk.zip is not the expected file"))
-        #expect(!shop.exists("tools/downloads/ndk.zip") && !shop.exists("tools/android-ndk-r30") && !shop.said.contains { $0.hasPrefix("Opening") })
+        #expect(!shop.exists("home/Library/Caches/Salangane/downloads/ndk.zip") && !shop.exists("sdk/ndk") && !shop.said.contains { $0.hasPrefix("Opening") })
         mac.needs.ndk = .init(version: "r30", url: "file:///nowhere/ndk.zip", checksum: "")
         #expect(message { try shop.installer().run() }.contains("Android NDK r30 could not be downloaded. Run this command again"))
         mac.needs.ndk = .init(version: "r30", url: "", checksum: "")
@@ -182,14 +190,61 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         _ = Checkup.Mac.start(["/usr/bin/tar", "-czf", mac.folder.appending(path: "shop/empty.tar.gz").path, "-C", mac.folder.appending(path: "shop/empty").path, "."])
         mac.needs.ndk = try shop.archive("empty.tar.gz", "r30")
         #expect(message { try shop.installer().run() }.contains("does not hold what was expected"))
-        #expect(try !FileManager.default.contentsOfDirectory(atPath: mac.folder.appending(path: "tools").path).contains { $0.hasPrefix(".salangane") })
+        #expect(try !FileManager.default.contentsOfDirectory(atPath: mac.folder.appending(path: "sdk/ndk").path).contains { $0.hasPrefix(".salangane") })
     }
 
     @Test func whatPreventsItIsSaid() throws {
         let mac = try FakeMac(), shop = try Shop(mac)
+        // Another one is incomplete: it stays, and the new one goes to the usual folder. There too, what is in the way stays.
         try mac.remove("\(FakeMac.ndk)")
-        #expect(message { try shop.installer().run() }.contains("android-ndk-r30 is already there, but incomplete"))
-        #expect(!shop.exists("tools/downloads"))
+        try mac.put("sdk/ndk/1.2.3/mine")
+        #expect(message { try shop.installer().run() }.contains("sdk/ndk/1.2.3 is already there, but incomplete"))
+        #expect(shop.exists("sdk/ndk/1.2.3/mine"))
+        // Said before downloading, when the name is known.
+        try mac.remove("home/Library/Caches")
+        try mac.remove("tools")
+        try mac.put("home/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/mine")
+        #expect(message { try shop.installer().run() }.contains("swift-6.4.4-RELEASE.xctoolchain is already there, but incomplete") && !shop.exists("home/Library/Caches"))
+    }
+
+    /// Without the rest of the Android SDK, its folder is written all the same: the NDK is looked for there.
+    @Test func onlyTheNDK() throws {
+        let mac = try FakeMac(), shop = try Shop(mac)
+        try mac.remove("tools/android-ndk-r30")
+        try mac.put("app/AndroidApp/local.properties", "swift.tools=\(mac.folder.path)/tools\n")
+        var installer = shop.installer()
+        installer.parts = [.ndk]
+        try installer.run()
+        #expect(try shop.read("app/AndroidApp/local.properties").hasSuffix("\nsdk.dir=\(shop.home.path)/Library/Android/sdk\n") && mac.checkup().places.ndk?.path == "\(shop.home.path)/Library/Android/sdk/ndk/1.2.3")
+    }
+
+    /// The third answer: each tool where the developer wants, then found again without asking.
+    @Test func otherFolders() throws {
+        let mac = try FakeMac(), shop = try Shop(mac), path = mac.folder.path
+        try mac.remove("tools")
+        try mac.remove("sdk")
+        try mac.put("app/AndroidApp/local.properties", "# mine\nswift.tools=/before\n")
+        mac.failing = ["java"]
+        var installer = shop.installer(), movable: [Bool] = []
+        installer.choose { question, canMove in
+            movable.append(canMove)
+            for (name, folder) in [("Swift 6", "a b"), ("Swift SDK", "a b"), ("Android SDK in", "android"), ("NDK r30", "ndks")] where question.contains("Install") && question.contains(name) { return .folder(URL(filePath: "\(path)/\(folder)", directoryHint: .isDirectory)) }
+            return .yes
+        }
+        // Neither Java nor the license.
+        #expect(movable == [true, true, false, true, true, false])
+        #expect(installer.plan.contains("Swift 6.4.4, in \(path)/a b\n") && installer.plan.contains("Android NDK r30, in \(path)/ndks"))
+        try installer.run()
+        mac.failing = []
+        let result = mac.checkup()
+        #expect(result.isReady && result.installable.isEmpty, "\(result.text)")
+        #expect(try shop.read("app/AndroidApp/local.properties") == "# mine\nsdk.dir=\(path)/android\nswift.tools=/before:\(path)/a b:\(path)/ndks\n")
+        #expect(result.places.swift?.path == "\(path)/a b/swift-6.4.4-RELEASE.xctoolchain" && result.places.ndk?.path == "\(path)/ndks/android-ndk-r30" && !shop.exists("home/Library/Developer"))
+        // Its folder is known: no other choice for the rest of it.
+        try mac.remove("android/build-tools")
+        var rest = shop.installer(), asked: [Bool] = []
+        rest.choose { asked.append($1); return .yes }
+        #expect(asked == [false])
     }
 }
 
@@ -212,5 +267,23 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         let result = try answer(typed)
         #expect(result.agrees == expected && result.shown.contains("Install? [yes/no] "), "\(result)")
     }
+    @Test func anotherFolder() throws {
+        for (typed, folder) in [("other folder\n/a/b\n", "/a/b"), ("o\nnothing\no\n/a\n", "/a"), ("/a\\ b \n", "/a b")] { #expect(try ask(typed) == .folder(URL(filePath: folder, directoryHint: .isDirectory)), "\(typed)") }
+        #expect(try ask("yes\n") == .yes && ask("o\n\u{4}") == .no)
+        // Not where it is not offered.
+        #expect(try answer("/a\nother\nno\n").agrees == false)
+        let home = URL(filePath: "/home", directoryHint: .isDirectory)
+        for (text, path) in [("~", "/home"), ("~/a", "/home/a"), ("'/a b'", "/a b"), ("\"/a\"", "/a"), ("/a/../b/", "/b"), ("a", nil), ("", nil), ("/a:b", nil), ("~other", nil)] { #expect(Terminal.folder(text, home: home)?.path == path, "\(text)") }
+    }
+    private func ask(_ typed: String) throws -> Terminal.Answer {
+        var keyboard: Int32 = 0, screen: Int32 = 0, name = [CChar](repeating: 0, count: 200)
+        try #require(openpty(&keyboard, &screen, &name, nil, nil) == 0)
+        defer { close(keyboard); close(screen) }
+        write(keyboard, typed, typed.utf8.count)
+        let terminal = try #require(Terminal(String(decoding: name.prefix { $0 != 0 }.map(UInt8.init), as: UTF8.self), environment: [:]))
+        defer { terminal.close() }
+        return terminal.ask("Install?", canMove: true)
+    }
+
     @Test func withoutATerminal() { #expect(Terminal("/nowhere", environment: [:]) == nil && Terminal("/dev/null", environment: ["CI": "true"]) == nil && Terminal("/dev/null", environment: ["CI": ""]) != nil) }
 }

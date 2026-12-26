@@ -10,7 +10,7 @@
 #   --tag <name>   the name of the release, if the usual one is taken
 #
 # To run again when swift-java, Swift or the NDK changes version: a Swift module can only be read by the compiler that wrote it.
-# About ten minutes. Needs JAVA_HOME, the Swift tools (swift.tools in Example/AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS) and, to publish, gh.
+# About ten minutes. Needs JAVA_HOME, the Swift tools (setup-android, in Example, says where they are looked for) and, to publish, gh.
 set -euo pipefail
 
 # The same as in SwiftTask.kt.
@@ -38,13 +38,27 @@ cd "$root"
 # The versions every other command uses.
 needs() { /usr/bin/plutil -extract "$1.version" raw -o - Plugin/dependencies.json; }
 SWIFT="$(needs swift)"
-NDK="android-ndk-$(needs ndk)"
-tools="${SWIFT_ANDROID_TOOLS:-$(sed -n 's/^swift\.tools=//p' Example/AndroidApp/local.properties 2>/dev/null || true)}"
-[ -n "$tools" ] || fail "say where the Swift tools are: swift.tools in Example/AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS"
-export ANDROID_NDK_HOME="$tools/$NDK"
-toolchain="$tools/swift-$SWIFT-RELEASE/usr"
+NDK="$(needs ndk)"
+IFS=: read -r -a chosen <<< "${SWIFT_ANDROID_TOOLS:-}:$(sed -n 's/^swift\.tools=//p' Example/AndroidApp/local.properties 2>/dev/null || true)"
+android="$(sed -n 's/^sdk\.dir=//p' Example/AndroidApp/local.properties 2>/dev/null || true)"
+android="${android:-${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}}"
+# The same places as in Dependencies.swift, in the same order.
+swiftly="${SWIFTLY_TOOLCHAINS_DIR:-$HOME/Library/Developer/Toolchains}"
+toolchain="" sdks="" ndk=""
+for folder in "$swiftly" "${chosen[@]}"; do for name in "swift-$SWIFT-RELEASE.xctoolchain" "swift-$SWIFT-RELEASE"; do
+    if [ -z "$toolchain" ] && [ -n "$folder" ] && [ -e "$folder/$name/usr/bin/swift" ]; then toolchain="$folder/$name/usr"; fi
+done; done
+[ -n "$toolchain" ] || fail "Swift $SWIFT of swift.org was not found"
+for folder in "$swiftly" "$HOME/Library/org.swift.swiftpm/swift-sdks" "${chosen[@]}" "${chosen[@]/%//sdk}"; do
+    if [ -z "$sdks" ] && [ -e "$folder/swift-$(needs swiftSDK)-RELEASE_android.artifactbundle/swift-android/swift-sdk.json" ]; then sdks="$folder"; fi
+done
+[ -n "$sdks" ] || fail "the Swift SDK for Android was not found"
+for folder in "${ANDROID_NDK_HOME:-}" "${ANDROID_NDK_ROOT:-}" "$android"/ndk/* "${chosen[@]/%//android-ndk-$NDK}"; do
+    if [ -d "$folder/toolchains/llvm/prebuilt/darwin-x86_64" ] && grep -qx "Pkg.ReleaseName = $NDK" "$folder/source.properties" 2>/dev/null; then ndk="$folder"; break; fi
+done
+[ -n "$ndk" ] || fail "the Android NDK $NDK was not found"
+export ANDROID_NDK_HOME="$ndk"
 llvm="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/darwin-x86_64/bin"
-for needed in "$toolchain/bin/swift" "$llvm/llvm-ar" "$tools/sdk"; do [ -e "$needed" ] || fail "$needed is missing"; done
 
 work="$root/.build/swift-java"
 made="$work/versions.txt"
@@ -117,7 +131,7 @@ EOF
     # A module keeps the compiler's options, with the folders of this machine: none of that may be published.
     build=("$toolchain/bin/swift" build --package-path "$package" --scratch-path "$scratch" -c release -debug-info-format none
         -Xswiftc -no-serialize-debugging-options -Xswiftc -file-prefix-map -Xswiftc "$scratch=.")
-    for_android=(--swift-sdks-path "$tools/sdk" --swift-sdk "swift-$SWIFT-RELEASE_android" --triple "$TRIPLE" --static-swift-stdlib -Xswiftc -enforce-exclusivity=unchecked)
+    for_android=(--swift-sdks-path "$sdks" --swift-sdk "swift-$SWIFT-RELEASE_android" --triple "$TRIPLE" --static-swift-stdlib -Xswiftc -enforce-exclusivity=unchecked)
     echo "Building the tool for the Mac…"
     "${build[@]}" --product swift-java
     mac="$("${build[@]}" --product swift-java --show-bin-path)"

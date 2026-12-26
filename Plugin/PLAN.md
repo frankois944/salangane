@@ -376,8 +376,9 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
 - [ ] **P1** A command that installs what the Android build needs: `swift package --disable-sandbox setup-android`. Today, the developer finds and places these tools alone.
   - [x] It downloads the Swift of swift.org, its Android SDK and the NDK, at the versions Salangane uses. What is already there is not downloaded again.
   - [x] Each file is checked (checksum or signature) before it is opened.
-  - [x] One folder with a neutral name, shared by every app of the Mac: `~/Library/Developer/SwiftAndroid`.
-  - [x] It writes `swift.tools` in `AndroidApp/local.properties`, and keeps the other lines.
+  - [x] Each tool goes where its own installer would put it: Swift and its Android SDK in Swiftly's folder, the NDK and the Android SDK in Google's. No folder of our own.
+  - [x] It writes `sdk.dir` in `AndroidApp/local.properties`, and keeps the other lines.
+  - [x] The tools already there are found by the usual variables and folders: `ANDROID_NDK_HOME`, `SWIFTLY_TOOLCHAINS_DIR`, the NDK of Android Studio.
   - [x] The versions are written in one place: `Plugin/dependencies.json`, which the commands, Gradle and `swift-java.sh` read.
   - [x] It first looks at the whole deployment environment, and says in one list what is ready, what is missing and how to get it. It looks at:
     - [x] the Swift tools: Swift, its Android SDK, the NDK;
@@ -386,7 +387,7 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
     - [x] a device ready to receive the app: a phone with USB debugging, or an arm64 emulator;
     - [x] Xcode, at the version the project needs, and an Apple silicon Mac;
     - [x] enough free space on the disk.
-  - [x] In a terminal, it asks for each thing before installing it (yes or no); `--install` installs everything without asking. Without a terminal and without that option, it only checks.
+  - [x] In a terminal, it asks for each thing before installing it (yes, no, or another folder); `--install` installs everything without asking. Without a terminal and without that option, it only checks.
   - [ ] It works from a new clone and on a Mac without anything installed: try it on a new user account.
   - [ ] `README.md` or a page it points to says which command to run first.
   - [x] `deploy-android` names this command when the tools are missing.

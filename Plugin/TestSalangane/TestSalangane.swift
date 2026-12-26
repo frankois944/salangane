@@ -84,20 +84,23 @@ struct Whole: Side {
 
 /// Where the tools of this Mac are: the same settings as `deploy-android`, at the root or in the example.
 struct Settings: Sendable {
-    let tools: URL, adb: URL, needs: Dependencies
+    let swift: URL, swiftSDK: URL, ndk: URL, adb: URL, needs: Dependencies
+    private let chosen: [URL]
 
     /// What `deploy-android` looks for in an app without a `local.properties`.
-    var environment: [String: String] { ["SWIFT_ANDROID_TOOLS": tools.path, "ANDROID_HOME": adb.deletingLastPathComponent().deletingLastPathComponent().path] }
+    var environment: [String: String] { ["SWIFT_ANDROID_TOOLS": chosen.map(\.path).joined(separator: ":"), "ANDROID_HOME": adb.deletingLastPathComponent().deletingLastPathComponent().path] }
 
     init(_ root: URL) throws {
         let files = ["local.properties", "Example/AndroidApp/local.properties"].compactMap { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
         let lines = files.flatMap { $0.split(whereSeparator: \.isNewline) }, environment = ProcessInfo.processInfo.environment
         func written(_ name: String) -> String? { lines.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) } }
-        guard let tools = environment["SWIFT_ANDROID_TOOLS"] ?? written("swift.tools") else { throw Failure("Say where the Swift tools are: swift.tools in Example/AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS") }
         guard let sdk = written("sdk.dir") ?? environment["ANDROID_HOME"] ?? environment["ANDROID_SDK_ROOT"] else { throw Failure("Android SDK not found: set sdk.dir in Example/AndroidApp/local.properties") }
         needs = try Dependencies(salangane: root)
-        (self.tools, adb) = (URL(filePath: tools), URL(filePath: sdk).appending(path: "platform-tools/adb"))
-        for file in [self.tools, adb] where !FileManager.default.fileExists(atPath: file.path) { throw Failure("\(file.path) is missing") }
+        adb = URL(filePath: sdk).appending(path: "platform-tools/adb")
+        guard Places.exists(adb) else { throw Failure("\(adb.path) is missing") }
+        let places = Places(needs, chosen: [written("swift.tools")].compactMap { $0 }, sdk: URL(filePath: sdk), environment: environment, home: FileManager.default.homeDirectoryForCurrentUser)
+        guard let swift = places.swift, let swiftSDK = places.swiftSDK, let ndk = places.ndk else { throw Failure("The Swift tools are missing. In Example: swift package --disable-sandbox setup-android") }
+        (self.swift, self.swiftSDK, self.ndk, chosen) = (swift, swiftSDK, ndk, places.chosen)
     }
 }
 
@@ -105,8 +108,8 @@ struct Settings: Sendable {
 struct Android: Side {
     let tests: URL, settings: Settings, device: String, coverage: Bool
     private static let folder = "/data/local/tmp/salangane-tests", suites = ["CommonTests", "EngineTests"]
-    private var swift: URL { settings.tools.appending(path: "\(settings.needs.swiftFolder)/usr/bin") }
-    private var ndk: URL { settings.tools.appending(path: settings.needs.ndkFolder) }
+    private var swift: URL { settings.swift.appending(path: "usr/bin") }
+    private var ndk: URL { settings.ndk }
     /// Separate: the numbers written for the coverage are not in an ordinary build.
     private var scratch: URL { tests.appending(path: coverage ? ".build/coverage" : ".build/android") }
     private var products: URL { scratch.appending(path: "out/Products/Debug-android-aarch64") }
@@ -129,12 +132,12 @@ struct Android: Side {
         // SwiftPM links swift-syntax, which our macros need, but does not know that it also holds Swift modules.
         let state = try JSONDecoder().decode(State.self, from: Data(contentsOf: scratch.appending(path: "workspace-state.json")))
         guard let syntax = state.object.artifacts.first(where: { $0.targetName == "SwiftSyntaxMac" })?.path else { throw Failure("SwiftPM did not download SwiftSyntaxMac") }
-        let built = try start(swift.appending(path: "swift"), ["build", "--build-tests"] + package + ["--swift-sdks-path", settings.tools.appending(path: "sdk").path, "--swift-sdk", "swift-\(settings.needs.swiftSDK.version)-RELEASE_android",
+        let built = try start(swift.appending(path: "swift"), ["build", "--build-tests"] + package + ["--swift-sdks-path", settings.swiftSDK.deletingLastPathComponent().path, "--swift-sdk", "swift-\(settings.needs.swiftSDK.version)-RELEASE_android",
             "--triple", "aarch64-unknown-linux-android24", "-Xswiftc", "-enforce-exclusivity=unchecked", "-Xswiftc", "-I\(syntax)/include"] + (coverage ? ["--enable-code-coverage"] : []), environment)
         guard built.status == 0 else { return (built.text.split(separator: "\n").filter { $0.contains("error:") }.joined(separator: "\n"), false) }
 
         // `Testing` only exists as a shared library: they all go to the device, once.
-        let libraries = settings.tools.appending(path: "\(settings.needs.bundle)/swift-android/swift-resources/usr/lib/swift-aarch64/android")
+        let libraries = settings.swiftSDK.appending(path: "swift-android/swift-resources/usr/lib/swift-aarch64/android")
         let common = ndk.appending(path: "toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
         let files = try [libraries, products].flatMap { try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }.filter { $0.pathExtension == "so" || $0.lastPathComponent.hasSuffix("-test-runner") }
         // Without `rm`, the results of the last time would be counted too.

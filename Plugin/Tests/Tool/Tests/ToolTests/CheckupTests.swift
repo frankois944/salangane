@@ -17,9 +17,18 @@ final class FakeMac {
     static let bundle = "tools/sdk/swift-6.4.4-RELEASE_android.artifactbundle/swift-android"
     static let ndk = "tools/android-ndk-r30/toolchains/llvm/prebuilt/darwin-x86_64"
 
+    static func release(_ name: String) -> String { "Pkg.Desc = Android NDK\nPkg.Revision = 1.2.3\nPkg.ReleaseName = \(name)\n" }
+    /// Another NDK, somewhere else.
+    func ndk(_ path: String, _ version: String = "r30") throws {
+        try put("\(path)/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include/a.h")
+        try put("\(path)/source.properties", Self.release(version))
+    }
+    var home: URL { folder.appending(path: "home", directoryHint: .isDirectory) }
+
     init() throws {
         needs = try Dependencies(salangane: repository)
         for path in ["tools/swift-6.4.4-RELEASE/usr/bin/swift", "\(Self.ndk)/sysroot/usr/include/a.h", "\(Self.bundle)/swift-sdk.json", "sdk/platforms/android-37.0/android.jar", "sdk/build-tools/36.0.0/aapt2"] { try put(path) }
+        try put("tools/android-ndk-r30/source.properties", Self.release("r30"))
         try put("sdk/licenses/android-sdk-license", "\nabc")
         try FileManager.default.createDirectory(at: folder.appending(path: "\(Self.bundle)/ndk-sysroot/usr"), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: folder.appending(path: "\(Self.bundle)/ndk-sysroot/usr/include"), withDestinationURL: folder.appending(path: "\(Self.ndk)/sysroot/usr/include"))
@@ -46,7 +55,7 @@ final class FakeMac {
     }
 
     func checkup() -> Checkup {
-        Checkup(package: folder.appending(path: "app"), needs: needs, mac: .init(environment: environment, freeSpace: freeSpace) { command in
+        Checkup(package: folder.appending(path: "app"), needs: needs, mac: .init(environment: environment, home: home, freeSpace: freeSpace) { command in
             self.asked.append(command)
             let name = URL(filePath: command[0] == "/usr/bin/env" ? command[1] : command[0]).lastPathComponent
             return (self.answers[name] ?? "", !self.failing.contains(name))
@@ -59,7 +68,7 @@ final class FakeMac {
     @Test func everythingIsThere() throws {
         let checkup = try FakeMac().checkup()
         #expect(checkup.items.allSatisfy { $0.state == .ready && $0.fix.isEmpty }, "\(checkup.text)")
-        #expect(checkup.items.count == 15 && checkup.isReady && checkup.text.hasSuffix("\n\nEverything needed to build is there."))
+        #expect(checkup.items.count == 14 && checkup.isReady && checkup.text.hasSuffix("\n\nEverything needed to build is there."))
     }
 
     /// A Mac that was never used for Android: the whole list, and nothing that stops halfway.
@@ -69,26 +78,85 @@ final class FakeMac {
         mac.failing = ["xcodebuild", "java"]
         mac.answers = [:]
         let checkup = mac.checkup()
-        #expect(!checkup.isReady && checkup.items.filter { $0.state == .missing }.map(\.name) == ["Mac", "Xcode", "Swift tools", "Swift 6.4.4 of swift.org", "Android NDK r30", "Swift SDK for Android", "Java", "Android SDK"])
+        #expect(!checkup.isReady && checkup.items.filter { $0.state == .missing }.map(\.name) == ["Mac", "Xcode", "Swift 6.4.4 of swift.org", "Android NDK r30", "Swift SDK for Android", "Java", "Android SDK"])
         #expect(checkup.items.filter { $0.state == .missing }.allSatisfy { !$0.fix.isEmpty })
-        #expect(checkup.text.contains("✗ Swift tools: their folder is not known") && checkup.text.contains("    swift.tools=/") && checkup.text.hasSuffix("Missing: 8. To download and install it:\n\n    swift package --disable-sandbox setup-android --install"))
+        #expect(checkup.text.contains("✗ Android NDK r30: not found") && checkup.text.contains("\(mac.home.path)/Library/Developer/Toolchains") && checkup.text.hasSuffix("Missing: 7. To download and install it:\n\n    swift package --disable-sandbox setup-android --install"))
         #expect(checkup.installable == [.swift, .ndk, .swiftSDK, .java, .android])
     }
 
     @Test func whereTheToolsAre() throws {
         let mac = try FakeMac(), path = mac.folder.path
-        // As in Gradle: the environment wins for Swift, the file wins for Android.
+        // As in Gradle: the folders of the environment come first, then those of the file, which wins for the Android SDK.
         mac.environment = ["SWIFT_ANDROID_TOOLS": "/other", "ANDROID_HOME": "/other"]
-        #expect(try mac.item("Swift tools").detail == "/other does not exist" && mac.item("Android SDK").detail == "\(path)/sdk")
+        #expect(try mac.checkup().places.chosen.map(\.path) == ["/other", "\(path)/tools"] && mac.item("Swift 6.4.4 of swift.org").state == .ready && mac.item("Android SDK").detail == "\(path)/sdk")
         mac.environment = ["SWIFT_ANDROID_TOOLS": "", "ANDROID_HOME": ""]
-        #expect(mac.checkup().tools == nil && mac.checkup().sdk?.path == "\(path)/sdk")
+        #expect(mac.checkup().places.chosen.map(\.path) == ["\(path)/tools"] && mac.checkup().sdk?.path == "\(path)/sdk")
         // The older file comes first.
         try mac.put("app/local.properties", "sdk.dir=/older\\ one\n")
         mac.environment = [:]
-        #expect(try mac.item("Android SDK").detail == "/older one does not exist" && mac.item("Swift tools").state == .ready)
+        #expect(try mac.item("Android SDK").detail == "/older one does not exist" && mac.checkup().places.chosen.map(\.path) == ["\(path)/tools"])
         try mac.remove("app/local.properties")
         try mac.remove("app/AndroidApp")
         for name in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] { mac.environment = [name: "\(path)/sdk"]; #expect(try mac.item("Android SDK").state == .ready) }
+    }
+
+    /// Swiftly's folder, then SwiftPM's for the Swift SDK: they come before the folders chosen by the developer.
+    @Test func theUsualPlaces() throws {
+        let mac = try FakeMac(), swift = "Swift 6.4.4 of swift.org", sdk = "Swift SDK for Android", path = mac.folder.path
+        #expect(try mac.item(swift).detail == "\(path)/tools/swift-6.4.4-RELEASE")
+        // Another version does not count.
+        try mac.put("home/Library/Developer/Toolchains/swift-6.3.0-RELEASE.xctoolchain/usr/bin/swift")
+        #expect(try mac.item(swift).detail == "\(path)/tools/swift-6.4.4-RELEASE")
+        try mac.put("home/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr/bin/swift")
+        #expect(try mac.item(swift).detail == "\(path)/home/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain")
+        // Like Swiftly: with its variable, the usual folder is no longer looked at.
+        mac.environment["SWIFTLY_TOOLCHAINS_DIR"] = "\(path)/mine"
+        #expect(try mac.item(swift).detail == "\(path)/tools/swift-6.4.4-RELEASE")
+        try mac.put("mine/swift-6.4.4-RELEASE.xctoolchain/usr/bin/swift")
+        #expect(try mac.item(swift).detail == "\(path)/mine/swift-6.4.4-RELEASE.xctoolchain")
+        try mac.put("home/Library/org.swift.swiftpm/swift-sdks/swift-6.4.4-RELEASE_android.artifactbundle/swift-android/swift-sdk.json")
+        #expect(try mac.item(sdk).detail == "\(path)/home/Library/org.swift.swiftpm/swift-sdks/swift-6.4.4-RELEASE_android.artifactbundle")
+        try mac.put("mine/swift-6.4.4-RELEASE_android.artifactbundle/swift-android/swift-sdk.json")
+        #expect(try mac.item(sdk).detail == "\(path)/mine/swift-6.4.4-RELEASE_android.artifactbundle")
+    }
+
+    /// Several folders, each with one tool, as they were chosen.
+    @Test func severalFolders() throws {
+        let mac = try FakeMac(), path = mac.folder.path
+        try mac.remove("tools")
+        try mac.put("a b/swift-6.4.4-RELEASE.xctoolchain/usr/bin/swift")
+        try mac.put("c/swift-6.4.4-RELEASE_android.artifactbundle/swift-android/swift-sdk.json")
+        try mac.ndk("d/android-ndk-r30")
+        try mac.put("app/AndroidApp/local.properties", "swift.tools=\(path)/a b:\(path)/c::\(path)/d\n")
+        let places = mac.checkup().places
+        #expect(places.swift?.path == "\(path)/a b/swift-6.4.4-RELEASE.xctoolchain" && places.swiftSDK?.path == "\(path)/c/\(mac.needs.bundle)" && places.ndk?.path == "\(path)/d/android-ndk-r30")
+    }
+
+    /// The variables, then the Android SDK, then the folders chosen by the developer; only the right version.
+    @Test func whichNDK() throws {
+        let mac = try FakeMac(), name = "Android NDK r30", path = mac.folder.path
+        #expect(try mac.item(name).detail == "\(path)/tools/android-ndk-r30")
+        try mac.ndk("sdk/ndk/27.0.1", "r27d")
+        #expect(try mac.item(name).detail == "\(path)/tools/android-ndk-r30")
+        try mac.ndk("sdk/ndk/30.0.1")
+        #expect(try mac.item(name).detail == "\(path)/sdk/ndk/30.0.1")
+        try mac.ndk("root")
+        try mac.ndk("home-ndk")
+        mac.environment["ANDROID_NDK_ROOT"] = "\(path)/root"
+        #expect(try mac.item(name).detail == "\(path)/root")
+        mac.environment["ANDROID_NDK_HOME"] = "\(path)/home-ndk"
+        #expect(try mac.item(name).detail == "\(path)/home-ndk" && !mac.checkup().items.contains { $0.state == .advice })
+        // One we cannot use is said, and the next one is taken.
+        try mac.put("text/a")
+        try mac.put("half/source.properties", FakeMac.release("r30"))
+        try mac.put("old/source.properties", "Pkg.Revision = 21.4.7\n")
+        for (folder, reason) in [("nowhere", "does not exist"), ("sdk/ndk/27.0.1", "is the NDK r27d, not r30"), ("old", "is the NDK 21.4.7, not r30"), ("text", "is not an NDK"), ("half", "is incomplete")] {
+            mac.environment["ANDROID_NDK_HOME"] = "\(path)/\(folder)"
+            let item = try mac.item("ANDROID_NDK_HOME")
+            #expect(try item.state == .advice && item.detail == "\(path)/\(folder) \(reason): not used" && mac.item(name).detail == "\(path)/root")
+        }
+        mac.environment["ANDROID_NDK_HOME"] = ""
+        #expect(!mac.checkup().items.contains { $0.name == "ANDROID_NDK_HOME" })
     }
 
     @Test(arguments: [("tools/swift-6.4.4-RELEASE", "Swift 6.4.4 of swift.org"), ("tools/sdk", "Swift SDK for Android"), ("tools/android-ndk-r30", "Android NDK r30")])
@@ -104,9 +172,13 @@ final class FakeMac {
         let mac = try FakeMac(), name = "Swift SDK linked to the NDK"
         try mac.remove("\(FakeMac.bundle)/ndk-sysroot")
         #expect(try mac.item(name).state == .missing && mac.item(name).fix.hasPrefix("ANDROID_NDK_HOME="))
+        // They work, but lead to another NDK than the one Gradle takes.
+        let other = try FakeMac()
+        try other.ndk("sdk/ndk/30.0.1")
+        #expect(try other.item(name).part == .link && other.item(name).fix.contains("/sdk/ndk/30.0.1\""))
         let moved = try FakeMac()
         try moved.remove("tools/android-ndk-r30")
-        #expect(try moved.item(name).state == .missing && moved.item(name).fix.hasPrefix("Once the NDK is there:\n"))
+        #expect(try moved.item(name).state == .missing && moved.item(name).fix.hasPrefix("Once the NDK is there"))
         try moved.remove("tools/sdk")
         #expect(!moved.checkup().items.contains { $0.name == name })
     }
@@ -192,7 +264,7 @@ final class FakeMac {
     /// The file is written by hand: a slip in it shows here, before a developer downloads anything.
     @Test func theFileOfDependencies() throws {
         let needs = try Dependencies(salangane: repository)
-        #expect(needs.swift.version == needs.swiftSDK.version && needs.swift.address.hasSuffix("/\(needs.swiftFolder)-osx.pkg") && needs.swiftSDK.address.hasSuffix("/\(needs.bundle.dropFirst(4)).tar.gz") && needs.ndk.address.hasSuffix("/\(needs.ndkFolder)-darwin.zip"))
+        #expect(needs.swift.version == needs.swiftSDK.version && needs.swift.address.hasSuffix("/\(needs.swiftFolder)-osx.pkg") && needs.swiftSDK.address.hasSuffix("/\(needs.bundle).tar.gz") && needs.ndk.address.hasSuffix("/\(needs.ndkFolder)-darwin.zip"))
         #expect(Accepted.java.contains(Int(needs.javaVersion) ?? 0))
         for archive in [needs.swift, needs.swiftSDK, needs.ndk, needs.java, needs.androidTools] {
             #expect(archive.url.contains("{version}") && !archive.address.contains("{") && archive.address.hasPrefix("https://") && URL(string: archive.address) != nil && archive.checksum.wholeMatch(of: /([0-9a-f]{40}|[0-9a-f]{64})/) != nil, "\(archive)")

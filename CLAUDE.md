@@ -15,7 +15,7 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 
 `deploy-android` and `setup-android` run in the folder of an app that depends on Salangane, next to its `Package.swift`: here, `Example`. At the root, which is Salangane itself, they stop and say so. `test-salangane` is the opposite: only at the root.
 
-`Example/AndroidApp/local.properties` says where the Swift tools (`swift.tools`) and the Android SDK (`sdk.dir`) are. Ask before downloading a tool or a library. A change comes with its tests, by the protocol of "Tests".
+`Example/AndroidApp/local.properties` says where the Android SDK is (`sdk.dir`); the other tools are looked for in the places of "`setup-android`". Ask before downloading a tool or a library. A change comes with its tests, by the protocol of "Tests".
 
 ## Rules
 
@@ -49,9 +49,17 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 
 ## `setup-android`
 
-- `Plugin/SetupAndroid` looks at what the build needs (processor, Xcode, Swift tools, Java, Android SDK, device, disk) and says how to get what is missing. In a terminal, it then asks about each of them (yes or no) and installs only what is agreed to; `--install` installs everything without asking. It fails when something is missing; what only deserves advice (`!`: no device, little space, a part Gradle downloads by itself) does not count.
-- `Installer.swift` downloads Swift, its Android SDK, the NDK, a JDK and Google's command line tools, whose `sdkmanager` brings the rest of the Android SDK. It never replaces what is there, goes on with a download that stopped (`downloads`, in the folder of the tools), checks each file before opening it, and opens it on the side before moving it in one go. Xcode and an emulator remain to be installed by hand.
-- Without a setting, the Swift tools go in `~/Library/Developer/SwiftAndroid`, shared by every app, the Android SDK where Android Studio puts it, and Java where macOS looks for it. `AndroidApp/local.properties` receives the folders it did not have.
+- `Plugin/SetupAndroid` looks at what the build needs (processor, Xcode, Swift tools, Java, Android SDK, device, disk) and says how to get what is missing. In a terminal, it then asks about each of them (yes, no, or another folder) and installs only what is agreed to; `--install` installs everything without asking, in the usual folders. It fails when something is missing; what only deserves advice (`!`: no device, little space, a part Gradle downloads by itself) does not count.
+- `Installer.swift` downloads Swift, its Android SDK, the NDK, a JDK and Google's command line tools, whose `sdkmanager` brings the rest of the Android SDK. It never replaces what is there, goes on with a download that stopped (`~/Library/Caches/Salangane/downloads`), checks each file before opening it, and opens it on the side before moving it in one go. Xcode and an emulator remain to be installed by hand.
+- Where the tools are looked for, in this order. Only the exact version of `dependencies.json` counts:
+  - Swift: Swiftly's folder (`SWIFTLY_TOOLCHAINS_DIR`, or `~/Library/Developer/Toolchains` without it), then the chosen folders;
+  - its Android SDK: Swiftly's folder too, then SwiftPM's (`~/Library/org.swift.swiftpm/swift-sdks`), then the chosen folders, and `sdk` in them. Swiftly itself does not install it;
+  - the NDK: `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `ndk` in the Android SDK, then the chosen folders. A variable that leads to another version is said (`!`), and not used;
+  - the Android SDK: `sdk.dir` in `local.properties`, `ANDROID_HOME`, then `ANDROID_SDK_ROOT`, as Android's own Gradle plugin does.
+- Salangane has no folder of its own for the tools. The chosen folders are those of `SWIFT_ANDROID_TOOLS`, then of `swift.tools` in `local.properties`, separated by ":": `setup-android` writes there the ones given as an answer. Java has no other folder: macOS and Gradle would not find it. This order is written three times, to change together: `Places` in `Dependencies.swift`, `Places.kt` and `swift-java.sh`.
+- `--install` puts Swift and its Android SDK in Swiftly's folder, the NDK where Google's tools do (`ndk/<full version>` in the Android SDK), the Android SDK where Android Studio does (then written in `AndroidApp/local.properties`), and Java where macOS looks for it.
+- The Swift SDK holds links to one NDK, for every app of the Mac: `setup-android` makes them again when they lead to another one than the one found.
+- An app opened from the Dock (Xcode, Android Studio) does not see the variables of the terminal: only the usual folders and `local.properties` work there.
 - Google's license covers the NDK and the Android SDK: only the developer accepts it, by answering or with `--accept-licenses`. Never accept it for them.
 - SwiftPM keeps the keyboard and starts a command in the background, where reading the terminal fails: `Terminal.swift` opens `/dev/tty` and takes the foreground for the time of a question. Without a terminal (Xcode, a server), nothing is asked.
 - `Checkup.swift` looks, tested in `Plugin/Tests/Tool`. Everything it looks for or downloads is in `Plugin/dependencies.json`.
@@ -73,7 +81,7 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 - The theme is in the Kotlin library, where the app can replace it.
 - The project has its own `gradlew`, copied from `Plugin/Android/Gradle`, for Android Studio and IntelliJ. `deploy-android` uses Salangane's: after an update of Salangane that needs a newer Gradle, change the address in the project's `gradle-wrapper.properties`.
 - The app's Kotlin stays in `Sources/Android/Kotlin`. What is written in `AndroidApp/src/main/kotlin` is built and imported too.
-- `AndroidApp/local.properties` stays outside the repository. The developer writes there where the Swift tools and the Android SDK are, and `deploy-android` adds where Salangane is (`salangane.dir`). Older apps have a `local.properties` next to `Package.swift`: if it is there, its lines are copied and come first. Without it, Gradle asks to run the command once.
+- `AndroidApp/local.properties` stays outside the repository. The developer writes there where the Android SDK is, and `deploy-android` adds where Salangane is (`salangane.dir`). Older apps have a `local.properties` next to `Package.swift`: if it is there, its lines are copied and come first. Without it, Gradle asks to run the command once.
 - `AndroidApp/gradle.properties` turns on Gradle's build cache and its configuration cache. Our own tasks (`buildSwift`, `importKotlin`) stay out of the build cache: what they write holds paths of this machine, and SwiftPM has its own.
 - Signing: `AndroidApp/keystore.properties`, outside the repository, is read by the template. Only the debug version is built today: `importKotlin` only knows that one.
 - `deploy-android` tells Gradle and Kotlin to keep their notes in `.build/gradle` (`--project-cache-dir`, `kotlin.project.persistent.dir`). Started another way, Gradle leaves `.gradle` in `AndroidApp`, and its reports in `AndroidApp/build` when it cannot read the project: its `.gitignore` ignores them.

@@ -9,9 +9,9 @@ struct SetupAndroid: CommandPlugin {
 
           Run it in the folder of an app that depends on Salangane, next to its Package.swift.
 
-          Lists what the Android build needs and what is missing. In a terminal, asks for each of them whether to install it.
+          Lists what the Android build needs and what is missing. In a terminal, asks for each of them whether to install it, and where.
 
-          --install            installs all of it without asking: Swift of swift.org, its Android SDK, the NDK, Java and the Android SDK
+          --install            installs all of it without asking, in the usual folders: Swift of swift.org, its Android SDK, the NDK, Java and the Android SDK
           --accept-licenses    with --install, accepts the license of the Android SDK: \(Accepted.license)
         """
 
@@ -35,7 +35,7 @@ struct SetupAndroid: CommandPlugin {
             guard !checkup.isReady, !checkup.installable.isEmpty, let terminal = Terminal() else { return try finish(checkup) }
             defer { terminal.close() }
             wait()
-            installer.choose { terminal.agrees("\n\($0)") }
+            installer.choose { terminal.ask("\n\($0)", canMove: $1) }
         }
         if installer.parts.isEmpty { return try finish(checkup) }
         print("\n\(installer.plan)\n")

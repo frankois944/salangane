@@ -21,13 +21,19 @@ class SalanganeApp : Plugin<Project> {
     override fun apply(project: Project): Unit = with(project) {
         pluginManager.apply("com.android.application")
         val screens = rootProject.layout.projectDirectory.dir("..")
-        // Specific to each machine: `swift.tools` in local.properties, outside the repository, or SWIFT_ANDROID_TOOLS.
-        val swiftTools = providers.environmentVariable("SWIFT_ANDROID_TOOLS").orElse(
-            providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("swift.tools").orEmpty() }).orElse("")
+        // Specific to each machine, and only for the tools that are not in their usual folder: SWIFT_ANDROID_TOOLS, and `swift.tools` in local.properties, outside the repository.
+        val swiftTools = providers.environmentVariable("SWIFT_ANDROID_TOOLS").orElse("").zip(
+            providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("swift.tools").orEmpty() }.orElse("")) { variable, written -> "$variable:$written" }
         val swiftConfiguration = providers.gradleProperty("salangane.swift").orElse("release")
         val measures = providers.gradleProperty("salangane.coverage").map { it == "true" }.orElse(false)
-        val swift = SwiftPackage.read(screens.asFile, swiftTools.get(), providers)
+        val places = Places.VARIABLES.associateWith { providers.environmentVariable(it).getOrElse("") }
+        val swift = SwiftPackage.read(screens.asFile, Places(swiftTools.get(), null, places).swift, providers)
         val android = extensions.getByType<ApplicationAndroidComponentsExtension>()
+        tasks.withType<SwiftTask>().configureEach {
+            tools.set(swiftTools)
+            variables.set(places)
+            androidSDK.set(android.sdkComponents.sdkDirectory)
+        }
 
         extensions.configure<ApplicationExtension> {
             compileSdk = 37
@@ -62,7 +68,6 @@ class SalanganeApp : Plugin<Project> {
         val importKotlin = tasks.register<ImportKotlin>("importKotlin") {
             versions.from(SalanganeSettings.root.resolve("Package.swift"))
             swiftPackage.set(screens)
-            tools.set(swiftTools)
             configuration.set(swiftConfiguration)
             coverage.set(measures)
             sources.set(screens.dir(".build/Generated"))
@@ -77,7 +82,6 @@ class SalanganeApp : Plugin<Project> {
             files.from(screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*", "Android/Kotlin/**") })
         }
         val buildSwift = tasks.register<BuildSwift>("buildSwift") {
-            tools.set(swiftTools)
             configuration.set(swiftConfiguration)
             coverage.set(measures)
             library.set(swift.library)
