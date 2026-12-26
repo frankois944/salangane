@@ -1,0 +1,1 @@
+../../../../DeployAndroid/ManifestBlock.swift

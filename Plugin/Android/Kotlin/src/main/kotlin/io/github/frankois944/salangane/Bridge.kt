@@ -10,7 +10,6 @@ internal object Bridge {
     external fun back(): Boolean
     external fun typed(text: String)
     external fun submitted()
-    external fun stoppedTyping()
     external fun phase(phase: Int)
     external fun answer(id: Long, status: Int, body: ByteArray?)
 }

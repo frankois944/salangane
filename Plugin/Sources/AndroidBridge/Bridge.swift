@@ -212,8 +212,6 @@ public func back(_: Env, _: jobject) -> jboolean { onMain { host?.goBack() == tr
 public func typed(_ env: Env, _: jobject, _ text: jstring) { let text = env.text(text); onMain { host?.typed(text) } }
 @_cdecl("Java_io_github_frankois944_salangane_Bridge_submitted")
 public func submitted(_: Env, _: jobject) { onMain { host?.submitted() } }
-@_cdecl("Java_io_github_frankois944_salangane_Bridge_stoppedTyping")
-public func stoppedTyping(_: Env, _: jobject) { onMain { host?.stoppedTyping() } }
 
 /// 0: in the background, 1: visible but not in front, 2: in front.
 @_cdecl("Java_io_github_frankois944_salangane_Bridge_phase")

@@ -29,3 +29,29 @@ struct NumberPicker: View {
         #endif
     }
 }
+
+extension View {
+    /// A row of choices side by side. The watch only has a wheel.
+    func segments() -> some View {
+        #if os(watchOS)
+        self
+        #else
+        pickerStyle(.segmented)
+        #endif
+    }
+}
+
+/// A number to change one by one. Apple TV has no `Stepper`.
+struct StepPicker<Title: View>: View {
+    @Binding var number: Int
+    let bounds: ClosedRange<Int>
+    @ViewBuilder let title: Title
+
+    var body: some View {
+        #if os(tvOS)
+        title
+        #else
+        Stepper(value: $number, in: bounds) { title }
+        #endif
+    }
+}

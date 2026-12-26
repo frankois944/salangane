@@ -1,5 +1,6 @@
 package io.github.frankois944.salangane
 
+import android.graphics.BlendMode
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
@@ -20,6 +21,8 @@ internal class Drawings(private val texts: Texts) {
     private var words = IntArray(0)
     private var position = 0
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The state of the canvas before each `save`: a drawing can need two of them. */
+    private val saves = ArrayList<Int>()
     private val layer = Paint()
     private val matrix = Matrix()
     private val values = FloatArray(9).also { it[8] = 1f }
@@ -45,9 +48,10 @@ internal class Drawings(private val texts: Texts) {
     fun replay(canvas: Canvas, list: IntArray, from: Int) {
         words = list
         position = from
+        saves.clear()
         while (position < words.size) when (int()) {
-            1 -> canvas.save()
-            2 -> canvas.restore()
+            1 -> saves += canvas.save()
+            2 -> canvas.restoreToCount(saves.removeAt(saves.lastIndex))
             3 -> {
                 values[0] = number(); values[3] = number(); values[1] = number(); values[4] = number(); values[2] = number(); values[5] = number()
                 matrix.setValues(values)
@@ -58,7 +62,14 @@ internal class Drawings(private val texts: Texts) {
             }
             5 -> {
                 layer.alpha = (number().coerceIn(0f, 1f) * 255 + 0.5f).toInt()
-                layer.xfermode = if (int() == 1) MULTIPLY else null
+                saves += canvas.saveCount
+                val multiplies = int() == 1
+                if (Build.VERSION.SDK_INT >= 29) layer.blendMode = if (multiplies) BlendMode.MULTIPLY else null
+                else if (multiplies) {
+                    // The old multiply also multiplies the transparency, and would erase everything around the drawing: white changes nothing there.
+                    canvas.saveLayer(null, OLD_MULTIPLY)
+                    canvas.drawColor(-1)
+                }
                 canvas.saveLayer(null, layer)
             }
             6 -> {
@@ -174,7 +185,7 @@ internal class Drawings(private val texts: Texts) {
     }
 
     private companion object {
-        val MULTIPLY = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
+        val OLD_MULTIPLY = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY) }
         val CAPS = arrayOf(Paint.Cap.BUTT, Paint.Cap.ROUND, Paint.Cap.SQUARE)
         val JOINS = arrayOf(Paint.Join.MITER, Paint.Join.ROUND, Paint.Join.BEVEL)
         val STEPS = intArrayOf(2, 2, 4, 6, 0)

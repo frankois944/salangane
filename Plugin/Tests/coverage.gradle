@@ -1,0 +1,42 @@
+// Which lines of the Kotlin the tests go through. Given to Gradle by `test-salangane --coverage` (`--init-script`): apps know nothing of it.
+//
+// The version is written down: otherwise, each Android plugin brings its own.
+def version = '0.8.15'
+
+allprojects { project ->
+    ['com.android.application', 'com.android.library'].each { kind ->
+        project.plugins.withId(kind) {
+            project.android.testCoverage.jacocoVersion = version
+            project.android.buildTypes.debug.enableAndroidTestCoverage = true
+        }
+    }
+    // Reads what the device wrote (`kotlin`) and what Gradle itself wrote while building (`gradle`), and says it line by line.
+    project.afterEvaluate {
+        if (project.path != ':app') return
+        project.configurations.create('coverageReport')
+        project.dependencies.add('coverageReport', "org.jacoco:org.jacoco.ant:$version")
+        project.tasks.register('coverageReport') {
+            notCompatibleWithConfigurationCache('It is only run once')
+            def measured = project.providers.gradleProperty('salangane.measured').get()
+            def tools = project.configurations.coverageReport
+            def kotlin = project.rootProject.project(':salangane')
+            def root = kotlin.projectDir.parentFile
+            doLast {
+                ant.taskdef(name: 'report', classname: 'org.jacoco.ant.ReportTask', classpath: tools.asPath)
+                [kotlin: [new File(root, 'Kotlin/src/main/kotlin'), [kotlin.layout.buildDirectory.dir('intermediates/built_in_kotlinc/debug').get().asFile]],
+                 gradle: [new File(root, 'Gradle/src/main/kotlin'), [new File(measured, 'classes')]]].each { name, places ->
+                    def data = new File(measured, "${name}.exec")
+                    if (!data.exists()) return
+                    ant.report {
+                        executiondata { fileset(file: data) }
+                        structure(name: name) {
+                            classfiles { places[1].each { place -> fileset(dir: place, includes: '**/salangane/**/*.class') } }
+                            sourcefiles(encoding: 'UTF-8') { fileset(dir: places[0]) }
+                        }
+                        xml(destfile: new File(measured, "${name}.xml"))
+                    }
+                }
+            }
+        }
+    }
+}

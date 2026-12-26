@@ -88,7 +88,7 @@ import CoreGraphics
     private static let speaker = "M3,9v6h4l5,5V4L7,9H3z", glass = "2:M10,4a6,6 0 1 1 0,12a6,6 0 1 1 0,-12M14.5,14.5L21,21"
     private static let flag = "M14.4,6L14,4H5v17h2v-7h5.6l0.4,2h7V6z"
 
-    private static let drawings: [String: String] = [
+    static let drawings: [String: String] = [
         "circle": "2:M21,12a9,9 0 1 1 -18,0a9,9 0 1 1 18,0z", "equal": "3:M5,9H19M5,15H19", "questionmark": "2.6:M8,8.5C8,6 9.7,4.5 12,4.5S16,6 16,8.3C16,11.2 12,11.3 12,14.5M12,19.2h0.1",
         "target": "2:M21,12a9,9 0 1 1 -18,0a9,9 0 1 1 18,0z|2:M17,12a5,5 0 1 1 -10,0a5,5 0 1 1 10,0z|M13.6,12a1.6,1.6 0 1 1 -3.2,0a1.6,1.6 0 1 1 3.2,0z",
         "textformat": "2.4:M2.5,18.5L7.5,5.5L12.5,18.5M4.3,14H10.7|2.2:M21,10.5V18.5M21,14.5a3.2,3.6 0 1 1 -6.4,0a3.2,3.6 0 1 1 6.4,0z",

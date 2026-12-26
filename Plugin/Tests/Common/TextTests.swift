@@ -63,4 +63,23 @@ import SalanganeTexts
         let unknown = LocalizedStringResource("welcome.nothing", defaultValue: "Hi \(2)", locale: Locale(identifier: "fr"), bundle: Self.bundle)
         #expect(String(localized: unknown) == "Hi 2")
     }
+    /// Written by hand in the catalog, with a number: as Xcode's own `.basketCount(3)`.
+    @Test func keyWrittenByHand() {
+        func basket(_ language: String) -> String { String(localized: LocalizedStringResource("basket.count", defaultValue: "\(3) eggs", locale: Locale(identifier: language), bundle: Self.bundle)) }
+        #expect(basket("en") == "3 eggs")
+        #expect(basket("fr") == "basket.count")
+    }
+    /// What can be put inside a text.
+    @Test func pieces() {
+        #expect(say("Hello, \("Anastasia".prefix(3))!") == "Hello, Ana!")
+        #expect(say("Hello, \(LocalizedStringResource("Bob", bundle: Self.bundle))!", "fr") == "Bonjour, Bob !")
+        #expect(say("small \(Int32(-5))") == "small -5" && say("byte \(UInt8(200))") == "byte 200" && say("big \(UInt64(5))") == "big 5")
+        #expect(say("order \(7, specifier: "%03lld")") == "order 007")
+        #expect(say("half \(0.5, format: .percent)") == "half 50%")
+        #expect(String(localized: "Nothing \(1)") == "Nothing 1" && String(localized: "nothing.at.all", defaultValue: "Nothing \(2)") == "Nothing 2")
+        #expect(say(String.LocalizationValue("Only in English")) == "Only in English")
+    }
+    @Test func sameContent() {
+        #expect(String.LocalizationValue("a \(1)") == String.LocalizationValue("a \(1)") && String.LocalizationValue("a \(1)") != String.LocalizationValue("a \(2)"))
+    }
 }

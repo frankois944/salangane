@@ -19,6 +19,8 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
     @get:Internal abstract val swiftPackage: DirectoryProperty
     /** `release`, or `debug` to follow the Swift step by step from Xcode: slower, but every variable can be read. */
     @get:Input abstract val configuration: Property<String>
+    /** Counts the lines the tests go through (`-Psalangane.coverage=true`). Only for Salangane's own tests. */
+    @get:Input abstract val coverage: Property<Boolean>
 
     protected fun tool(name: String): File {
         if (tools.get().isEmpty()) throw GradleException("Say where the Swift tools are: swift.tools in local.properties, or SWIFT_ANDROID_TOOLS")
@@ -29,7 +31,7 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
      * The same folder for every app on this Mac: Salangane is only built there once.
      * And above all not `.build`: `swift package deploy-android` already holds it, and a second SwiftPM would wait there forever.
      */
-    @get:Internal protected val scratch get() = caches.resolve("build-swift-6.4.4-${System.getProperty("os.arch")}")
+    @get:Internal protected val scratch get() = caches.resolve("build-swift-6.4.4-${System.getProperty("os.arch")}${if (coverage.get()) "-coverage" else ""}")
 
     protected fun run(vararg command: String, output: OutputStream? = null, errors: OutputStream? = null, mayFail: Boolean = false) = processes.exec {
         commandLine(*command)
@@ -45,7 +47,8 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
         "--static-swift-stdlib", "-Xswiftc", "-enforce-exclusivity=unchecked",
         // SwiftPM links these libraries, but does not know that they also hold Swift modules and a macro.
         "-Xswiftc", "-I${binary("SwiftJavaAndroid").resolve("include").path}", "-Xswiftc", "-I${binary("SwiftSyntaxMac").resolve("include").path}",
-        "-Xswiftc", "-load-plugin-executable", "-Xswiftc", "${binary("SwiftJavaAndroid").resolve("SwiftJavaMacros").path}#SwiftJavaMacros")
+        "-Xswiftc", "-load-plugin-executable", "-Xswiftc", "${binary("SwiftJavaAndroid").resolve("SwiftJavaMacros").path}#SwiftJavaMacros",
+        *if (coverage.get()) arrayOf("--enable-code-coverage", "-Xswiftc", "-DSALANGANE_COVERAGE") else emptyArray())
 
     /** The binaries of swift-java and swift-syntax, downloaded by SwiftPM from Salangane's `Package.swift`. */
     @Transient private var binaries: Map<String, File>? = null

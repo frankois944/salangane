@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The tests talk to a server of their own, on the device, without https. -->
+    <application android:usesCleartextTraffic="true" />
+    <!-- Android's own way to start tests: no library is needed. -->
+    <instrumentation
+        android:name="io.github.frankois944.salangane.tests.AppTests"
+        android:targetPackage="io.github.frankois944.salangane.tests" />
+</manifest>
