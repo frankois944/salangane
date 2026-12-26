@@ -168,7 +168,7 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         // Someone else's file stays.
         #expect(mac.checkup().isReady && !shop.exists("home/Library/Caches/Salangane/downloads/ndk.zip") && shop.exists("home/Library/Caches/Salangane/downloads/other"))
         // Already complete: nothing to download.
-        try mac.remove("tools/android-ndk-r30")
+        try mac.remove("sdk/ndk")
         try whole.write(to: file)
         shop.said = []
         try shop.installer().run()
