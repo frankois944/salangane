@@ -19,6 +19,8 @@ import CoreGraphics
     public var editText: (_ id: Int, _ text: String, _ prompt: String, _ frame: CGRect, _ size: CGFloat, _ color: Int32, _ isFocused: Bool) -> Void = { _, _, _, _, _, _, _ in }
     public var stopEditing: (_ id: Int) -> Void = { _ in }
     public var requestFrame: () -> Void = {}
+    /// The theme the app imposes, which the system bars must follow. `nil`: the device's.
+    public var forceTheme: (ColorScheme?) -> Void = { _ in }
     /// Announces a custom font, before the first text that uses it.
     public var nameFont: (_ id: Int32, _ name: String) -> Void = { _, _ in }
     private var fonts: [String: Int32] = [:]
@@ -70,8 +72,11 @@ public struct SystemLook: Equatable, Sendable {
     private struct Timeline { let node: Node; let interval: TimeInterval; var last: TimeInterval }
 
     private var look: SystemLook
-    /// The theme requested by the app itself comes before the device's.
-    var scheme: ColorScheme? { didSet { if scheme != oldValue { repaint() } } }
+    /// The theme the page asks for comes before the device's.
+    var scheme: ColorScheme?, barsScheme: ColorScheme?
+    var deviceScheme: ColorScheme { look.isDark ? .dark : .light }
+    var wishes: [ObjectIdentifier: SchemeWish] = [:]
+    var checksTheme = false
 
     public init<V: View>(_ view: V, size: CGSize, safeArea: EdgeInsets, look: SystemLook, environment: (inout EnvironmentValues) -> Void) {
         (self.size, self.safeArea, self.look) = (size, safeArea, look)
@@ -82,11 +87,12 @@ public struct SystemLook: Equatable, Sendable {
         environment(&env)
         root = Node(RootView.self, env, nil, self)
         root.box = LayerBox(root)
+        root.refresh = { $0.setChild(0, view) }
         root.setChild(0, view)
     }
     private struct RootView {}
     private func apply(_ look: SystemLook, to env: inout EnvironmentValues) {
-        env.colorScheme = look.isDark ? .dark : .light
+        env.colorScheme = scheme ?? deviceScheme
         env.accessibilityReduceMotion = look.reducesMotion
         env.textScale = look.textScale
         env.dynamicTypeSize = DynamicTypeSize.allCases.last { $0.scale <= look.textScale + 0.01 } ?? .xSmall
@@ -110,11 +116,8 @@ public struct SystemLook: Equatable, Sendable {
     /// The root view changes environment: the app goes to the background, or the system settings change.
     public func update(_ change: (inout EnvironmentValues) -> Void) {
         change(&root.env)
-        spread(change, in: root)
-        wake()
-    }
-    private func spread(_ change: (inout EnvironmentValues) -> Void, in node: Node) {
-        for child in node.children { change(&child.env); if child.refresh != nil { mark(child) }; spread(change, in: child) }
+        // From the top: a part of the page that chose its own theme or text size keeps it.
+        mark(root)
     }
 
     func wake() { Platform.shared.requestFrame() }
@@ -125,7 +128,7 @@ public struct SystemLook: Equatable, Sendable {
     }
     func clean(_ node: Node) { dirty[ObjectIdentifier(node)] = nil }
     /// A new screen has not received anything yet, even if nothing changed.
-    public func redraw() { repaint() }
+    public func redraw() { Platform.shared.forceTheme(barsScheme); repaint() }
     func repaint() { needsPaint = true; wake() }
     /// After the current update: an action must not change what is being computed.
     func later(_ action: @escaping () -> Void) { actions.append(action); wake() }
@@ -163,7 +166,7 @@ public struct SystemLook: Equatable, Sendable {
         renderer.begin()
         TextCache.nextImage()
         // The window's background, white or black, as on iPad.
-        renderer.fill(Path(CGRect(origin: .zero, size: size)), .color((scheme ?? root.env.colorScheme) == .dark ? .black : .white))
+        renderer.fill(Path(CGRect(origin: .zero, size: size)), .color(root.env.colorScheme == .dark ? .black : .white))
         root.box?.draw(renderer)
         layers.forEach { $0.draw(renderer) }
         return (renderer.words, goesOn)
@@ -197,6 +200,7 @@ public struct SystemLook: Equatable, Sendable {
             for reader in readers { if let node = reader.node, reader.isOutdated(node) { mark(node) } }
         }
         animation = nil
+        if checksTheme { checksTheme = false; chooseThemes() }
         if checksLifecycle {
             checksLifecycle = false
             // The outermost first, then the last of its content, as on Apple's side: the reverse of the order in which they were created.

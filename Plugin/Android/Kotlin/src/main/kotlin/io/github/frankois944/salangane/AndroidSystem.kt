@@ -30,6 +30,8 @@ internal class AndroidSystem(private val activity: SwiftUIPage, private val scre
     fun requestFrame() = screen.requestFrame()
     fun edit(text: String, prompt: String, x: Float, y: Float, width: Float, height: Float, size: Float, color: Int) = screen.edit(text, prompt, x, y, width, height, size, color)
     fun stopEditing() = screen.stopEditing()
+    /** 0: the theme of the device, 1: light, 2: dark. */
+    fun forceTheme(theme: Int) = activity.forceTheme(theme)
     fun keepAwake(isOn: Boolean) {
         if (isOn) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }

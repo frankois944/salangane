@@ -88,7 +88,7 @@ extension DynamicProperty { public mutating func _install(_ node: Node, _ slot: 
     var isDetached = false
     /// The node that places a child shown elsewhere, such as a button of the top bar.
     weak var owner: Node?
-    var isHidden = false { didSet { if isHidden != oldValue { host.checksLifecycle = true } } }
+    var isHidden = false { didSet { if isHidden != oldValue { host.checksLifecycle = true; host.checksTheme = true } } }
     var key: AnyHashable?
     private var slots: [Int: AnyObject] = [:]
     private var motionSlot: AnyObject?

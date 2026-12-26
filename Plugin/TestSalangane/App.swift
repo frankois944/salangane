@@ -20,12 +20,14 @@ struct AndroidApp: Sendable {
         // One line per test, then the sum.
         let lines = result.text.split(whereSeparator: \.isNewline).compactMap { line in line.range(of: "salangane=").map { String(line[$0.upperBound...]) } }
         guard let end = lines.last, end.hasPrefix("end ") else { return ((["The app stopped before the end"] + lines.suffix(3) + [String(result.text.suffix(600))]).joined(separator: "\n"), false) }
+        // Now: the builds that follow remove the app from the device, and what it counted with it.
+        if coverage { try bringBack() }
         let failed = lines.filter { $0.hasPrefix("FAILED") }
         return ((failed + ["App: \(end.dropFirst(4))"]).joined(separator: "\n"), failed.isEmpty)
     }
 
-    /// Brings back what the device counted. The Swift comes as a profile and the library that explains it.
-    func collect() throws -> (profile: URL, library: URL) {
+    /// What the device counted.
+    private func bringBack() throws {
         try FileManager.default.createDirectory(at: measured, withIntermediateDirectories: true)
         for name in ["swift.profraw", "kotlin.exec"] {
             let process = Process(), file = measured.appending(path: name)
@@ -34,6 +36,10 @@ struct AndroidApp: Sendable {
             try process.run()
             process.waitUntilExit()
         }
+    }
+
+    /// The Swift that was counted: a profile, and the library that explains it.
+    func collect() throws -> (profile: URL, library: URL) {
         let builds = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/Salangane")
         let folders = try FileManager.default.contentsOfDirectory(atPath: builds.path).filter { $0.hasPrefix("build-swift-") && $0.hasSuffix("-coverage") }
         let library = folders.map { builds.appending(path: "\($0)/out/Products/Release-android-aarch64/libTestApp.so") }.first { FileManager.default.fileExists(atPath: $0.path) }

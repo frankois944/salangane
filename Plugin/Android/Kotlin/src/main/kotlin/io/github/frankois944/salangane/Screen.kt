@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
@@ -114,6 +115,8 @@ internal class Screen(context: Context, private val minimum: SizeF?) : FrameLayo
         }
         field.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * scale)
         field.setTextColor(color)
+        // Like the prompt Swift draws: Android's own color follows the device, not the theme of the page.
+        field.setHintTextColor(Color.argb(Color.alpha(color) * 45 / 100, Color.red(color), Color.green(color), Color.blue(color)))
         field.hint = prompt
         if (field.text.toString() != text) {
             isFilledBySwift = true

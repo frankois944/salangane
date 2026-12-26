@@ -47,6 +47,14 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 - Typed keys (`Text(.sheetHint)`) are written by Xcode's own tool, `xcstringstool`, which `Plugin/AddOverrides` calls for the catalogs that have keys added by hand (`"extractionState" : "manual"`): only those need Xcode. Only the app's module has them, because only its catalogs reach the device. Without an Xcode project next to `Package.swift`, they are always written.
 - The Swift app lives as long as the process. Android can recreate the page (language, memory): the new one finds the same `Host`, and the numbers of the texts (`Texts`) must stay valid.
 
+## Light and dark
+
+- The device's theme arrives with `Bridge.resize` (`SystemLook`), at launch and when it changes. `Host.update` then builds the page again from the top, with its state: it must not write into the environment of each node, which would erase what a part of the page chose for itself.
+- `preferredColorScheme` is a wish (`SchemeWish`) for the whole window, not for the view: `Host.chooseThemes` looks for the one that counts, among the visible views, as Apple does. The outermost decides, even with `nil`; side by side, the first one that asks for something. A sheet follows its page unless it asks for its own.
+- `Platform.forceTheme` tells Kotlin, for the clock and the battery (`SwiftUIPage.bars`, which the app can still replace). That style reads the theme each time it is asked: `enableEdgeToEdge` keeps the first one it receives, and applies it again after every change of the device. A page made again by Android is told again (`Host.redraw`).
+- A color of the system holds its light and its dark version: it is drawn only after `resolved(in:)`, gradients included. `argb` alone is the light one.
+- An iPhone test window (`Stage`) cannot open a sheet: what sheets do was read in a real app, and is written in `Engine/ThemeDrawingTests.swift`.
+
 ## `setup`
 
 - `Plugin/SetupAndroid` looks at what the build needs (processor, Xcode, Swift tools, Java, Android SDK, device, disk) and says how to get what is missing. In a terminal, it then asks about each of them (yes, no, or another folder) and installs only what is agreed to; `--install` installs everything without asking, in the usual folders. It fails when something is missing; what only deserves advice (`!`: no device, little space, a part Gradle downloads by itself) does not count.
@@ -147,7 +155,7 @@ Run `test-salangane --coverage` first: it writes `Plugin/Tests/.build/coverage/s
 
 ### What cannot be tested
 
-Say it when it grows. Today: the code for older versions of Android than the device's (fonts, `multiply`, shape of the screen), `fatalError` that nothing should reach, and `DeployAndroid.swift` and `SetupAndroid.swift` themselves, which SwiftPM runs: the scenarios go through them, but their lines are not counted. The dark colors, the accessibility and the measurements of speed have no test yet.
+Say it when it grows. Today: the code for older versions of Android than the device's (fonts, `multiply`, shape of the screen), `fatalError` that nothing should reach, and `DeployAndroid.swift` and `SetupAndroid.swift` themselves, which SwiftPM runs: the scenarios go through them, but their lines are not counted. The accessibility and the measurements of speed have no test yet.
 
 ## Pitfalls already met
 

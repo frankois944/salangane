@@ -336,7 +336,7 @@ public struct ProgressView: View {
 final class FieldBox: Box {
     static weak var current: FieldBox?
     var text: Binding<String>?, prompt = ""
-    private var asked: (String, CGRect)?
+    private var asked: (text: String, place: CGRect, ink: Color)?
     private var isFocused = false
     private var id: Int { ObjectIdentifier(node).hashValue }
     private var size: CGFloat { let font = env.font ?? .body; return font.size * (font.isScaled ? env.textScale : 1) }
@@ -346,7 +346,7 @@ final class FieldBox: Box {
         if isFocused {
             // The system does the writing itself, right on top.
             let rect = globalFrame
-            if asked == nil || asked!.1 != rect || asked!.0 != value { asked = (value, rect); Platform.shared.editText(id, value, prompt, rect, size, ink.argb, true) }
+            if asked == nil || asked! != (value, rect, ink) { asked = (value, rect, ink); Platform.shared.editText(id, value, prompt, rect, size, ink.argb, true) }
             return
         }
         var env = env
@@ -369,7 +369,7 @@ final class FieldBox: Box {
         guard let wanted = env.focus?.wrappedValue, wanted != isFocused else { return }
         node.host.later { [weak self] in guard let self, !self.node.isGone else { return }; wanted ? self.focus() : self.resign() }
     }
-    fileprivate func write(_ value: String) { asked?.0 = value; if text?.wrappedValue != value { text?.wrappedValue = value } }
+    fileprivate func write(_ value: String) { asked?.text = value; if text?.wrappedValue != value { text?.wrappedValue = value } }
     fileprivate func submit() { env.submit?(); resign() }
 }
 extension Host {

@@ -85,7 +85,7 @@ From then on: a new feature comes with its tests, and a fixed bug with the test 
 
 Variants, on a chosen set of screens and not on all of them:
 
-- [ ] light and dark: done for two screens;
+- [ ] light and dark: done for six screens;
 - [ ] small, normal and largest accessibility text;
 - [ ] phone and tablet, portrait and landscape;
 - [ ] a long language (German), a right-to-left one (Arabic), one without spaces (Japanese);
@@ -129,6 +129,18 @@ Screens to measure:
 - [ ] Every night: all the screenshots, all the variants.
 - [ ] Before a release: speed, on real devices.
 - [ ] Every week: a scheduled workflow checks whether a newer `swift-java` than the one in `Package.swift` exists. If so, it makes a new release of the binaries as done by hand today, with `swift-java.sh` on an Apple silicon Mac: build, try them with a local `path:` (the example, `FirestoreDemo` and `@Entry`), then `./swift-java.sh --publish --no-build`, and open a pull request with the updated `Package.swift`. Nothing is published if the build or the try fails, and nothing is done if the release already exists (its pull request is still open).
+
+### 1.6 Faster tests on Android
+
+A whole `test-salangane --coverage` takes about 8 minutes, most of it spent on Android. On 2026-12-26: the builds 323 seconds, the 15 pictures 70 to 157, the app that tests itself 65, the engine 28. No test is removed or weakened to go faster, and the coverage does not go down.
+
+- [ ] Measure each scenario of `Build.swift`, with and without `--coverage`, before changing anything.
+- [ ] Builds: they follow each other, each through a new `swift package`, and with `--coverage` each one has a Gradle of its own. See what that costs, and where it is really needed.
+- [ ] Run at the same time what does not share the device or a build folder: today, everything that goes through `android` waits for its turn (`Whole`).
+- [ ] Pictures: show several screens in one launch, instead of starting the app again for each.
+- [ ] Say the result of each part as soon as it is known. Today nothing shows before the end, and it looks stuck.
+- [ ] An option for the app that tests itself only, as `--engine`, `--build` and `--pictures` do for the rest.
+- [ ] Two runs on the same device give false failures: the second one must wait, and say so.
 
 New libraries or tools (test runner, benchmark) must be agreed on before they are downloaded.
 
@@ -243,7 +255,7 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 
 - [ ] **P1** Materials (`.ultraThinMaterial`…): real blur from Android 12, a translucent color before.
 - [ ] **P1** `blur` on a view, `mask`, `cornerRadius`, `border`, `clipShape` with a style.
-- [ ] **P1** The missing system colors (`teal`, `mint`, `cyan`, `indigo`) and the levels after `tertiary`. The existing colors do not change in dark mode, unlike iOS.
+- [ ] **P1** The missing system colors (`teal`, `mint`, `cyan`, `indigo`) and the levels after `tertiary`.
 - [ ] **P2** `AngularGradient`, `EllipticalGradient`, `MeshGradient`, `Color.gradient`, `ImagePaint`.
 - [ ] **P2** All the blend modes, `compositingGroup`, `drawingGroup`.
 - [ ] **P2** `brightness`, `contrast`, `saturation`, `grayscale`, `hueRotation`, `colorInvert`, `colorMultiply`.
@@ -306,6 +318,12 @@ To try, on both sides:
 - [ ] Speed: a list with an Android view in each row, compared with the same one in Compose.
 
 What will remain different: a view drawn on its own surface (`SurfaceView`, used by some videos and maps) cannot always be clipped, rotated or made translucent. Use its `TextureView` version when there is one.
+
+### 4.9 Light and dark
+
+- [x] **P1** Follow the theme of the device, while the app runs: colors of the system, gradients, the text being typed. A part of the page with its own theme (`environment(\.colorScheme, …)`) keeps it.
+- [x] **P1** `preferredColorScheme`: for the whole window, given back to the device with `nil`, with the system bars. Not copied from iOS: there, a sheet that is already open stays dark when its page stops asking for it.
+- [ ] **P2** An app forced from the Xcode project (`INFOPLIST_KEY_UIUserInterfaceStyle`), from its opening screen on. Today this screen, which Android draws before Swift starts, follows the device.
 
 ## 5. Everything around the components
 

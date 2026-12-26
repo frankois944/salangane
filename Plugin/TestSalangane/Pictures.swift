@@ -16,7 +16,7 @@ struct Pictures: Sendable {
     private struct Limit { let name: String, points: Double, texts: Double, picture: Double, why: String }
     private static let limits = [
         Limit(name: "stacks", points: 1, texts: 1, picture: 1, why: "No letter: everything must be the same."),
-        Limit(name: "stacks-dark", points: 1, texts: 1, picture: 1, why: "The dark colors are slightly lighter on the iPhone."),
+        Limit(name: "stacks-dark", points: 1, texts: 1, picture: 1, why: "No letter: everything must be the same."),
         Limit(name: "shapes", points: 1, texts: 1, picture: 5, why: "Apple mixes the colors of a gradient in another way, and starts the dashes of a rounded rectangle somewhere else."),
         Limit(name: "drawing", points: 1, texts: 1, picture: 1, why: "No letter: everything must be the same."),
         Limit(name: "grid", points: 1, texts: 1, picture: 1, why: "No letter: everything must be the same."),
@@ -26,6 +26,10 @@ struct Pictures: Sendable {
         Limit(name: "buttons", points: 22, texts: 2, picture: 12, why: "Another font, other symbols, and buttons a little taller: the gap grows from one to the next."),
         Limit(name: "controls", points: 20, texts: 2, picture: 5, why: "Another font, and controls of another height: the gap grows from one to the next."),
         Limit(name: "form", points: 37, texts: 19, picture: 5, why: "In a form narrower than the page, the iPhone removes the margins."),
+        Limit(name: "shapes-dark", points: 1, texts: 1, picture: 5, why: "As in light mode."),
+        Limit(name: "buttons-dark", points: 22, texts: 2, picture: 12, why: "As in light mode; the background of a button is a little lighter on the iPhone."),
+        Limit(name: "controls-dark", points: 20, texts: 2, picture: 7.5, why: "The gaps of light mode, but gray on black is seen more than gray on white; a switch that is off is a little lighter on the iPhone."),
+        Limit(name: "form-dark", points: 37, texts: 19, picture: 5, why: "As in light mode."),
     ]
 
     private var folder: URL { root.appending(path: "Plugin/Tests/.build/gallery", directoryHint: .isDirectory) }

@@ -47,7 +47,7 @@ extension Env {
         let type = env.jni.GetObjectClass!(env, object)!
         for (name, signature) in [("measure", "(Ljava/lang/String;[IFII)[F"), ("forget", "(I)V"), ("open", "(Ljava/lang/String;)V"), ("keepAwake", "(Z)V"),
                                   ("share", "(Ljava/lang/String;)V"), ("edit", "(Ljava/lang/String;Ljava/lang/String;FFFFFI)V"), ("stopEditing", "()V"),
-                                  ("requestFrame", "()V"), ("nameFont", "(ILjava/lang/String;)V"), ("fetch", "(JLjava/lang/String;D)V")] {
+                                  ("requestFrame", "()V"), ("forceTheme", "(I)V"), ("nameFont", "(ILjava/lang/String;)V"), ("fetch", "(JLjava/lang/String;D)V")] {
             methods[name] = env.jni.GetMethodID!(env, type, name, signature)
         }
         env.jni.DeleteLocalRef!(env, type)
@@ -104,6 +104,7 @@ extension Env {
         }
         platform.stopEditing = { _ in self.call("stopEditing") }
         platform.requestFrame = { self.call("requestFrame") }
+        platform.forceTheme = { self.call("forceTheme", .int($0 == .dark ? 2 : $0 == .light ? 1 : 0)) }
         platform.nameFont = { self.call("nameFont", .int($0), .text($1)) }
         Network.fetch = { url, seconds, answer in
             Task { @MainActor in

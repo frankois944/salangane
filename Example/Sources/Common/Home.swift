@@ -10,6 +10,7 @@ struct Home: View {
     @State private var name = ""
     @State private var showsSheet = false
     @State private var battery: Int?
+    @AppStorage("theme") private var theme = Theme.system
 
     var body: some View {
         NavigationStack {
@@ -23,6 +24,7 @@ struct Home: View {
                     TextField("Your name", text: $name)
                     if !name.isEmpty { Text("Hello, \(name)!").foregroundStyle(.secondary) }
                 }
+                Section("Theme") { ThemePicker(theme: $theme) }
                 Section("Screens") {
                     NavigationLink("A drawing", value: Destination.drawing)
                     NavigationLink("An animation", value: Destination.animation)
@@ -50,6 +52,7 @@ struct Home: View {
             .onAppear { if battery == nil { platform.watchBattery { battery = $0 } } }
             .sheet(isPresented: $showsSheet) { ExampleSheet(count: $count) }
         }
+        .preferredColorScheme(theme.scheme)
     }
 }
 

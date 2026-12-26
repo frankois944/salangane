@@ -20,6 +20,8 @@ import UIKit
         frames()
     }
     private func frames() { for _ in 0..<4 { time += 1.0 / 60; _ = host.frame(at: time) } }
+    /// The theme chosen in the settings of the device.
+    func setDevice(_ scheme: ColorScheme) { host.follow(SystemLook(isDark: scheme == .dark, reducesMotion: false, textScale: 1)); frames() }
     /// Lets the screen react to what changed. In a test, Swift's main queue is not on the main thread: an observed change only arrives after a pause.
     func settle() async { for _ in 0..<3 { await Task.yield(); frames() } }
     #else
@@ -29,12 +31,15 @@ import UIKit
         window = UIWindow(frame: CGRect(origin: .zero, size: size))
         let page = UIHostingController(rootView: view().environment(places))
         window.rootViewController = page
+        // Whatever the simulator is set to.
+        window.traitOverrides.userInterfaceStyle = .light
         window.isHidden = false
         // Only the requested safe area: the simulator's own depends on its model.
         let device = window.safeAreaInsets
         page.additionalSafeAreaInsets = UIEdgeInsets(top: safeArea.top - device.top, left: safeArea.leading - device.left, bottom: safeArea.bottom - device.bottom, right: safeArea.trailing - device.right)
         frames()
     }
+    func setDevice(_ scheme: ColorScheme) { window.traitOverrides.userInterfaceStyle = scheme == .dark ? .dark : .light; frames() }
     func settle() async { frames() }
     private func frames() {
         for _ in 0..<4 { window.layoutIfNeeded(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }

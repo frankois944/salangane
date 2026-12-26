@@ -1,5 +1,6 @@
 package io.github.frankois944.salangane
 
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.os.LocaleList
@@ -20,8 +21,19 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
 
     /** For an app made for large screens: below this size, in points, everything shrinks instead of being squeezed. */
     protected open val minimumSize: SizeF? get() = null
-    /** The clock and the battery. An app with an always dark background uses `SystemBarStyle.dark`. */
-    protected open val bars: SystemBarStyle get() = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+    /** The theme imposed by the app (`preferredColorScheme`): 0 for none, 1 light, 2 dark. */
+    private var forcedTheme = 0
+    /** The clock and the battery. They follow the theme of the page; an app with an always dark background uses `SystemBarStyle.dark`. */
+    protected open val bars: SystemBarStyle get() = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { resources ->
+        // Asked each time: Android's library keeps the first style it receives, and applies it again whenever the device changes.
+        if (forcedTheme != 0) forcedTheme == 2 else resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    internal fun forceTheme(theme: Int) {
+        if (theme == forcedTheme) return
+        forcedTheme = theme
+        enableEdgeToEdge(bars, bars)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Swift keeps the state of the app: the one Android would have set aside is of no use.
@@ -46,7 +58,7 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
         })
     }
 
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // The dark theme or the text size can change without the page changing size.
         enableEdgeToEdge(bars, bars)

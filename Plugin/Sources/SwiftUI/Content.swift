@@ -271,7 +271,7 @@ extension LinearGradient: View { public var body: some View { Rectangle().fill(s
 public struct RadialGradient: ShapeStyle, View {
     let gradient: Gradient, center: UnitPoint, endRadius: CGFloat
     public nonisolated init(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) { (gradient, self.center, self.endRadius) = (Gradient(colors: colors), center, endRadius) }
-    public nonisolated func _paint(_ env: EnvironmentValues, _ r: CGRect) -> _Paint { _Paint(paint: .radial(gradient, CGPoint(x: r.minX + r.width * center.x, y: r.minY + r.height * center.y), endRadius)) }
+    public nonisolated func _paint(_ env: EnvironmentValues, _ r: CGRect) -> _Paint { _Paint(paint: .radial(gradient.resolved(in: env), CGPoint(x: r.minX + r.width * center.x, y: r.minY + r.height * center.y), endRadius)) }
     public var body: some View { Rectangle().fill(self) }
 }
 public struct Divider: View { public init() {}; public var body: some View { Color.primary.opacity(0.18).frame(height: 1) } }
@@ -337,8 +337,8 @@ public struct Divider: View { public init() {}; public var body: some View { Col
     private func paint(_ shading: Shading) -> Paint {
         switch shading {
         case .color(let color): .color(color.resolved(in: environment))
-        case .linearGradient(let g, let a, let b): .linear(g, a, b)
-        case .radialGradient(let g, let c, _, let r): .radial(g, c, r)
+        case .linearGradient(let g, let a, let b): .linear(g.resolved(in: environment), a, b)
+        case .radialGradient(let g, let c, _, let r): .radial(g.resolved(in: environment), c, r)
         }
     }
     private func blended(_ body: () -> Void) {

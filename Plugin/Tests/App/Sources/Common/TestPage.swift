@@ -7,6 +7,7 @@ import SwiftUI
     static let shared = Orders()
     var page = "controls"
     var showsSheet = false
+    var theme: ColorScheme?
 }
 
 struct TestPage: View {
@@ -34,12 +35,14 @@ struct TestPage: View {
         .onChange(of: scheme, initial: true) { report("scheme \(scheme)") }
         .onChange(of: phase, initial: true) { report("phase \(phase)") }
         .onChange(of: isStill, initial: true) { report("still \(isStill)") }
+        .preferredColorScheme(orders.theme)
         .onAppear { listen { order in run(order) } ; report("ready") }
     }
     private func run(_ order: String) {
         let words = order.split(separator: " ", maxSplits: 1).map(String.init)
         switch words[0] {
         case "page": orders.page = words[1]
+        case "theme": orders.theme = words[1] == "dark" ? .dark : words[1] == "light" ? .light : nil
         case "sheet": orders.showsSheet = true
         case "open": openURL(URL(string: words[1])!)
         case "language": report("language \(String(localized: "Hello, \("Ana")!")) \(String(localized: "\(1) apples"))")

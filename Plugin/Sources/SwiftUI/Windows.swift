@@ -61,6 +61,7 @@ import CoreGraphics
         var env = node.env
         env.colorScheme = scheme ?? env.colorScheme
         let shape = Path(roundedRect: frame, cornerRadius: kind == .cover ? 0 : kind == .menu ? 16 : 26)
+        // What `LayerContent` gives to its content.
         let standard = env.colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.13) : .white
         r.fill(shape, (background ?? standard)._paint(env, frame).paint)
         r.save(); r.clip(shape)
@@ -77,6 +78,44 @@ extension Node {
         var node: Node? = self
         while let current = node { if let box = current.box as? LayerBox { return box.layer }; node = current.parent }
         return nil
+    }
+}
+
+/// A view that asks for a theme (`preferredColorScheme`), for the whole window it is in.
+@MainActor final class SchemeWish {
+    weak var node: Node?
+    var scheme: ColorScheme? { didSet { if scheme != oldValue { node?.host.checksTheme = true } } }
+    init(_ node: Node) {
+        self.node = node
+        let host = node.host, id = ObjectIdentifier(self)
+        host.wishes[id] = self
+        host.checksTheme = true
+        node.onRemove.append { [unowned host] in host.wishes[id] = nil; host.checksTheme = true }
+    }
+    /// The children to go through from the top of the page: in this order, a view comes before what it contains and what follows it.
+    var path: [Int] {
+        var path: [Int] = [], node = node
+        while let current = node, let parent = current.parent { path.append(parent.children.firstIndex { $0 === current } ?? 0); node = parent }
+        return path.reversed()
+    }
+}
+extension Host {
+    /// The theme a window must have, `nil` for the device's. Like Apple: the outermost view decides, even to ask for nothing; side by side, the first one that asks for something.
+    private func wished(in layer: Layer?) -> ColorScheme? {
+        let wishes = wishes.values.filter { $0.node?.isVisible == true && $0.node?.layer === layer }.map { (path: $0.path, scheme: $0.scheme) }
+        let outermost = wishes.filter { wish in !wishes.contains { $0.path.count < wish.path.count && wish.path.starts(with: $0.path) } }
+        return outermost.sorted { $0.path.lexicographicallyPrecedes($1.path) }.first { $0.scheme != nil }?.scheme
+    }
+    func chooseThemes() {
+        let page = wished(in: nil)
+        if page != scheme { scheme = page; update { $0.colorScheme = page ?? deviceScheme } }
+        for layer in layers {
+            let wish = wished(in: layer)
+            if wish != layer.scheme { layer.scheme = wish; mark(layer.node) }
+        }
+        // The clock and the battery are on top of the page, or of what covers all of it.
+        let bars = layers.last { $0.kind == .cover }?.scheme ?? page
+        if bars != barsScheme { barsScheme = bars; Platform.shared.forceTheme(bars) }
     }
 }
 
@@ -120,7 +159,13 @@ struct LayerContent<Content: View>: Primitive {
         }
         box.layer?.dismiss = view.close
         if !view.canDismiss { box.layer?.canDismiss = false }
-        node.setChild(0, view.content)
+        node.refresh = { node in fill(node, view, box) }
+        fill(node, view, box)
+    }
+    private static func fill(_ node: Node, _ view: Self, _ box: LayerBox) {
+        var env = node.env
+        env.colorScheme = box.layer?.scheme ?? env.colorScheme
+        node.setChild(0, view.content, env)
         box.forget()
     }
 }

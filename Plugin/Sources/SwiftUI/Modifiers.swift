@@ -86,7 +86,7 @@ extension View {
     public func dynamicTypeSize(_ range: ClosedRange<DynamicTypeSize>) -> some View { dynamicTypeSize(...range.upperBound) }
     public func dynamicTypeSize(_ size: DynamicTypeSize) -> some View { touched { $0.dynamicTypeSize = size; $0.textScale = size.scale } }
     public func preferredColorScheme(_ scheme: ColorScheme?) -> some View {
-        _Touched(content: self, before: { if let scheme { $1.colorScheme = scheme; if let layer = $0.layer { layer.scheme = scheme } else { $0.host.scheme = scheme } } })
+        _Touched(content: self, before: { node, _ in node.slot(0) { SchemeWish(node) }.scheme = scheme })
     }
     public func disabled(_ isOff: Bool) -> some View { touched { if isOff { $0.isEnabled = false } } }
     public func controlSize(_ size: ControlSize) -> some View { touched { $0.controlSize = size } }

@@ -4,9 +4,11 @@ public enum ColorScheme: CaseIterable, Sendable { case light, dark }
 
 public struct Color: Hashable, Sendable {
     var red, green, blue, alpha: Double
-    /// The color of the surrounding text (`.primary`): it depends on where it is.
-    var semantic: Semantic = .none
-    enum Semantic: Sendable { case none, primary, secondary, accent }
+    /// What it becomes in dark mode, for the colors of the system.
+    private var dark: Shade?
+    private struct Shade: Hashable, Sendable { let red, green, blue: Double }
+    /// `.accentColor`: it depends on where it is.
+    private var isAccent = false
 
     public enum RGBColorSpace: Sendable { case sRGB, displayP3, sRGBLinear }
     public init(_ space: RGBColorSpace = .sRGB, red: Double, green: Double, blue: Double, opacity: Double = 1) { (self.red, self.green, self.blue, alpha) = (red, green, blue, opacity) }
@@ -16,31 +18,46 @@ public struct Color: Hashable, Sendable {
         let (r, g, b) = [(brightness, t, p), (q, brightness, p), (p, brightness, t), (p, q, brightness), (t, p, brightness), (brightness, p, q)][i % 6]
         self.init(red: r, green: g, blue: b, opacity: opacity)
     }
-    private init(_ semantic: Semantic) { self.init(white: 0); self.semantic = semantic }
 
-    /// Apple's, in light mode, since iOS 26.
-    private nonisolated static func system(_ red: Double, _ green: Double, _ blue: Double) -> Color { Color(red: red / 255, green: green / 255, blue: blue / 255) }
-    public static let clear = Color(white: 0, opacity: 0), black = Color(white: 0), white = Color(white: 1), gray = system(142, 142, 147)
-    public static let red = system(255, 56, 60), orange = system(255, 141, 40), yellow = system(255, 204, 0)
-    public static let green = system(52, 199, 89), blue = system(0, 136, 255), purple = system(203, 48, 224)
-    public static let brown = system(172, 127, 94), pink = system(255, 45, 85)
-    public static let primary = Color(.primary), secondary = Color(.secondary), accentColor = Color(.accent)
+    /// Apple's since iOS 26, in light mode then in dark mode.
+    private nonisolated static func system(_ light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        var color = Color(red: light.0 / 255, green: light.1 / 255, blue: light.2 / 255)
+        color.dark = Shade(red: dark.0 / 255, green: dark.1 / 255, blue: dark.2 / 255)
+        return color
+    }
+    public static let clear = Color(white: 0, opacity: 0), black = Color(white: 0), white = Color(white: 1), gray = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
+    public static let red = system((255, 56, 60), dark: (255, 66, 69)), orange = system((255, 141, 40), dark: (255, 146, 48)), yellow = system((255, 204, 0), dark: (255, 214, 0))
+    public static let green = system((52, 199, 89), dark: (48, 209, 88)), blue = system((0, 136, 255), dark: (0, 145, 255)), purple = system((203, 48, 224), dark: (219, 52, 242))
+    public static let brown = system((172, 127, 94), dark: (183, 138, 102)), pink = system((255, 45, 85), dark: (255, 55, 95))
+    public static let primary = system((0, 0, 0), dark: (255, 255, 255)), secondary = primary.opacity(0.6)
+    public static let accentColor = { var color = blue; color.isAccent = true; return color }()
 
     public func opacity(_ opacity: Double) -> Color { var color = self; color.alpha *= opacity; return color }
     public func mix(with other: Color, by fraction: Double) -> Color {
         let t = min(max(fraction, 0), 1)
-        return Color(red: red + (other.red - red) * t, green: green + (other.green - green) * t, blue: blue + (other.blue - blue) * t, opacity: alpha + (other.alpha - alpha) * t)
-    }
-    @MainActor func resolved(in env: EnvironmentValues) -> Color {
-        var color: Color
-        switch semantic {
-        case .none: return self
-        case .primary: color = env.colorScheme == .dark ? .white : .black
-        case .secondary: color = (env.colorScheme == .dark ? Color.white : .black).opacity(0.6)
-        case .accent: color = env.tint ?? .blue
+        func between(_ a: Double, _ b: Double) -> Double { a + (b - a) * t }
+        var color = Color(red: between(red, other.red), green: between(green, other.green), blue: between(blue, other.blue), opacity: between(alpha, other.alpha))
+        if dark != nil || other.dark != nil {
+            let a = shade(.dark), b = other.shade(.dark)
+            color.dark = Shade(red: between(a.red, b.red), green: between(a.green, b.green), blue: between(a.blue, b.blue))
         }
-        color.alpha *= alpha
         return color
+    }
+    private func shade(_ scheme: ColorScheme) -> Shade { scheme == .dark ? dark ?? shade(.light) : Shade(red: red, green: green, blue: blue) }
+    /// The color to draw, in the theme of the place it is in.
+    func resolved(in env: EnvironmentValues) -> Color {
+        if isAccent, let tint = env.tint, !tint.isAccent { return tint.opacity(alpha).resolved(in: env) }
+        let shade = shade(env.colorScheme)
+        return Color(red: shade.red, green: shade.green, blue: shade.blue, opacity: alpha)
+    }
+    public func resolve(in environment: EnvironmentValues) -> Resolved {
+        let color = resolved(in: environment)
+        return Resolved(red: Float(color.red), green: Float(color.green), blue: Float(color.blue), opacity: Float(color.alpha))
+    }
+    /// The numbers of a color, once its theme is known.
+    public struct Resolved: Hashable, Sendable {
+        public var red, green, blue, opacity: Float
+        public init(red: Float, green: Float, blue: Float, opacity: Float = 1) { (self.red, self.green, self.blue, self.opacity) = (red, green, blue, opacity) }
     }
     var argb: Int32 {
         func byte(_ v: Double) -> UInt32 { UInt32((min(max(v, 0), 1) * 255).rounded()) }
@@ -55,6 +72,7 @@ public struct Gradient: Equatable, Sendable {
     }
     public var stops: [Stop]
     public init(stops: [Stop]) { self.stops = stops }
+    func resolved(in env: EnvironmentValues) -> Gradient { Gradient(stops: stops.map { Stop(color: $0.color.resolved(in: env), location: $0.location) }) }
     public init(colors: [Color]) { stops = colors.enumerated().map { Stop(color: $1, location: colors.count > 1 ? CGFloat($0) / CGFloat(colors.count - 1) : 0) } }
 }
 
@@ -68,7 +86,7 @@ enum Paint: Sendable {
 public protocol ShapeStyle: Sendable { func _paint(_ env: EnvironmentValues, _ rect: CGRect) -> _Paint }
 public struct _Paint: Sendable { let paint: Paint }
 
-extension Color: ShapeStyle { public func _paint(_ env: EnvironmentValues, _ rect: CGRect) -> _Paint { MainActor.assumeIsolated { _Paint(paint: .color(resolved(in: env))) } } }
+extension Color: ShapeStyle { public func _paint(_ env: EnvironmentValues, _ rect: CGRect) -> _Paint { _Paint(paint: .color(resolved(in: env))) } }
 public struct AnyShapeStyle: ShapeStyle {
     let style: any ShapeStyle
     public init(_ style: some ShapeStyle) { self.style = style }
@@ -79,12 +97,12 @@ public struct LinearGradient: ShapeStyle {
     public init(gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) { (self.gradient, self.startPoint, self.endPoint) = (gradient, startPoint, endPoint) }
     public init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) { self.init(gradient: Gradient(colors: colors), startPoint: startPoint, endPoint: endPoint) }
     public func _paint(_ env: EnvironmentValues, _ r: CGRect) -> _Paint {
-        _Paint(paint: .linear(gradient, CGPoint(x: r.minX + r.width * startPoint.x, y: r.minY + r.height * startPoint.y), CGPoint(x: r.minX + r.width * endPoint.x, y: r.minY + r.height * endPoint.y)))
+        _Paint(paint: .linear(gradient.resolved(in: env), CGPoint(x: r.minX + r.width * startPoint.x, y: r.minY + r.height * startPoint.y), CGPoint(x: r.minX + r.width * endPoint.x, y: r.minY + r.height * endPoint.y)))
     }
 }
 public struct HierarchicalShapeStyle: ShapeStyle {
     let opacity: Double
-    public func _paint(_ env: EnvironmentValues, _ rect: CGRect) -> _Paint { MainActor.assumeIsolated { _Paint(paint: .color((env.foreground?.color ?? .primary).resolved(in: env).opacity(opacity))) } }
+    public func _paint(_ env: EnvironmentValues, _ rect: CGRect) -> _Paint { _Paint(paint: .color((env.foreground?.color ?? .primary).resolved(in: env).opacity(opacity))) }
 }
 public struct ForegroundStyle: ShapeStyle {
     public func _paint(_ env: EnvironmentValues, _ rect: CGRect) -> _Paint { env.foreground.map { $0.style._paint(env, rect) } ?? Color.primary._paint(env, rect) }

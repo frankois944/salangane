@@ -20,6 +20,8 @@ import Testing
         rest()
     }
 
+    /// The theme chosen in the settings of the device.
+    func setDevice(_ scheme: ColorScheme) { host.follow(SystemLook(isDark: scheme == .dark, reducesMotion: false, textScale: 1)); rest() }
     /// The next frame.
     func frame(after delay: Double = 1.0 / 60) {
         time += delay
@@ -56,6 +58,8 @@ import Testing
     func shows(_ text: String) -> Bool { texts.contains(text) }
     func place(_ text: String) -> CGRect? { drawings.last { if case .text(let id, _, _) = $0.kind { FakeAndroid.texts[id]?.text == text } else { false } }?.bounds }
     /// The rectangles, rounded or not, of this color.
+    /// `color` is the light one; `shapes(_:in:)` looks for the one of a theme.
+    func shapes(_ color: Color, in scheme: ColorScheme) -> [CGRect] { var env = EnvironmentValues(); env.colorScheme = scheme; return shapes(color.resolved(in: env)) }
     func shapes(_ color: Color) -> [CGRect] { drawings.compactMap { if case .fill(let argb) = $0.kind, argb == color.argb { $0.bounds } else { nil } } }
 }
 
@@ -64,7 +68,11 @@ import Testing
     struct Written { let text: String, runs: [Platform.TextRun], size: CGSize }
     private(set) static var texts: [Int32: Written] = [:]
     static var edited: (text: String, prompt: String, frame: CGRect)?
+    /// The color of the text being typed.
+    static var ink: Int32?
     static var opened: [URL] = []
+    /// Each theme asked for the system bars.
+    static var bars: [ColorScheme?] = []
 
     static func install() {
         let platform = Platform.shared
@@ -85,8 +93,9 @@ import Testing
             texts[id] = Written(text: text, runs: runs, size: whole)
             return .init(id: id, width: whole.width, height: whole.height, firstBaseline: size, lastBaseline: whole.height - height + size, isCut: shown < rows)
         }
-        platform.editText = { _, text, prompt, frame, _, _, _ in edited = (text, prompt, frame) }
+        platform.editText = { _, text, prompt, frame, _, color, _ in (edited, ink) = ((text, prompt, frame), color) }
         platform.stopEditing = { _ in edited = nil }
+        platform.forceTheme = { bars.append($0) }
         platform.openURL = { opened.append($0) }
     }
 }

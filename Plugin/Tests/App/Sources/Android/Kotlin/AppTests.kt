@@ -23,6 +23,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.EditText
 import java.io.File
@@ -54,7 +55,7 @@ class AppTests : Instrumentation() {
         val only: List<Pair<String, () -> Unit>> = listOf(
             "launch" to ::launch, "what the app declares" to ::declared, "size and phase" to ::sizeAndPhase, "button" to ::button, "two fingers" to ::twoFingers, "drag" to ::drag, "taken back by the system" to ::cancelled,
             "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "empty page" to ::emptyPage, "texts" to ::texts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
-            "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "rotation" to ::rotation,
+            "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "forced theme" to ::forcedTheme, "rotation" to ::rotation,
             "back with nothing to close" to ::backToHome, "fonts before Android 9" to ::oldFonts, "background" to ::background, "recreated page" to ::recreated, "another language" to ::language)
         var failed = 0
         for ((name, test) in only) {
@@ -375,6 +376,38 @@ class AppTests : Instrumentation() {
             check(wait("scheme") == "scheme light") { wait("scheme") }
         } finally { shell("cmd uimode night $before") }
         settle()
+    }
+
+    /** Dark icons on a light page, light icons on a dark one. */
+    private fun barsAreDark() = page.window.insetsController!!.systemBarsAppearance.let { it and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS == 0 && it and WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS == 0 }
+    private fun forcedTheme() {
+        val before = shell("cmd uimode night").substringAfter(": ").trim()
+        fun device(night: String) { shell("cmd uimode night $night"); settle(); Thread.sleep(300) }
+        fun force(theme: String, answer: String?) { Received.clear(); order("theme $theme"); if (answer != null) check(wait("scheme") == "scheme $answer") { wait("scheme") } }
+        try {
+            device("no")
+            check(!barsAreDark()) { "dark bars on a light page" }
+            force("dark", "dark")
+            until("dark bars") { barsAreDark() }
+            // The field: its prompt must be seen on the page, whatever the device.
+            order("page controls"); tap(100f, 190f)
+            until("the field") { field() != null }
+            val field = field()!!
+            check(field.currentHintTextColor and 0xFFFFFF == field.currentTextColor and 0xFFFFFF && Color.alpha(field.currentHintTextColor) in 1 until 255) { "the prompt is ${name(field.currentHintTextColor)}" }
+            runOnMainSync { page.onBackPressed() }; settle()
+            // The device changes: the app does not.
+            Received.clear()
+            device("yes"); device("no")
+            check(Received.all().none { it.startsWith("scheme") } && barsAreDark()) { "the device wins: ${Received.all()}" }
+            // A page made again by Android gets it back.
+            replaced { runOnMainSync { page.recreate() } }
+            until("dark bars on the new page") { barsAreDark() }
+            device("yes")
+            force("light", "light")
+            until("light bars") { !barsAreDark() }
+            force("device", "dark")
+            until("the bars of the device") { barsAreDark() }
+        } finally { order("theme device"); device(before) }
     }
 
     private fun rotation() {
