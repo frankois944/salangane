@@ -8,7 +8,7 @@ import CoreGraphics
     public struct TextMeasure { public var id: Int32, width, height, firstBaseline, lastBaseline: CGFloat, isCut: Bool
         public init(id: Int32, width: CGFloat, height: CGFloat, firstBaseline: CGFloat, lastBaseline: CGFloat, isCut: Bool) { (self.id, self.width, self.height, self.firstBaseline, self.lastBaseline, self.isCut) = (id, width, height, firstBaseline, lastBaseline, isCut) }
     }
-    /// `style`: 1 italic, 2 fixed-width digits, 8 serif. A custom font has its number starting at bit 8.
+    /// `style`: 1 italic, 2 fixed-width digits, 8 serif; for a custom font only, 4 when bold is asked for by `bold()`, 16 when italic comes before it. A custom font has its number starting at bit 8, and a weight of 0 when none is asked for: its own.
     public struct TextRun: Hashable { public var text: String, size: CGFloat, weight: Int32, style: Int32, color: Int32 }
     public var measureText: (_ runs: [TextRun], _ width: CGFloat, _ maxLines: Int, _ alignment: Int) -> TextMeasure = { _, _, _, _ in .init(id: 0, width: 0, height: 0, firstBaseline: 0, lastBaseline: 0, isCut: false) }
     public var forgetText: (_ id: Int32) -> Void = { _ in }
@@ -21,6 +21,21 @@ import CoreGraphics
     public var requestFrame: () -> Void = {}
     /// Announces a custom font, before the first text that uses it.
     public var nameFont: (_ id: Int32, _ name: String) -> Void = { _, _ in }
+    /// An image of the app, in points. `isTemplate`: its catalog says that only its shape counts.
+    public struct ImageMeasure: Sendable { public var id: Int32, width, height: CGFloat, isTemplate: Bool
+        public init(id: Int32, width: CGFloat, height: CGFloat, isTemplate: Bool) { (self.id, self.width, self.height, self.isTemplate) = (id, width, height, isTemplate) }
+    }
+    /// Looks for an image in the app's resources, in its light or dark version. `nil`: there is none of this name.
+    public var findImage: (_ name: String, _ isDark: Bool) -> ImageMeasure? = { _, _ in nil } { didSet { images = [:] } }
+    private struct ImageKey: Hashable { let name: String, isDark: Bool }
+    private var images: [ImageKey: ImageMeasure?] = [:]
+    func image(_ name: String, isDark: Bool) -> ImageMeasure? {
+        let key = ImageKey(name: name, isDark: isDark)
+        if let known = images[key] { return known }
+        let found = findImage(name, isDark)
+        images[key] = .some(found)
+        return found
+    }
     private var fonts: [String: Int32] = [:]
     func fontID(_ name: String) -> Int32 {
         if let id = fonts[name] { return id }
@@ -385,7 +400,7 @@ public struct Animation: Equatable, Sendable {
     private(set) var words: [Int32] = []
     /// The texts of a kept drawing, not to be forgotten while it is in use.
     var texts: Set<TextCache.Key> = []
-    enum Order: Int32 { case save = 1, restore, matrix, clip, layer, fill, stroke, text }
+    enum Order: Int32 { case save = 1, restore, matrix, clip, layer, fill, stroke, text, image }
 
     func begin() { words.removeAll(keepingCapacity: true) }
     func put(_ value: CGFloat) { words.append(Int32(bitPattern: Float(value).bitPattern)) }
@@ -400,6 +415,11 @@ public struct Animation: Equatable, Sendable {
     func clip(_ path: Path, isInverse: Bool = false) { put(.clip); put(isInverse ? 1 : Int32(0)); put(path) }
     func layer(opacity: Double, multiplies: Bool = false) { put(.layer); put(CGFloat(opacity)); put(multiplies ? 1 : Int32(0)) }
     func text(_ id: Int32, _ x: CGFloat, _ y: CGFloat, opacity: Double) { put(.text); put(id); put(x); put(y); put(CGFloat(opacity)) }
+    /// `tint`: what fills its shape, instead of its own colors.
+    func image(_ id: Int32, _ rect: CGRect, _ tint: Paint?) {
+        put(.image); put(id); put(rect.minX); put(rect.minY); put(rect.maxX); put(rect.maxY); put(tint == nil ? Int32(0) : 1)
+        if let tint { put(tint, 1) }
+    }
     func fill(_ path: Path, _ paint: Paint, opacity: Double = 1, evenOdd: Bool = false, blur: CGFloat = 0) {
         guard !path.isEmpty else { return }
         put(.fill); put(paint, opacity); put(blur); put(evenOdd ? 1 : Int32(0)); put(path)

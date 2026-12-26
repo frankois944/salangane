@@ -123,10 +123,13 @@ public struct Font: Hashable, Sendable {
     public enum Design: Sendable { case `default`, rounded, monospaced, serif }
 
     var size: CGFloat
-    var weightNumber: Int32 = 400
+    /// 0: the one of a custom font, which can be a bold one by itself.
+    var weightNumber: Int32
     var isItalic = false
+    /// `bold()`, which a custom font can ignore, unlike `weight(.bold)`; and whether `italic()` came before it: Apple keeps the first one, if the family does not have both.
+    var asksBold = false, isItalicFirst = false
     var hasFixedDigits = false
-    /// A custom font, looked up by Kotlin in the app's files.
+    /// A custom font, looked up by Kotlin in the app's files by the names written in them.
     var family: String?
     var isSerif = false
     /// Follows the text size chosen in the system settings.
@@ -140,12 +143,12 @@ public struct Font: Hashable, Sendable {
         }
         return Font(size: size, weightNumber: (weight ?? normal).number)
     }
-    public static func custom(_ name: String, size: CGFloat, relativeTo style: TextStyle = .body) -> Font { Font(size: size, family: name) }
-    public static func custom(_ name: String, fixedSize: CGFloat) -> Font { Font(size: fixedSize, family: name, isScaled: false) }
+    public static func custom(_ name: String, size: CGFloat, relativeTo style: TextStyle = .body) -> Font { Font(size: size, weightNumber: 0, family: name) }
+    public static func custom(_ name: String, fixedSize: CGFloat) -> Font { Font(size: fixedSize, weightNumber: 0, family: name, isScaled: false) }
     public static let largeTitle = system(.largeTitle), title = system(.title), title2 = system(.title2), title3 = system(.title3), headline = system(.headline)
     public static let subheadline = system(.subheadline), body = system(.body), callout = system(.callout), footnote = system(.footnote), caption = system(.caption), caption2 = system(.caption2)
-    public func weight(_ weight: Weight) -> Font { var font = self; font.weightNumber = weight.number; return font }
-    public func bold() -> Font { weight(.bold) }
+    public func weight(_ weight: Weight) -> Font { var font = self; (font.weightNumber, font.asksBold, font.isItalicFirst) = (weight.number, false, false); return font }
+    public func bold() -> Font { var font = weight(.bold); (font.asksBold, font.isItalicFirst) = (true, isItalic); return font }
     public func italic() -> Font { var font = self; font.isItalic = true; return font }
     public func monospacedDigit() -> Font { var font = self; font.hasFixedDigits = true; return font }
 }

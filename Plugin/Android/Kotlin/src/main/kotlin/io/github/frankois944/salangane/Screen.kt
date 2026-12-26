@@ -22,7 +22,8 @@ import android.widget.FrameLayout
 @SuppressLint("ViewConstructor")
 internal class Screen(context: Context, private val minimum: SizeF?) : FrameLayout(context), Choreographer.FrameCallback {
     val texts = texts(context)
-    private val drawings = Drawings(texts)
+    val images = images(context)
+    private val drawings = Drawings(texts, images)
     private var list = IntArray(1)
     private var isRequested = false
     /** How many pixels in one SwiftUI point. */
@@ -138,8 +139,10 @@ internal class Screen(context: Context, private val minimum: SizeF?) : FrameLayo
     private fun keyboard() = context.getSystemService(InputMethodManager::class.java)
 
     private companion object {
-        private var kept: Texts? = null
-        /** Swift keeps the numbers of the texts: they must live as long as it does, even if Android recreates the page. */
-        fun texts(context: Context) = kept ?: Texts(context.applicationContext.assets).also { kept = it }
+        @SuppressLint("StaticFieldLeak") private var keptImages: Images? = null
+        private var keptTexts: Texts? = null
+        /** Swift keeps the numbers of the texts and of the images: they must live as long as it does, even if Android recreates the page. */
+        fun texts(context: Context) = keptTexts ?: Texts(Fonts(SwiftUIPage.files(context))).also { keptTexts = it }
+        fun images(context: Context) = keptImages ?: Images(context.applicationContext).also { keptImages = it }
     }
 }

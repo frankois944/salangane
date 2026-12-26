@@ -47,7 +47,7 @@ extension Env {
         let type = env.jni.GetObjectClass!(env, object)!
         for (name, signature) in [("measure", "(Ljava/lang/String;[IFII)[F"), ("forget", "(I)V"), ("open", "(Ljava/lang/String;)V"), ("keepAwake", "(Z)V"),
                                   ("share", "(Ljava/lang/String;)V"), ("edit", "(Ljava/lang/String;Ljava/lang/String;FFFFFI)V"), ("stopEditing", "()V"),
-                                  ("requestFrame", "()V"), ("nameFont", "(ILjava/lang/String;)V"), ("fetch", "(JLjava/lang/String;D)V")] {
+                                  ("requestFrame", "()V"), ("nameFont", "(ILjava/lang/String;)V"), ("findImage", "(Ljava/lang/String;Z)[F"), ("fetch", "(JLjava/lang/String;D)V")] {
             methods[name] = env.jni.GetMethodID!(env, type, name, signature)
         }
         env.jni.DeleteLocalRef!(env, type)
@@ -92,6 +92,16 @@ extension Env {
         }
     }
 
+    func findImage(_ name: String, _ isDark: Bool) -> Platform.ImageMeasure? {
+        with([.text(name), .bool(isDark)]) { env, values in
+            guard let array = env.jni.CallObjectMethodA!(env, target, methods["findImage"]!, values) else { return nil }
+            return withUnsafeTemporaryAllocation(of: Float.self, capacity: 4) { m in
+                env.jni.GetFloatArrayRegion!(env, array, 0, 4, m.baseAddress)
+                return .init(id: Int32(m[0]), width: CGFloat(m[1]), height: CGFloat(m[2]), isTemplate: m[3] != 0)
+            }
+        }
+    }
+
     func fillPlatform() {
         let platform = Platform.shared
         platform.measureText = measure
@@ -104,6 +114,7 @@ extension Env {
         }
         platform.stopEditing = { _ in self.call("stopEditing") }
         platform.requestFrame = { self.call("requestFrame") }
+        platform.findImage = findImage
         platform.nameFont = { self.call("nameFont", .int($0), .text($1)) }
         Network.fetch = { url, seconds, answer in
             Task { @MainActor in

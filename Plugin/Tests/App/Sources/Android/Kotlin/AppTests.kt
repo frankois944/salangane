@@ -53,7 +53,7 @@ class AppTests : Instrumentation() {
         super.onStart()
         val only: List<Pair<String, () -> Unit>> = listOf(
             "launch" to ::launch, "what the app declares" to ::declared, "size and phase" to ::sizeAndPhase, "button" to ::button, "two fingers" to ::twoFingers, "drag" to ::drag, "taken back by the system" to ::cancelled,
-            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "empty page" to ::emptyPage, "texts" to ::texts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
+            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "empty page" to ::emptyPage, "texts" to ::texts, "images" to ::images, "fonts of the app" to ::fonts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
             "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "rotation" to ::rotation,
             "back with nothing to close" to ::backToHome, "fonts before Android 9" to ::oldFonts, "background" to ::background, "recreated page" to ::recreated, "another language" to ::language)
         var failed = 0
@@ -147,7 +147,7 @@ class AppTests : Instrumentation() {
         for (change in listOf(ActivityInfo.CONFIG_ORIENTATION, ActivityInfo.CONFIG_SCREEN_SIZE, ActivityInfo.CONFIG_FONT_SCALE, ActivityInfo.CONFIG_UI_MODE)) check(activity.configChanges and change != 0) { "the page would be recreated: $change" }
         // The Swift code itself does not leave with the app, nor its Kotlin.
         val files = targetContext.assets.list("app").orEmpty().toSet()
-        check(files == setOf("Localizable.xcstrings", "data.txt")) { "files: $files" }
+        check(files == setOf("Localizable.xcstrings", "data.txt", "SalanganeTest-Regular.ttf", "SalanganeTest-Bold.ttf", "SalanganeTest-Italic.ttf", "DancingScript.ttf")) { "files: $files" }
     }
 
     private fun sizeAndPhase() {
@@ -292,6 +292,52 @@ class AppTests : Instrumentation() {
         order("page controls")
     }
 
+    private fun images() {
+        Received.clear()
+        order("page images")
+        for ((name, size) in listOf("flag" to "40.0 20.0", "night" to "30.0 30.0", "mark" to "20.0 20.0", "Shapes/dot" to "10.0 10.0", "ring" to "16.0 16.0", "tablet" to "12.0 12.0", "vector" to "30.0 20.0", "My Big-Photo 2" to "48.0 32.0", "page" to "0.0 0.0", "camera" to "0.0 0.0", "turned" to "0.0 0.0", "wide" to "40.0 20.0", "no such image" to "0.0 0.0"))
+            check(wait("image $name:") == "image $name: $size") { "${wait("image $name:")}, not $size" }
+        val picture = picture()
+        val red = Color.RED; val green = Color.GREEN; val blue = Color.BLUE; val orange = 0xFFFF8000.toInt(); val white = Color.WHITE
+        // The left half, then the right one. This device takes the file of the "3x" screens.
+        val cells = listOf(blue to Color.YELLOW, orange to orange, 0xFF8000FF.toInt().let { it to it }, red to white, 0xFF800080.toInt() to white, green to green, blue to blue, red to red, red to blue, white to white, blue to green, white to white, red to red, Color.BLACK to white, 0xFFFFC080.toInt().let { it to it }, white to white, green to green, 0xFFDB5E1F.toInt() to 0xFF1B67D3.toInt())
+        for ((index, halves) in cells.withIndex()) {
+            val x = 10f + index % 6 * 50; val y = 100f + index / 6 * 50
+            expect(picture, x + 8, y + 20, halves.first, "the left of image $index")
+            expect(picture, x + 32, y + 20, halves.second, "the right of image $index")
+        }
+        // The edge of a slope is gray in every column of dots. In a drawing made larger and then reduced, most of them are only black and white.
+        for ((x, y, size) in listOf(Triple(10f, 260f, 20), Triple(60f, 260f, 150), Triple(10f, 300f, 20))) {
+            val dot = 1 / targetContext.resources.displayMetrics.density; val dots = (size / dot).toInt()
+            val gray = (1 until dots - 1).count { column -> (0 until dots).any { Color.red(picture.at(x + (column + 0.5f) * dot, y + (it + 0.5f) * dot)) in 20..235 } }
+            check(gray > dots * 0.8) { "a slope of $size points: $gray smooth columns out of $dots" }
+        }
+        // A gradient goes over the whole image.
+        check(Color.red(picture.at(218f, 104f)) > 200 && Color.blue(picture.at(218f, 136f)) > 200) { "${name(picture.at(218f, 104f))} and ${name(picture.at(218f, 136f))}" }
+        order("page controls")
+    }
+
+    /** As wide as Apple writes them: `FontSamples` says how much, and Apple's side checks it. */
+    private fun fonts() {
+        Received.clear()
+        order("page fonts")
+        wait("font 20:")
+        val samples = Received.all().filter { it.startsWith("font ") }
+        check(samples.size > 20) { "$samples" }
+        val wrong = samples.filter { sample -> sample.split(" ").let { abs(it[2].toFloat() - it[3].toFloat()) > 1 } }
+        check(wrong.isEmpty()) { "$wrong" }
+        // A file that only starts like a font leaves the others alone.
+        val folder = File(targetContext.cacheDir, "fonts").apply { deleteRecursively(); mkdirs() }
+        val whole = File(targetContext.filesDir, "swiftui-resources/SalanganeTest-Bold.ttf")
+        File(folder, "a.ttf").writeBytes(whole.readBytes().copyOf(200))
+        whole.copyTo(File(folder, "b.ttf"))
+        val kind = Class.forName("io.github.frankois944.salangane.Fonts")
+        val few = kind.getDeclaredConstructor(File::class.java).apply { isAccessible = true }.newInstance(folder)
+        val find = kind.getDeclaredMethod("find", String::class.java).apply { isAccessible = true }
+        check(find.invoke(few, "Salangane Test") != null && find.invoke(few, "a") == null)
+        order("page controls")
+    }
+
     private fun back() {
         order("sheet")
         wait("sheet opened")
@@ -418,14 +464,15 @@ class AppTests : Instrumentation() {
     /** This device never asks for them: called by their name, only to see that each weight gives another drawing. */
     private fun oldFonts() {
         val kind = Class.forName("io.github.frankois944.salangane.Texts")
-        val old = kind.getDeclaredMethod("legacy", Typeface::class.java, Boolean::class.java, Int::class.java, Boolean::class.java).apply { isAccessible = true }
-        val texts = kind.getDeclaredConstructor(android.content.res.AssetManager::class.java).apply { isAccessible = true }.newInstance(targetContext.assets)
-        fun font(weight: Int, serif: Boolean = false, custom: Typeface? = null, italic: Boolean = false) = old.invoke(texts, custom, serif, weight, italic) as Typeface
+        val old = kind.getDeclaredMethod("legacy", Boolean::class.java, Int::class.java, Boolean::class.java).apply { isAccessible = true }
+        val files = Class.forName("io.github.frankois944.salangane.Fonts")
+        val texts = kind.getDeclaredConstructor(files).apply { isAccessible = true }.newInstance(files.getDeclaredConstructor(File::class.java).apply { isAccessible = true }.newInstance(targetContext.cacheDir))
+        fun font(weight: Int, serif: Boolean = false, italic: Boolean = false) = old.invoke(texts, serif, weight, italic) as Typeface
         fun width(font: Typeface) = Paint().apply { typeface = font; textSize = 200f }.measureText("Hamburg")
         val widths = listOf(100, 300, 400, 500, 700, 900).map { width(font(it)) }
         check(widths.toSet().size >= 5 && widths.first() < widths.last()) { "widths by weight: $widths" }
         check(width(font(400, serif = true)) != widths[2]) { "serif" }
-        check(font(700, serif = true, italic = true).let { it.isBold && it.isItalic } && font(400, custom = Typeface.MONOSPACE, italic = true).let { !it.isBold && it.isItalic }) { "italic" }
+        check(font(700, serif = true, italic = true).let { it.isBold && it.isItalic } && font(400, italic = true).let { !it.isBold && it.isItalic }) { "italic" }
     }
 
     private fun background() {
@@ -460,6 +507,9 @@ class AppTests : Instrumentation() {
         wait("tap ${count + 1}")
         order("page texts")
         check((20 until 80).any { Color.red(picture().at(it.toFloat(), 90f)) < 150 }) { "no text on the new page" }
+        order("page images")
+        replaced { runOnMainSync { page.recreate() } }
+        expect(picture(), 118f, 120f, 0xFF8000FF.toInt(), "an image of the new page")
         order("page controls")
     }
 

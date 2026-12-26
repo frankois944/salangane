@@ -27,6 +27,7 @@ internal class AndroidSystem(private val activity: SwiftUIPage, private val scre
     fun measure(text: String, runs: IntArray, width: Float, lines: Int, alignment: Int) = screen.texts.measure(text, runs, width, lines, alignment)
     fun forget(id: Int) = screen.texts.forget(id)
     fun nameFont(id: Int, name: String) = screen.texts.nameFont(id, name)
+    fun findImage(name: String, isDark: Boolean) = screen.images.find(name, isDark)
     fun requestFrame() = screen.requestFrame()
     fun edit(text: String, prompt: String, x: Float, y: Float, width: Float, height: Float, size: Float, color: Int) = screen.edit(text, prompt, x, y, width, height, size, color)
     fun stopEditing() = screen.stopEditing()

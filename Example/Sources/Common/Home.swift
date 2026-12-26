@@ -14,6 +14,15 @@ struct Home: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Images and fonts") {
+                    Image(.landscape).resizable().scaledToFill().frame(height: 110).clipped()
+                    HStack {
+                        Image(.swiftlet).renderingMode(.template).foregroundStyle(.orange)
+                        Text(verbatim: "Salangane").font(.custom("Dancing Script", size: 30).weight(.bold))
+                        Spacer()
+                        Image(.sky).resizable().scaledToFit().frame(width: 32)
+                    }
+                }
                 Section("State") {
                     HStack {
                         Text("The button was used \(count) times.")
