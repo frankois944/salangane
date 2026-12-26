@@ -32,13 +32,28 @@ struct Devices {
         return found.first
     }
 
+    /// A device `adb` sees, ready or not.
+    struct Connected { let name: String, state: String; var isReady: Bool { state == "device" } }
+    func connected() throws -> [Connected] {
+        // The first line is a title; then, "name <tab> state".
+        try read(adb, ["devices"]).split(whereSeparator: \.isNewline).compactMap { line in
+            let parts = line.split(separator: "\t")
+            return parts.count == 2 ? Connected(name: String(parts[0]), state: String(parts[1])) : nil
+        }
+    }
+
+    /// The emulators that can be started.
+    func installed() throws -> [String] {
+        // The tool can also say something else there.
+        try read(emulator, ["-list-avds"]).split(whereSeparator: \.isNewline).map(String.init).filter { $0.wholeMatch(of: /[A-Za-z0-9._-]+/) != nil }
+    }
+
+    /// What Android says of itself, empty if it does not answer.
+    func property(_ name: String, of device: String) -> String { ((try? read(adb, ["-s", device, "shell", "getprop", name])) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
     /// The device to use. An emulator is started if nothing is ready, or if the one that is named is not open: what it says goes in `log`.
     func choose(_ request: Request, log: URL) throws -> Choice {
-        // The first line is a title; then, "name <tab> state".
-        let known = try read(adb, ["devices"]).split(whereSeparator: \.isNewline).compactMap { line -> (name: String, isReady: Bool)? in
-            let parts = line.split(separator: "\t")
-            return parts.count == 2 ? (String(parts[0]), parts[1] == "device") : nil
-        }
+        let known = try connected()
         let ready = known.filter(\.isReady).map(\.name)
         switch request {
         case .device(let name?):
@@ -71,8 +86,7 @@ struct Devices {
 
     private func start(_ wanted: String?, known: [String], log: URL) throws -> Choice {
         guard FileManager.default.isExecutableFile(atPath: emulator.path) else { throw Failure("\(emulator.path) is missing: install the emulator with Android Studio") }
-        // The tool can also say something else there.
-        let names = try read(emulator, ["-list-avds"]).split(whereSeparator: \.isNewline).map(String.init).filter { $0.wholeMatch(of: /[A-Za-z0-9._-]+/) != nil }
+        let names = try installed()
         guard !names.isEmpty else { throw Failure("This Mac has no Android emulator: create one with Android Studio") }
         if let wanted, !names.contains(wanted) { throw Failure("\(wanted) is not an emulator of this Mac. Emulators:\n\(names.map { "  \($0)" }.joined(separator: "\n"))") }
         let running = known.filter { $0.hasPrefix("emulator-") }

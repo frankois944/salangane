@@ -22,9 +22,21 @@ struct BuildScenarios {
             check(arguments.joined(separator: " "), result.text.contains(answer) && (result.status == 0) == (arguments == ["--help"]) && !result.text.contains("> Task"), result.text)
         }
         let locked = try deploy(copy, ["--build-only"], settings, sandbox: true)
-        check("inside the sandbox", locked.status != 0 && locked.text.contains("swift package --disable-sandbox deploy-android"), locked.text)
+        check("inside the sandbox", locked.status != 0 && locked.text.contains("swift package --disable-sandbox deploy-android --build-only"), locked.text)
+        let setup = try deploy(copy, [], settings, command: "setup-android"), closed = try deploy(copy, [], settings, sandbox: true, command: "setup-android")
+        check("setup-android", setup.status == 0 && setup.text.contains("Everything needed to build is there"), setup.text)
+        check("setup-android inside the sandbox", closed.status != 0 && closed.text.contains("swift package --disable-sandbox setup-android"), closed.text)
+        let bare = try deploy(copy, [], nil, command: "setup-android")
+        check("setup-android without the tools", bare.status != 0 && bare.text.contains("✗ Android SDK: /nowhere does not exist") && bare.text.contains("not ready to build"), bare.text)
+        // Stops before downloading anything.
+        let unread = try deploy(copy, ["--install"], nil, command: "setup-android"), alone = try deploy(copy, ["--accept-licenses"], nil, command: "setup-android")
+        check("setup-android and the license", unread.status != 0 && unread.text.contains("setup-android --install --accept-licenses") && !unread.text.contains("Downloading") && alone.text.contains("only goes with --install"), unread.text + alone.text)
+        let complete = try deploy(copy, ["--install"], settings, command: "setup-android")
+        check("setup-android with nothing to install", complete.status == 0 && !complete.text.contains("To install:"), complete.text)
+        let refusedOption = try deploy(copy, ["--nothing"], settings, command: "setup-android"), help = try deploy(copy, ["--help"], settings, command: "setup-android")
+        check("options of setup-android", refusedOption.status != 0 && refusedOption.text.contains("Unknown option: --nothing") && help.status == 0 && help.text.contains("--accept-licenses"), refusedOption.text + help.text)
         let lost = try deploy(copy, [], nil)
-        check("without the Android SDK", lost.status != 0 && lost.text.contains("/nowhere/platform-tools/adb is missing"), lost.text)
+        check("without the Android SDK", lost.status != 0 && lost.text.contains("/nowhere/platform-tools/adb is missing") && lost.text.contains("setup-android"), lost.text)
 
         // A first build, and what is inside the app.
         let first = try build()
@@ -88,7 +100,7 @@ struct BuildScenarios {
         let library = try build(), imported = copy.appending(path: ".build/Generated/Waiting")
         check("a library", library.status == 0 && FileManager.default.fileExists(atPath: imported.appending(path: "AwaitResult.swift").path), library.text)
         let tools = try deploy(copy, ["--build-only"], nil)
-        check("without the Swift tools", tools.status != 0 && tools.text.contains("SWIFT_ANDROID_TOOLS"), tools.text)
+        check("without the Swift tools", tools.status != 0 && tools.text.contains("SWIFT_ANDROID_TOOLS") && tools.text.contains("setup-android"), tools.text)
 
         // The project belongs to the app: what is written there wins, stays, and the rest still comes from Package.swift.
         try replace("Package.swift", "name: \"App's \\\"tests\\\" & <more>\"", "name: \"@a\\\\b\"")
@@ -198,7 +210,11 @@ struct ToolTests: Side {
     }
     func measure() throws -> [(name: String, covered: Int, count: Int)] {
         let files = try JSONDecoder().decode(Coverage.self, from: Data(contentsOf: summary())).data.flatMap(\.files)
-        return files.filter { $0.filename.contains("AndroidProject.swift") || $0.filename.contains("ManifestBlock.swift") || $0.filename.contains("Devices.swift") }.map { ("DeployAndroid/" + URL(filePath: $0.filename).lastPathComponent, $0.summary.lines.covered, $0.summary.lines.count) }
+        let folders = ["AndroidProject": "DeployAndroid", "ManifestBlock": "DeployAndroid", "Devices": "DeployAndroid", "Sandbox": "DeployAndroid", "Checkup": "SetupAndroid", "Dependencies": "SetupAndroid", "Installer": "SetupAndroid", "Terminal": "SetupAndroid"]
+        return files.compactMap { file in
+            let name = URL(filePath: file.filename).lastPathComponent
+            return folders[String(name.dropLast(6))].map { ("\($0)/\(name)", file.summary.lines.covered, file.summary.lines.count) }
+        }
     }
     func lines() throws -> String {
         let folder = try summary().deletingLastPathComponent(), program = folder.deletingLastPathComponent().appending(path: "ToolTests.xctest/Contents/MacOS/ToolTests")

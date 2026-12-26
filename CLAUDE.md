@@ -9,8 +9,11 @@ xcodebuild -project Example/Example.xcodeproj -scheme Example -destination 'gene
 # the others: -scheme Example with 'generic/platform=macOS', 'tvOS Simulator' or 'visionOS Simulator', and -scheme ExampleWatch with 'watchOS Simulator'.
 # If Xcode does not offer the destination (missing simulator): -target Example -sdk appletvsimulator, xrsimulator, macosx, or -target ExampleWatch -sdk watchsimulator
 cd Example && swift package --disable-sandbox deploy-android    # builds everything, installs and opens; --emulator to start an emulator if no device is ready, --build-only to only build, --debug to install a version Xcode can debug
+cd Example && swift package --disable-sandbox setup-android     # what this Mac still needs to build for Android; asks about each thing whether to install it. --install takes everything
 swift package --disable-sandbox test-salangane                  # at the root: every test, on an Android device and in the iPhone simulator. See "Tests"
 ```
+
+`deploy-android` and `setup-android` run in the folder of an app that depends on Salangane, next to its `Package.swift`: here, `Example`. At the root, which is Salangane itself, they stop and say so. `test-salangane` is the opposite: only at the root.
 
 `Example/AndroidApp/local.properties` says where the Swift tools (`swift.tools`) and the Android SDK (`sdk.dir`) are. Ask before downloading a tool or a library. A change comes with its tests, by the protocol of "Tests".
 
@@ -44,6 +47,24 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 - Typed keys (`Text(.sheetHint)`) are written by Xcode's own tool, `xcstringstool`, which `Plugin/AddOverrides` calls for the catalogs that have keys added by hand (`"extractionState" : "manual"`): only those need Xcode. Only the app's module has them, because only its catalogs reach the device. Without an Xcode project next to `Package.swift`, they are always written.
 - The Swift app lives as long as the process. Android can recreate the page (language, memory): the new one finds the same `Host`, and the numbers of the texts (`Texts`) must stay valid.
 
+## `setup-android`
+
+- `Plugin/SetupAndroid` looks at what the build needs (processor, Xcode, Swift tools, Java, Android SDK, device, disk) and says how to get what is missing. In a terminal, it then asks about each of them (yes or no) and installs only what is agreed to; `--install` installs everything without asking. It fails when something is missing; what only deserves advice (`!`: no device, little space, a part Gradle downloads by itself) does not count.
+- `Installer.swift` downloads Swift, its Android SDK, the NDK, a JDK and Google's command line tools, whose `sdkmanager` brings the rest of the Android SDK. It never replaces what is there, goes on with a download that stopped (`downloads`, in the folder of the tools), checks each file before opening it, and opens it on the side before moving it in one go. Xcode and an emulator remain to be installed by hand.
+- Without a setting, the Swift tools go in `~/Library/Developer/SwiftAndroid`, shared by every app, the Android SDK where Android Studio puts it, and Java where macOS looks for it. `AndroidApp/local.properties` receives the folders it did not have.
+- Google's license covers the NDK and the Android SDK: only the developer accepts it, by answering or with `--accept-licenses`. Never accept it for them.
+- SwiftPM keeps the keyboard and starts a command in the background, where reading the terminal fails: `Terminal.swift` opens `/dev/tty` and takes the foreground for the time of a question. Without a terminal (Xcode, a server), nothing is asked.
+- `Checkup.swift` looks, tested in `Plugin/Tests/Tool`. Everything it looks for or downloads is in `Plugin/dependencies.json`.
+- `Plugin/dependencies.json` is the only place for the versions of Swift, its Android SDK, the NDK, Java and Google's command line tools. `setup-android`, `test-salangane`, Gradle (`toolVersion` in `SwiftTask.kt`) and `swift-java.sh` read it. To change a version:
+  1. change `version`: `{version}` in `url` follows. `swift` and `swiftSDK` go together;
+  2. replace `checksum` with the one the author publishes. Without any, download the file from its official address and use `shasum -a 256`. Google's SHA-1, in `https://dl.google.com/android/repository/repository2-3.xml`, is accepted too. `checksumFrom` is a comment, which nothing reads: say there where the checksum comes from;
+  3. for Swift or the NDK, run `./swift-java.sh` again (see "Pitfalls");
+  4. run `test-salangane`.
+- What Gradle, its Android plugin and Xcode accept is in `Accepted` (`Dependencies.swift`), compared with Gradle by a test.
+- `deploy-android` and the Gradle plugin name this command when a tool is missing (`SETUP_HINT` in `SwiftTask.kt`).
+- Every command starts with `Sandbox.check`, before anything else: inside SwiftPM's sandbox, it stops at once and says the exact command to run with `--disable-sandbox`. A test refuses a command of `Package.swift` that forgets it. It tries to write outside the package, because `--allow-writing-to-package-directory` opens the package only.
+- `Devices.swift` and `Sandbox.swift` are in `Plugin/DeployAndroid`, `Dependencies.swift` in `Plugin/SetupAndroid`; the other commands have links to them, because SwiftPM plugins cannot share a module.
+
 ## The Android project
 
 - `AndroidApp` is a single Gradle module: `build.gradle.kts` and `src` are next to `settings.gradle.kts`, without an `app` folder. It stays as small as possible, because an existing one is never updated: the logic, and every default value, go in `Plugin/Android/Gradle/`. A newer plugin must still build a project created by an older one: do not remove or rename what the template relies on (the two plugins, `@string/salangane_name`, `@style/Salangane`, `SwiftUIPage`, `salangane.dir`).
@@ -66,7 +87,7 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 1. **Both sides**, `Plugin/Tests/Common`: what an app sees (places, sizes, texts, values, order of the calls). The same test runs against Apple's SwiftUI, which decides what is right: write the expected value, then see it pass there. Every way to write the feature is called at least once (`LocalizedStringKey`, `LocalizedStringResource`, `String`, optional arguments).
 2. **The engine**, `Plugin/Tests/Engine`: what Apple does not let us see (drawings, colors, fingers, windows, animations), with the limits: empty, disabled, too long, dark theme, large text, right after a change.
 3. **What touches Android**: a change of the bridge, of the Kotlin, of a drawing or of the page gets its test in `Plugin/Tests/App`, in the real app. A new command of `Renderer` is replayed there and its pixels are read.
-4. **What touches the build**: a change of `Plugin/Android/Gradle`, `Plugin/DeployAndroid`, `AddOverrides` or of the extensions of `Package.swift` gets its scenario in `Plugin/TestSalangane/Build.swift`, or its test in `Plugin/Tests/Tool` for what only writes text.
+4. **What touches the build**: a change of `Plugin/Android/Gradle`, `Plugin/DeployAndroid`, `Plugin/SetupAndroid`, `AddOverrides` or of the extensions of `Package.swift` gets its scenario in `Plugin/TestSalangane/Build.swift`, or its test in `Plugin/Tests/Tool` for what needs no Gradle.
 5. **The screen**, compared between iOS and Android: a component gets its place in `Example/Sources/Common/Gallery.swift`, in all its states, light and dark. Each part has a name (`.place("…")`). Look at both pictures in the report, not only at the numbers. A limit that is raised says why, next to it, in `Pictures.swift`.
 6. **The coverage**: `test-salangane --coverage`, then read `Plugin/Tests/.build/coverage/uncovered.txt`. No line of the change may be in it, unless it cannot be reached; say then which one and why. Code that nothing calls is removed, not tested.
 7. **Everything**, before a commit: `test-salangane` with no option, and the example built for every Apple platform.
@@ -91,7 +112,7 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 - `Common` only uses the public SwiftUI and Foundation, and runs on both sides.
 - `Engine` sees inside our modules, only on Android. `Bench` replaces Kotlin: texts of a known size (a letter is half its size wide), a clock moved by hand, and a reader of the list of drawings, to change together with `Renderer` and `Drawings.kt`. The first drawing is the background of the page.
 - `App` is a small app (its `AndroidApp` is created again by every test, and not kept) that tests itself on the device, through the real bridge and the real Kotlin, with Android's own `Instrumentation` and no library. It is built by the real `deploy-android`, and its difficult name is on purpose.
-- `Tool` checks on the Mac what `deploy-android` writes. `Build.swift` builds a copy of `App` for real, changed between two builds: first build, nothing changed, Swift, Kotlin or a resource changed, mistakes, wrong options, debugging.
+- `Tool` checks on the Mac what `deploy-android` writes, and what `setup-android` finds on a made-up Mac. `Build.swift` builds a copy of `App` for real, changed between two builds: first build, nothing changed, Swift, Kotlin or a resource changed, mistakes, wrong options, debugging.
 - The app and the pictures are always tested on the same device, written in `TestDevice.swift` (1080x2400, 420 dots, Android API 37: the "Medium Phone" emulator). `test-salangane` finds it, starts it if needed and refuses another one; `--engine` takes any device. Changing it means looking at every picture again, then `--record`.
 - `Devices.swift` finds the devices and starts the emulators, for `deploy-android --emulator` and for the tests (a link in `Plugin/TestSalangane`). It never stops an emulator. The name is optional after `--device` and `--emulator`: without it, the first of the list. The `Android` target of Xcode uses `--emulator`.
 - The engine, Apple's side, `deploy-android`'s own tests and the whole app run at the same time. The app, the pictures and the builds follow each other: they share the device and the build folder of the Swift.
@@ -107,7 +128,7 @@ Run `test-salangane --coverage` first: it writes `Plugin/Tests/.build/coverage/s
 
 ### What cannot be tested
 
-Say it when it grows. Today: the code for older versions of Android than the device's (fonts, `multiply`, shape of the screen), `fatalError` that nothing should reach, and `DeployAndroid.swift` itself, which SwiftPM runs: the scenarios go through it, but its lines are not counted. The dark colors, the accessibility and the measurements of speed have no test yet.
+Say it when it grows. Today: the code for older versions of Android than the device's (fonts, `multiply`, shape of the screen), `fatalError` that nothing should reach, and `DeployAndroid.swift` and `SetupAndroid.swift` themselves, which SwiftPM runs: the scenarios go through them, but their lines are not counted. The dark colors, the accessibility and the measurements of speed have no test yet.
 
 ## Pitfalls already met
 

@@ -14,8 +14,6 @@
 set -euo pipefail
 
 # The same as in SwiftTask.kt.
-SWIFT=6.4.4
-NDK=android-ndk-r30
 TRIPLE=aarch64-unknown-linux-android24
 
 fail() { echo "error: $*" >&2; exit 1; }
@@ -37,6 +35,10 @@ done
 
 root="$(cd "$(dirname "$0")" && pwd)"
 cd "$root"
+# The versions every other command uses.
+needs() { /usr/bin/plutil -extract "$1.version" raw -o - Plugin/dependencies.json; }
+SWIFT="$(needs swift)"
+NDK="android-ndk-$(needs ndk)"
 tools="${SWIFT_ANDROID_TOOLS:-$(sed -n 's/^swift\.tools=//p' Example/AndroidApp/local.properties 2>/dev/null || true)}"
 [ -n "$tools" ] || fail "say where the Swift tools are: swift.tools in Example/AndroidApp/local.properties, or SWIFT_ANDROID_TOOLS"
 export ANDROID_NDK_HOME="$tools/$NDK"

@@ -28,6 +28,8 @@ let package = Package(
         .plugin(name: "SalanganeOverrides", targets: ["SalanganeOverrides"]),
         // The `deploy-android` command, available to every package that depends on this one.
         .plugin(name: "DeployAndroid", targets: ["DeployAndroid"]),
+        // The `setup-android` command, which says what `deploy-android` still needs on this Mac.
+        .plugin(name: "SetupAndroid", targets: ["SetupAndroid"]),
     ],
     targets: [
         .target(
@@ -98,6 +100,16 @@ let package = Package(
             path: "Plugin/DeployAndroid",
             // The template is code for the `Package.swift` of apps, and the debugger's is for Xcode: not for the plugin.
             exclude: ["Template", "Debugger"]
+        ),
+        .plugin(
+            name: "SetupAndroid",
+            capability: .command(
+                intent: .custom(
+                    verb: "setup-android",
+                    description: "Says what this Mac still needs to build for Android"
+                )
+            ),
+            path: "Plugin/SetupAndroid"
         ),
         // For whoever maintains Salangane: not a product, so apps do not see it.
         .plugin(
