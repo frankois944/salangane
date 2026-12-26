@@ -17,6 +17,24 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v15)],
     dependencies: forAndroid ? [.package(name: "Salangane", path: "../..")] : [],
     targets: [
-        .testTarget(name: "CommonTests", dependencies: ours, path: "Common", exclude: forAndroid ? ["Resources"] : [], resources: forAndroid ? [] : [.process("Resources")], swiftSettings: [.swiftLanguageMode(.v5)], linkerSettings: libraries),
-    ] + (forAndroid ? [.testTarget(name: "EngineTests", dependencies: ours, path: "Engine", swiftSettings: [.swiftLanguageMode(.v5)], linkerSettings: libraries)] : [])
+        .testTarget(
+            name: "CommonTests",
+            dependencies: ours,
+            path: "Common",
+            exclude: forAndroid ? ["Resources"] : [],
+            resources: forAndroid ? [] : [.process("Resources")],
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: libraries
+        )
+    ]
+        + (forAndroid
+            ? [
+                .testTarget(
+                    name: "EngineTests",
+                    dependencies: ours,
+                    path: "Engine",
+                    swiftSettings: [.swiftLanguageMode(.v5)],
+                    linkerSettings: libraries
+                )
+            ] : [])
 )
