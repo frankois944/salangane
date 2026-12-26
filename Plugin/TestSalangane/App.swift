@@ -57,6 +57,11 @@ struct AndroidApp: Sendable {
         }
     }
 
+    /// Where `kotlin()` left the details, and the folder of the code each one speaks about.
+    var reports: [(file: URL, sources: String)] {
+        [("kotlin", "Kotlin"), ("gradle", "Gradle")].map { (measured.appending(path: "\($0).xml"), "Plugin/Android/\($1)/src/main/kotlin") }.filter { FileManager.default.fileExists(atPath: $0.0.path) }
+    }
+
     private func adb(_ arguments: String...) throws {
         let result = try start(settings.adb, ["-s", device] + arguments)
         guard result.status == 0 else { throw Failure("adb \(arguments[0]) failed\n\(result.text.suffix(500))") }

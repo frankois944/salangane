@@ -86,9 +86,9 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 
 ### SonarQube Cloud
 
-`sonar-scanner`, at the root, analyzes the code with the settings of `sonar-project.properties`; a new folder of code at the root of `Plugin` is added there. The key comes from `SONAR_TOKEN`, never from a file. Automatic Analysis stays off on the site: Sonar refuses both at once. Nothing starts it after a push yet.
+`sonar-scanner`, at the root, analyzes the code with the settings of `sonar-project.properties`; a new folder of code at the root of `Plugin` is added there. `Example` is left out on purpose. The key comes from `SONAR_TOKEN`, never from a file. Automatic Analysis stays off on the site: Sonar refuses both at once. Nothing starts it after a push yet.
 
-Sonar only shows the coverage if it receives it (`-Dsonar.coverageReportPaths=…`, in its own XML format). `test-salangane --coverage` does not write that file yet: an analysis without it would erase the coverage shown on the site.
+Run `test-salangane --coverage` first: it writes `Plugin/Tests/.build/coverage/sonar.xml`, the lines covered in Swift, C, Kotlin and Gradle, in Sonar's own format (`SonarReport.swift`, tested in `Plugin/Tests/Tool`). `sonar-scanner` sends that file as it is, even an old one: after a change of the code, measure again.
 
 ### What cannot be tested
 
