@@ -169,7 +169,7 @@ struct BuildScenarios: Side {
         try FileManager.default.removeItem(at: copy.appending(path: "Sources/Android/Kotlin/Added.kt"))
         // A library, by its name only. This one is small, and its `Task` is what Google's others answer with.
         try replace("Package.swift", ".kotlin(\"KotlinImporter\"),", ".kotlin(\"KotlinImporter\"), .kotlin(\"Waiting\", \"com.google.android.gms:play-services-tasks:18.4.1\"),")
-        try replace("Package.swift", "\"KotlinImporter\", .product(", "\"KotlinImporter\", \"Waiting\", .product(")
+        try replace("Package.swift", "\"KotlinImporter\", \"AndroidSDK\", .product(", "\"KotlinImporter\", \"AndroidSDK\", \"Waiting\", .product(")
         try write("Sources/Android/UsesLibrary.swift", "import SalanganeKotlin\nimport Waiting\nfunc wait(for task: JavaTask<JavaObject>) async throws -> JavaObject? { try await task.awaitResult() }\n")
         // With a project nobody can read: the app is built, and it is said.
         let readable = try String(contentsOf: copy.appending(path: Self.xcode), encoding: .utf8)
@@ -178,6 +178,17 @@ struct BuildScenarios: Side {
         check("a library", library.status == 0 && FileManager.default.fileExists(atPath: imported.appending(path: "AwaitResult.swift").path), library.text)
         check("an Xcode project that cannot be read", library.text.contains(copy.appending(path: Self.xcode).path + ":1: warning: this project cannot be read"), library.text)
         try write(Self.xcode, readable)
+        // Only what was named comes from Android: neither the packages inside, nor the classes next to the one asked for.
+        func android(_ name: String) -> Bool { FileManager.default.fileExists(atPath: copy.appending(path: ".build/Generated/AndroidSDK/\(name).swift").path) }
+        check("packages and classes of Android", android("BluetoothAdapter") && android("NfcAdapter") && android("Build") && !android("BluetoothLeScanner") && !android("Bundle"))
+        let server = try String(contentsOf: copy.appending(path: ".build/Generated/AndroidSDK/BluetoothGattServer.swift"), encoding: .utf8)
+        check("a function that needs a class of Java", server.contains("func getService(_ arg0: JavaUUID?)"), server)
+        for name in ["android.blutooth", "java.util"] {
+            try replace("Package.swift", "\"android.os.Build\"", "\"\(name)\"")
+            let unknown = try build()
+            check("\(name) is not in Android", unknown.status != 0 && unknown.text.contains("\(name) is neither a package nor a class of Android"), unknown.text)
+            try replace("Package.swift", "\"\(name)\"", "\"android.os.Build\"")
+        }
         let tools = try deploy(copy, ["--build-only"], nil)
         check("without the Swift tools", tools.status != 0 && tools.text.contains("Swift \(settings.needs.swift.version) of swift.org was not found") && tools.text.contains("setup"), tools.text)
 

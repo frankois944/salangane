@@ -73,7 +73,7 @@ class SalanganeApp : Plugin<Project> {
         if (extras.file("AndroidManifest.xml").asFile.exists()) android.onVariants { it.sources.manifests.addStaticManifestFile(extras.file("AndroidManifest.xml").asFile.path) }
         dependencies {
             add("implementation", project(":salangane"))
-            swift.kotlinModules.flatMap { it.libraries }.filter { it != "app" }.forEach { add("implementation", it) }
+            swift.kotlinModules.flatMap { it.libraries }.filter(ImportKotlin::isLibrary).forEach { add("implementation", it) }
         }
 
         // The Xcode project decides, as for Apple's platforms: what it leaves out everywhere does not come here either.

@@ -374,6 +374,8 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
 
 ### 5.5 System
 
+- [x] Import Android's own packages and classes, by name, in `.kotlin(…)`.
+- [ ] **P1** Answer Android's abstract classes (`ScanCallback`, `BluetoothGattCallback`, `BroadcastReceiver`) in Swift: the Gradle plugin would write, for each one asked for, a Kotlin subclass that sends its calls to `callback`, as the `Proxy` does for interfaces.
 - [ ] **P1** Deep links, permissions, and notifications: decide what belongs to the plugin and what stays in the app's Kotlin.
 - [ ] **P2** `Settings` of the system: bold text, high contrast, 12 or 24 hours.
 - [ ] **P2** Emulators and devices other than 64-bit ARM: only `arm64-v8a` is built.

@@ -30,14 +30,14 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 
-/** The app's Kotlin and its Kotlin and Java libraries, turned into Swift by swift-java. */
+/** The app's Kotlin, its Kotlin and Java libraries and the parts of Android it asks for, turned into Swift by swift-java. */
 abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : SwiftTask(processes) {
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val appJars: ListProperty<RegularFile>
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val appFolders: ListProperty<Directory>
     @get:Classpath abstract val libraries: ConfigurableFileCollection
     /** Salangane's `Package.swift`, which says which swift-java binaries to take. */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val versions: ConfigurableFileCollection
-    /** The `.kotlin(…)` modules of `Package.swift`: their libraries, separated by a space ("app": the app's own Kotlin), and the modules they depend on. */
+    /** The `.kotlin(…)` modules of `Package.swift`: their libraries and the packages or classes of Android, separated by a space ("app": the app's own Kotlin), and the modules they depend on. */
     @get:Input abstract val modules: MapProperty<String, String>
     @get:Input abstract val dependencies: MapProperty<String, List<String>>
     /** The file of each library, by "group:name". */
@@ -198,6 +198,7 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
     /**
      * The classes to import from a library, without listing them by hand: the public ones of its main package,
      * then those their functions need from other libraries. The rest of its own code is for internal use.
+     * From Android, exactly the packages and the classes that are named: what their functions need from elsewhere must be named too.
      */
     private fun choose(coordinates: List<String>, known: Collection<File>): String {
         val jars = libraryJars.get()
@@ -219,6 +220,15 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
                     // Everything the app writes, except its page and what Android generates; plus `Salangane`, which gives the `Context`.
                     val written = origin.filterValues { it in appFiles }.keys.filter { it.substringAfterLast('.').substringBefore('$') !in setOf("MainActivity", "R", "BuildConfig") } + "io.github.frankois944.salangane.Salangane"
                     written.mapNotNull { load(loader, it) }.filter(::isOpen).forEach { chosen[it.name] = it; main += it.packageName }
+                    continue
+                }
+                if (!isLibrary(coordinate)) {
+                    // A package, without those inside it, or a class with the ones nested in it.
+                    // Java's own classes are read from this computer's Java, not from Android's: one by one (`java.util.UUID`), never a whole package.
+                    val isJava = listOf("java.", "javax.").any { coordinate.startsWith(it) }
+                    val named = origin.filter { (name, file) -> file.name == "android.jar" && (name == coordinate || name.startsWith("$coordinate$") || !isJava && name.substringBeforeLast('.', "") == coordinate) }.keys.mapNotNull { load(loader, it) }.filter(::isOpen)
+                    if (named.isEmpty()) throw GradleException("$coordinate is neither a package nor a class of Android. A library is written \"group:name:version\"")
+                    named.forEach { chosen[it.name] = it; main += it.packageName }
                     continue
                 }
                 val name = coordinate.split(":").take(2).joinToString(":")
@@ -248,12 +258,14 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
             chosen.values.removeAll { type -> generateSequence(type.enclosingClass) { it.enclosingClass }.any { it.name !in chosen && it.name !in elsewhere } }
         }
         // Two classes with the same name: the library's own keeps it, the other is prefixed with the end of its package (`TasksContinuation`).
+        // Between two packages that were both asked for, the first one keeps it.
         fun short(type: Class<*>) = type.name.removePrefix(type.packageName + ".").replace('$', '.')
-        val shared = chosen.values.groupBy { short(it).substringBefore('.') }.filterValues { types -> types.map { it.packageName }.distinct().size > 1 }.keys
+        val shared = chosen.values.groupBy { short(it).substringBefore('.') }.mapValues { (_, types) -> types.map { it.packageName }.distinct() }.filterValues { it.size > 1 }
+            .mapValues { (_, packages) -> main.firstOrNull { it in packages } }
         val names = chosen.mapValues { (_, type) ->
             // A name from Swift itself would be hidden in every file that imports the module.
             if (short(type).substringBefore('.') in swiftNames) "Java" + short(type)
-            else if (short(type).substringBefore('.') in shared && type.packageName !in main) type.packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() } + short(type) else short(type)
+            else if (short(type).substringBefore('.') in shared && type.packageName != shared[short(type).substringBefore('.')]) type.packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() } + short(type) else short(type)
         }
         return configuration(names)
     }
@@ -261,6 +273,11 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
     private fun configuration(names: Map<String, String>) = JsonOutput.prettyPrint(JsonOutput.toJson(mapOf("classes" to names, "javaFilterInclude" to names.keys)))
 
     private val swiftNames = setOf("Any", "Array", "Bool", "Character", "Dictionary", "Double", "Error", "Float", "Int", "Never", "Optional", "Range", "Result", "Sequence", "Set", "String", "Task", "TaskGroup", "Void", "Data", "Date", "Locale", "URL", "UUID")
+
+    companion object {
+        /** "group:name:version", as opposed to "app" or to the name of a package or a class of Android. */
+        fun isLibrary(name: String) = ':' in name
+    }
 
     private fun load(loader: ClassLoader, name: String) = try { Class.forName(name, false, loader) } catch (_: LinkageError) { null } catch (_: ClassNotFoundException) { null }
 

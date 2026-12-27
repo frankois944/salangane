@@ -2,6 +2,7 @@ import Foundation
 
 extension Target {
     /// A Swift module made from Kotlin or Java libraries: "group:name:version", as in Gradle. Without a library, from the app's own Kotlin.
+    /// Also from Android itself: a package ("android.bluetooth", without those inside it) or a class ("android.os.Build").
     ///
     /// SwiftPM has no place for this: they travel in a setting that only `importKotlin` reads.
     static func kotlin(_ name: String, _ libraries: String...) -> Target {

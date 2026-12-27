@@ -5,7 +5,7 @@ import java.io.File
 import org.gradle.api.GradleException
 import org.gradle.api.provider.ProviderFactory
 
-/** A `.kotlin("Module", "group:name:version")` target of `Package.swift`. */
+/** A `.kotlin("Module", "group:name:version")` target of `Package.swift`, or `.kotlin("Module", "android.bluetooth")`. */
 class KotlinModule(val name: String, val libraries: List<String>, val dependencies: List<String>)
 
 /** The `androidSettings` of `Package.swift`. */

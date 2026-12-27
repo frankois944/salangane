@@ -1,3 +1,4 @@
+import AndroidSDK
 import Foundation
 import JavaUtil
 import KotlinImporter
@@ -25,6 +26,8 @@ enum Checks {
         check("static function", (try? JavaClass<Single>().answer()) == 42)
         do { _ = try shapes.fail(); check("error", false) } catch { check("error", "\(error)".contains("no way")) }
 
+        android()
+
         let log = Log()
         let listener: Shapes.Listener = callback { name, values in
             log.add("\(name) \(values.count)")
@@ -48,6 +51,23 @@ enum Checks {
         do { _ = try await awaitResult { try shapes.broken($0 as Continuation<JavaObject>?) }; check("suspend, error", false) } catch { check("suspend, error", "\(error)".contains("broken")) }
         // The call itself can fail, before Kotlin has a chance to answer.
         do { _ = try await awaitResult { (_: Continuation<JavaObject>) in _ = try shapes.fail(); return nil }; check("suspend, error at once", false) } catch { check("suspend, error at once", "\(error)".contains("no way")) }
+    }
+    /// Android itself, called without any Kotlin.
+    private static func android() {
+        check("Android, static function", (try? JavaClass<BluetoothAdapter>().checkBluetoothAddress("00:43:A8:23:10:F0")) == true)
+        check("Android, nested class", ((try? JavaClass<Build.VERSION>().SDK_INT) ?? 0) >= 24)
+        let context = try? JavaClass<Salangane>().getContext()
+        check("Android, service", context?.getSystemService("bluetooth")?.as(BluetoothManager.self) != nil)
+        let log = Log()
+        let answer: Handler.Callback = callback { name, values in
+            log.add("\(name) \(values.first??.as(Message.self) != nil)")
+            return JavaBoolean(true)
+        }
+        // Android itself calls the interface, right away.
+        Handler(try? JavaClass<Looper>().getMainLooper(), answer).dispatchMessage(try? JavaClass<Message>().obtain())
+        check("Android, interface answered by Swift", log.words == ["handleMessage true"])
+        let id = "0000180f-0000-1000-8000-00805f9b34fb"
+        check("a class of Java", (try? JavaClass<JavaUUID>().fromString(id))?.toString() == id)
     }
     /// In a function of its own: Swift lets go of the object on the way out.
     private static func forgotten(_ shapes: Shapes, _ log: Log) {
