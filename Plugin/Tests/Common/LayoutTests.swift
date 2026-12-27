@@ -86,6 +86,21 @@ import Testing
         expect(stage, "a", 85, 180, 100, 20)
         expect(stage, "b", 115, 200, 100, 20)
     }
+    /// A guide can start from its own value, and several of them add up.
+    @Test func alignmentGuideReadsItself() {
+        let stage = Stage { VStack(alignment: .leading, spacing: 0) {
+            Block("a", 100, 20)
+            Block("b", 100, 20).alignmentGuide(.leading) { $0[.leading] - 10 }.alignmentGuide(.leading) { $0[.leading] - 20 }
+        } }
+        expect(stage, "a", 85, 180, 100, 20)
+        expect(stage, "b", 115, 200, 100, 20)
+        let both = Stage { HStack(alignment: .top, spacing: 0) {
+            Block("a", 50, 40)
+            Block("b", 50, 20).alignmentGuide(.top) { $0[.bottom] }.alignmentGuide(.leading) { $0[.leading] - 5 }.alignmentGuide(.top) { $0[.top] + 10 }
+        } }
+        expect(both, "a", 100, 195, 50, 40)
+        expect(both, "b", 150, 165, 50, 20)
+    }
     @Test func alignmentGuideReadsTheSize() {
         let stage = Stage { HStack(alignment: .top, spacing: 0) { Block("a", 50, 40); Block("b", 50, 20).alignmentGuide(.top) { $0[.bottom] } } }
         expect(stage, "a", 100, 190, 50, 40)

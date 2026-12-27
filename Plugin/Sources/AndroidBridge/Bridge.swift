@@ -46,7 +46,7 @@ extension Env {
         target = env.jni.NewGlobalRef!(env, object)!
         let type = env.jni.GetObjectClass!(env, object)!
         for (name, signature) in [("measure", "(Ljava/lang/String;[IFII)[F"), ("forget", "(I)V"), ("open", "(Ljava/lang/String;)V"), ("keepAwake", "(Z)V"),
-                                  ("share", "(Ljava/lang/String;)V"), ("edit", "(Ljava/lang/String;Ljava/lang/String;FFFFFI)V"), ("stopEditing", "()V"),
+                                  ("share", "(Ljava/lang/String;)V"), ("edit", "(Ljava/lang/String;Ljava/lang/String;FFFFFII)V"), ("stopEditing", "()V"),
                                   ("requestFrame", "()V"), ("forceTheme", "(I)V"), ("nameFont", "(ILjava/lang/String;)V"), ("findImage", "(Ljava/lang/String;Z)[F"), ("fetch", "(JLjava/lang/String;D)V")] {
             methods[name] = env.jni.GetMethodID!(env, type, name, signature)
         }
@@ -82,7 +82,7 @@ extension Env {
 
     func measure(_ runs: [Platform.TextRun], _ width: CGFloat, _ lines: Int, _ alignment: Int) -> Platform.TextMeasure {
         var words: [Int32] = []
-        for run in runs { words += [Int32(run.text.utf16.count), Int32(bitPattern: Float(run.size).bitPattern), run.weight, run.style, run.color] }
+        for run in runs { words += [Int32(run.text.utf16.count), Int32(bitPattern: Float(run.size).bitPattern), run.weight, run.style, run.color, Int32(bitPattern: Float(run.leading).bitPattern)] }
         return with([.text(runs.map(\.text).joined()), .ints(words), .float(width.isFinite ? width : -1), .int(Int32(lines)), .int(Int32(alignment))]) { env, values in
             guard let array = env.jni.CallObjectMethodA!(env, target, methods["measure"]!, values) else { return .init(id: 0, width: 0, height: 0, firstBaseline: 0, lastBaseline: 0, isCut: false) }
             return withUnsafeTemporaryAllocation(of: Float.self, capacity: 6) { m in
@@ -109,8 +109,8 @@ extension Env {
         platform.openURL = { self.call("open", .text($0.absoluteString)) }
         platform.keepAwake = { self.call("keepAwake", .bool($0)) }
         platform.share = { self.call("share", .text($0.map(\.path).joined(separator: "\n"))) }
-        platform.editText = { _, text, prompt, frame, size, color, _ in
-            self.call("edit", .text(text), .text(prompt), .float(frame.minX), .float(frame.minY), .float(frame.width), .float(frame.height), .float(size), .int(color))
+        platform.editText = { _, text, prompt, frame, size, color, promptColor in
+            self.call("edit", .text(text), .text(prompt), .float(frame.minX), .float(frame.minY), .float(frame.width), .float(frame.height), .float(size), .int(color), .int(promptColor))
         }
         platform.stopEditing = { _ in self.call("stopEditing") }
         platform.requestFrame = { self.call("requestFrame") }

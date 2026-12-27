@@ -60,11 +60,11 @@ To catch up, in this order:
 
 From then on: a new feature comes with its tests, and a fixed bug with the test that shows it.
 
-- [x] Measure the coverage, to find what was forgotten. It must be as high as possible and never go down. `test-salangane --coverage`, on 2026-12-26: 96.6 % of our Swift on Android, 96.7 % of the Kotlin and of the Gradle tasks, 99.4 % of what `android` writes.
+- [x] Measure the coverage, to find what was forgotten. It must be as high as possible and never go down. `test-salangane --coverage`, on 2026-12-27: 96.9 % of our Swift on Android, 97.7 % of the Kotlin and of the Gradle tasks, 98.3 % of what the `android` and `setup` commands do.
 
 ### 1.2 A gallery of screens
 
-- [ ] A gallery in `Example/Sources/Common`: one small screen per component, showing all its states (normal, pressed, disabled, selected, empty, long text). `Gallery.swift` has nine screens; pressed and very long texts are missing.
+- [ ] A gallery in `Example/Sources/Common`: one small screen per component, showing all its states (normal, pressed, disabled, selected, empty, long text). `Gallery.swift` has fifteen screens; pressed and very long texts are missing.
 - [x] Open a given screen directly at launch, on both sides, without going through the menu. The `gallery` setting is enough.
 - [x] Fixed content: no current date, no random value, no network.
 - [ ] A fixed clock: `Host.frame(at:)` already receives the time, so an animation can be stopped at a chosen moment on Android. Find the equivalent for iOS, or only compare its start and end.
@@ -76,16 +76,16 @@ From then on: a new feature comes with its tests, and a fixed bug with the test 
 - [x] Pictures from `simctl` and `adb`, which need no new library.
 - [x] The same size in points on both sides, and the same safe areas. The system bars are left out of the comparison.
 - [x] Three comparisons, because fonts and symbols can never be identical:
-  - **Places**: the frame of each named element, on both sides. Proposed limit: 1 point, 2 for texts. This is the most reliable one.
-  - **Picture**: a perceptual difference, with a limit per screen, written next to it with its reason.
+  - **Places**: the frame of each named element, on both sides. The limit is a tenth of a point for most screens, a little more for images and fonts, and 2 and 8 points for the symbols and the letters of the system. This is the most reliable one.
+  - **Picture**: the part of what is drawn that differs, flat colors without tolerance and edges with half a point, with a limit per screen, written next to it with its reason.
   - **Android against its previous picture**: almost no tolerance. It catches what breaks without anyone noticing.
-- [x] A screen with the same free font on both sides (`Font.custom`), so that a difference in layout is not hidden by a difference in letters: `fonts`, in the gallery.
+- [x] A screen with the same free font on both sides (`Font.custom`), so that a difference in layout is not hidden by a difference in letters: all of them now, and the same icons, except `system` and `symbols`.
 - [x] A report in HTML: iOS, Android, the difference, sorted from worst to best.
 - [x] Decide where the reference pictures live: in the repository, `Plugin/Tests/References`. They are light.
 
 Variants, on a chosen set of screens and not on all of them:
 
-- [ ] light and dark: done for six screens;
+- [x] light and dark: every screen;
 - [ ] small, normal and largest accessibility text;
 - [ ] phone and tablet, portrait and landscape;
 - [ ] a long language (German), a right-to-left one (Arabic), one without spaces (Japanese);
@@ -177,7 +177,7 @@ These build and silently do nothing, or only part of it. The most misleading one
 - [ ] **P2** `blendMode`: always multiplies, whatever the mode.
 - [ ] **P2** `lineLimit(_:reservesSpace:)`, the lower bound of `lineLimit(_:)` with a range, and `TextField(axis:)`.
 - [ ] **P2** `foregroundStyle` with two styles: the second one is ignored.
-- [ ] **P2** `RadialGradient`: `startRadius` is ignored.
+- [x] **P2** `RadialGradient`: `startRadius`.
 - [ ] **P3** `RoundedCornerStyle.continuous`: corners are plain arcs, visible on large shapes.
 - [ ] **P3** `Color` spaces: `displayP3` and `sRGBLinear` are treated as `sRGB`.
 - [ ] **P1** Every `accessibility…` modifier: see section 6.
@@ -198,7 +198,8 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 - [ ] **P2** `textSelection`, copy and paste.
 - [ ] **P2** `textContentType`, connected to Android's autofill.
 - [ ] **P2** `Text` with dates (`relative`, `offset`, `date`, `time`): only `timer` exists.
-- [ ] **P2** The height of a line to a fraction of a point, and the space where a line is cut, as on the iPhone: the `fonts` screen of the gallery shows the gap.
+- [x] **P2** The height of a line to a fraction of a point, and the space where a line is cut, as on the iPhone.
+- [ ] **P2** The letters of the system: Android's are more or less wide than Apple's, up to 8 points at the end of a line of the `system` screen. Space them as Apple's are.
 - [ ] **P2** Images inside a `Text`.
 - [ ] **P3** `TextRenderer`, selection inside a `TextField`.
 
@@ -262,7 +263,7 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 - [ ] **P1** Materials (`.ultraThinMaterial`…): real blur from Android 12, a translucent color before.
 - [ ] **P1** `blur` on a view, `mask`, `cornerRadius`, `border`, `clipShape` with a style.
 - [ ] **P1** `foregroundStyle(.tint)`.
-- [ ] **P1** The missing system colors (`teal`, `mint`, `cyan`, `indigo`) and the levels after `tertiary`.
+- [ ] **P1** The missing system colors (`teal`, `mint`, `cyan`, `indigo`) and the level after `quaternary`.
 - [ ] **P2** `AngularGradient`, `EllipticalGradient`, `MeshGradient`, `Color.gradient`, `ImagePaint`.
 - [ ] **P2** All the blend modes, `compositingGroup`, `drawingGroup`.
 - [ ] **P2** `brightness`, `contrast`, `saturation`, `grayscale`, `hueRotation`, `colorInvert`, `colorMultiply`.
@@ -348,6 +349,8 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
 - [ ] **P1** Right to left: leading is always on the left today. `layoutDirection`, `flipsForRightToLeftLayoutDirection`.
 - [ ] **P1** Size classes, foldables and split screen.
 - [ ] **P2** `safeAreaInset` on the sides, `safeAreaPadding`, `zIndex`, `gridCellColumns` and the other cell modifiers, custom alignments, `layoutValue`.
+- [x] Guides of `alignmentGuide` kept through what surrounds a view, and a `ZStack` as large as what they push apart.
+- [ ] **P3** A stack of a single view that comes from a `ForEach` or an `if`: Apple stops its guides there, we let them through.
 
 ### 5.3 Gestures and input
 

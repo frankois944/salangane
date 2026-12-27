@@ -23,8 +23,8 @@ extension View {
     public func position(_ p: CGPoint) -> some View { boxed(PositionBox.self) { $0.point = p } }
     public func position(x: CGFloat = 0, y: CGFloat = 0) -> some View { position(CGPoint(x: x, y: y)) }
     public func layoutPriority(_ value: Double) -> some View { boxed(PriorityBox.self) { $0.value = value } }
-    public func alignmentGuide(_ guide: HorizontalAlignment, computeValue: @escaping @MainActor (ViewDimensions) -> CGFloat) -> some View { boxed(GuideBox.self) { $0.guides[guide.id] = computeValue } }
-    public func alignmentGuide(_ guide: VerticalAlignment, computeValue: @escaping @MainActor (ViewDimensions) -> CGFloat) -> some View { boxed(GuideBox.self) { $0.guides[10 + guide.id] = computeValue } }
+    public func alignmentGuide(_ guide: HorizontalAlignment, computeValue: @escaping @MainActor (ViewDimensions) -> CGFloat) -> some View { boxed(GuideBox.self) { $0.guides[Guide(guide)] = computeValue } }
+    public func alignmentGuide(_ guide: VerticalAlignment, computeValue: @escaping @MainActor (ViewDimensions) -> CGFloat) -> some View { boxed(GuideBox.self) { $0.guides[Guide(guide)] = computeValue } }
     public func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some View { boxed(SafeAreaBox.self) { $0.edges = regions == .keyboard ? [] : edges } }
     public func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {
         VStack(alignment: alignment, spacing: spacing ?? 0) { if edge == .top { content() }; frame(maxWidth: .infinity, maxHeight: .infinity); if edge == .bottom { content() } }
@@ -72,7 +72,7 @@ extension View {
     // Text and colors
     public func font(_ font: Font?) -> some View { touched { $0.font = font } }
     public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some View { touched { env in
-        if let level = style as? HierarchicalShapeStyle { env.foreground = Foreground(style: (env.foreground?.color ?? .primary).opacity(level.opacity)) } else { env.foreground = Foreground(style: style) } } }
+        if let level = style as? HierarchicalShapeStyle { env.foreground = Foreground(style: level.style(env)) } else { env.foreground = Foreground(style: style) } } }
     public func foregroundStyle<S: ShapeStyle, T: ShapeStyle>(_ style: S, _ second: T) -> some View { foregroundStyle(style) }
     public func tint(_ color: Color?) -> some View { touched { $0.tint = color } }
     public func lineLimit(_ count: Int?) -> some View { touched { $0.lineLimit = count } }

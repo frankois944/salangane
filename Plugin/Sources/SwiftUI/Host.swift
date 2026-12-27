@@ -9,14 +9,15 @@ import CoreGraphics
         public init(id: Int32, width: CGFloat, height: CGFloat, firstBaseline: CGFloat, lastBaseline: CGFloat, isCut: Bool) { (self.id, self.width, self.height, self.firstBaseline, self.lastBaseline, self.isCut) = (id, width, height, firstBaseline, lastBaseline, isCut) }
     }
     /// `style`: 1 italic, 2 fixed-width digits, 8 serif; for a custom font only, 4 when bold is asked for by `bold()`, 16 when italic comes before it. A custom font has its number starting at bit 8, and a weight of 0 when none is asked for: its own.
-    public struct TextRun: Hashable { public var text: String, size: CGFloat, weight: Int32, style: Int32, color: Int32 }
+    /// `leading`: from a line to the next one, for the styles where Apple chose it. Otherwise 0, and the font decides.
+    public struct TextRun: Hashable { public var text: String, size: CGFloat, weight: Int32, style: Int32, color: Int32, leading: CGFloat = 0 }
     public var measureText: (_ runs: [TextRun], _ width: CGFloat, _ maxLines: Int, _ alignment: Int) -> TextMeasure = { _, _, _, _ in .init(id: 0, width: 0, height: 0, firstBaseline: 0, lastBaseline: 0, isCut: false) }
     public var forgetText: (_ id: Int32) -> Void = { _ in }
     public var openURL: (URL) -> Void = { _ in }
     public var keepAwake: (Bool) -> Void = { _ in }
     public var share: ([URL]) -> Void = { _ in }
     /// Asks the system for a text field on top of the page, or removes it.
-    public var editText: (_ id: Int, _ text: String, _ prompt: String, _ frame: CGRect, _ size: CGFloat, _ color: Int32, _ isFocused: Bool) -> Void = { _, _, _, _, _, _, _ in }
+    public var editText: (_ id: Int, _ text: String, _ prompt: String, _ frame: CGRect, _ size: CGFloat, _ color: Int32, _ promptColor: Int32) -> Void = { _, _, _, _, _, _, _ in }
     public var stopEditing: (_ id: Int) -> Void = { _ in }
     public var requestFrame: () -> Void = {}
     /// The theme the app imposes, which the system bars must follow. `nil`: the device's.
@@ -223,7 +224,7 @@ public struct SystemLook: Equatable, Sendable {
         }
     }
 
-    /// A node has just been rebuilt. If its size has not changed, nothing moves around it: only this node is laid out again.
+    /// A node has just been rebuilt. If its size and its guides have not changed, nothing moves around it: only this node is laid out again.
     private func settle(_ node: Node) {
         var current: Node? = node
         while let node = current {
@@ -233,7 +234,7 @@ public struct SystemLook: Equatable, Sendable {
                 continue
             }
             if box is LayerBox { box.forget(); if node === root { needsLayout = true }; return }
-            if box.sizesHold() {
+            if box.measuresHold() {
                 if box.isPlaced { box.arrange(in: box.frame, box.proposal) }
                 return
             }
@@ -417,7 +418,10 @@ public struct Animation: Equatable, Sendable {
     func matrix(_ t: CGAffineTransform) { put(.matrix); for v in [t.a, t.b, t.c, t.d, t.tx, t.ty] { put(v) } }
     func translate(_ x: CGFloat, _ y: CGFloat) { if x != 0 || y != 0 { matrix(CGAffineTransform(translationX: x, y: y)) } }
     func clip(_ path: Path, isInverse: Bool = false) { put(.clip); put(isInverse ? 1 : Int32(0)); put(path) }
-    func layer(opacity: Double, multiplies: Bool = false) { put(.layer); put(CGFloat(opacity)); put(multiplies ? 1 : Int32(0)) }
+    func layer(opacity: Double, multiplies: Bool = false) { put(.layer); put(CGFloat(opacity)); put(multiplies ? 1 : Int32(0)); if multiplies { hasMultiplied = true } }
+    /// Colors mixed inside see nothing of what is already drawn under it.
+    func layerApart() { put(.layer); put(CGFloat(1)); put(Int32(2)) }
+    private(set) var hasMultiplied = false
     func text(_ id: Int32, _ x: CGFloat, _ y: CGFloat, opacity: Double) { put(.text); put(id); put(x); put(y); put(CGFloat(opacity)) }
     /// `tint`: what fills its shape, instead of its own colors.
     func image(_ id: Int32, _ rect: CGRect, _ tint: Paint?) {

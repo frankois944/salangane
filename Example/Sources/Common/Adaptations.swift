@@ -41,6 +41,24 @@ extension View {
     }
 }
 
+extension View {
+    /// A smaller or a larger button, where buttons have several sizes.
+    func small() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        controlSize(.small)
+        #endif
+    }
+    func large() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        controlSize(.large)
+        #endif
+    }
+}
+
 /// A number to change one by one. Apple TV has no `Stepper`.
 struct StepPicker<Title: View>: View {
     @Binding var number: Int

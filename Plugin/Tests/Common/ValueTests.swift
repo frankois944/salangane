@@ -24,6 +24,19 @@ import Testing
         let rounded = Path(roundedRect: CGRect(x: 0, y: 0, width: 40, height: 40), cornerSize: CGSize(width: 10, height: 10))
         #expect(rounded.contains(CGPoint(x: 20, y: 1)) && !rounded.contains(CGPoint(x: 1, y: 1)))
     }
+    /// The numbers were read on an iPhone: Apple mixes colors as the eye sees them.
+    @available(iOS 18, macOS 15, *) @Test func mixedColors() {
+        func numbers(_ color: Color) -> [Double] { let c = color.resolve(in: EnvironmentValues()); return [c.red, c.green, c.blue].map { Double($0) * 255 } + [Double(c.opacity)] }
+        func isClose(_ color: Color, _ wanted: [Double]) -> Bool { zip(numbers(color), wanted + [1]).allSatisfy { abs($0 - $1) < 1.5 } && abs(numbers(color)[3] - (wanted.count > 3 ? wanted[3] : 1)) < 0.005 }
+        let red = Color(red: 1, green: 56.0 / 255, blue: 60.0 / 255), blue = Color(red: 0, green: 136.0 / 255, blue: 1), yellow = Color(red: 1, green: 0.8, blue: 0)
+        #expect(isClose(red.mix(with: blue, by: 0.25), [215.3, 99.8, 120.7]) && isClose(red.mix(with: blue, by: 0.5), [171.6, 120.9, 168]) && isClose(red.mix(with: blue, by: 0.75), [118.7, 132.1, 212]))
+        #expect(isClose(Color.black.mix(with: .white, by: 0.25), [33.5, 33.5, 33.5]) && isClose(Color.black.mix(with: .white, by: 0.5), [99.1, 99.1, 99.1]) && isClose(Color.black.mix(with: .white, by: 0.75), [173.7, 173.7, 173.7]))
+        #expect(isClose(yellow.mix(with: blue, by: 0.5), [152.7, 179.7, 179.8]))
+        // The more a color can be seen, the more it counts.
+        #expect(isClose(red.opacity(0.4).mix(with: blue, by: 0.5), [127.2, 131, 205.8, 0.7]) && isClose(red.mix(with: .clear, by: 0.5), [255, 56, 60, 0.5]))
+        #expect(isClose(red.mix(with: blue, by: 0.5, in: .device), [127.5, 96, 157.5]) && isClose(red.mix(with: blue, by: 0.5, in: .perceptual), [171.6, 120.9, 168]))
+        #expect(isClose(red.mix(with: blue, by: 1.2), [-95.7, 134.3, 289.2]) && isClose(red.mix(with: blue, by: -0.2, in: .device), [306, 40, 21]))
+    }
     @Test func sizesTransformed() { #expect(CGSize(width: 10, height: 20).applying(CGAffineTransform(scaleX: 2, y: 3)) == CGSize(width: 20, height: 60)) }
     @Test func animatedPairs() {
         #expect(AnimatablePair<CGFloat, CGFloat>.zero == AnimatablePair(0, 0))

@@ -26,6 +26,7 @@ struct TestPage: View {
             case "texts": Texts()
             case "images": Images()
             case "fonts": Fonts()
+            case "lines": Lines()
             case "empty": EmptyView()
             default: Controls()
             }
@@ -115,6 +116,17 @@ private struct Drawings: View {
             }
         }
         .frame(width: 300, height: 300).offset(x: 10, y: 100)
+        // Shapes, whose colors are mixed as the eye sees them: a third line of drawings, further down.
+        .overlay(alignment: .topLeading) {
+            let black = Color(red: 0, green: 0, blue: 0), white = Color(red: 1, green: 1, blue: 1), red = Color(red: 1, green: 0, blue: 0)
+            HStack(spacing: 10) {
+                LinearGradient(colors: [black, white], startPoint: .leading, endPoint: .trailing).frame(width: 40, height: 40)
+                RadialGradient(colors: [red, black], center: .leading, startRadius: 20, endRadius: 40).frame(width: 40, height: 40)
+                RadialGradient(colors: [red, black], center: .leading, startRadius: 30, endRadius: 30).frame(width: 40, height: 40)
+                Canvas { pen, size in pen.blendMode = .multiply; pen.fill(Path(CGRect(origin: .zero, size: size)), with: .color(red: 0, green: 1, blue: 0)) }.frame(width: 40, height: 40).background(red)
+            }
+            .offset(x: 10, y: 420)
+        }
     }
 }
 
@@ -192,5 +204,22 @@ private struct Fonts: View {
             }
         }
         .offset(x: 20, y: 60)
+    }
+}
+
+/// The same samples as Apple's side, then two texts whose shorter line has a known place.
+private struct Lines: View {
+    private func aligned(_ alignment: TextAlignment) -> some View {
+        Text(verbatim: "one two three four").font(.custom("SalanganeTest-Regular", fixedSize: 20)).multilineTextAlignment(alignment).frame(width: 100, alignment: .leading)
+    }
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(LineSamples.all.enumerated()), id: \.offset) { index, sample in
+                LineSamples.Row(sample: sample) { report("line \(index): \($0) \($1) \($2) \($3) to \(sample.width ?? $0) \(sample.height) \(sample.first) \(sample.last)") }.opacity(0)
+            }
+            aligned(.leading).offset(x: 20, y: 100)
+            aligned(.center).offset(x: 20, y: 200)
+            aligned(.trailing).offset(x: 20, y: 300)
+        }
     }
 }

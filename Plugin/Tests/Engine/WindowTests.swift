@@ -195,14 +195,36 @@ private struct Items: View {
 @MainActor @Suite struct ListTests {
     @Test func rowsShareACard() {
         let bench = Bench { List { ForEach(0..<3) { Text(verbatim: "row \($0)") } } }
-        // 20 points around the list, 18 inside the card, rows of 52.
-        for index in 0..<3 { #expect(bench.place("row \(index)")?.minX == 38 && bench.place("row \(index)")?.midY == 46 + 52 * CGFloat(index)) }
-        #expect(bench.shapes(.white).contains(CGRect(x: 20, y: 20, width: 360, height: 156)))
+        // 16 points around the card, 35 above, 20 inside, rows of 52.
+        for index in 0..<3 { #expect(bench.place("row \(index)")?.minX == 36 && abs(bench.place("row \(index)")!.midY - 61 - 52 * CGFloat(index)) < 0.01) }
+        #expect(bench.shapes(.white).contains(CGRect(x: 16, y: 35, width: 368, height: 156)))
+        // A line under each row but the last, inside the height of the row.
+        #expect(bench.shapes(.rowDivider) == [CGRect(x: 36, y: 86, width: 328, height: 1), CGRect(x: 36, y: 138, width: 328, height: 1)])
+    }
+    /// A font chosen around the list wins over the ones of its titles.
+    @Test func fontOfTheTitles() {
+        func titles() -> some View { Form { Section { Text(verbatim: "row") } header: { Text(verbatim: "Head") } footer: { Text(verbatim: "Foot") } } }
+        let usual = Bench { titles() }
+        #expect(usual.place("Head")!.height > usual.place("Foot")!.height)
+        let large = Bench { titles().font(.system(size: 40)) }
+        #expect(large.place("Head")!.height == 48 && large.place("Foot")!.height == 48)
+    }
+    @Test func linesUnderSegments() {
+        // A single block: the line under it does not start with its first word.
+        let bench = Bench { List { Picker("Choice", selection: .constant(1)) { Text(verbatim: "One").tag(1); Text(verbatim: "Two").tag(2) }.pickerStyle(.segmented); Text(verbatim: "last") } }
+        #expect(bench.shapes(.rowDivider).map(\.minX) == [36])
+    }
+    @Test func linesStartWithTheText() {
+        let bench = Bench { List { Label { Text(verbatim: "star") } icon: { Image(systemName: "star.fill") }; Color.red.frame(height: 10); Text(verbatim: "last") } }
+        #expect(bench.place("star")?.minX == 76 && bench.shapes(.rowDivider).map(\.minX) == [76, 36])
+        // The icon is larger, in the color of the app, and does not make the row higher.
+        #expect(bench.shapes(.accentColor).count == 1 && bench.shapes(.card).contains(CGRect(x: 16, y: 35, width: 368, height: 156)))
+        #expect(abs(bench.shapes(.accentColor)[0].midX - 48) < 0.3)
     }
     @Test func tallRowsGrow() {
         let bench = Bench { List { Color.red.frame(height: 100); Text(verbatim: "after") } }
-        #expect(bench.shapes(.red) == [CGRect(x: 38, y: 30, width: 324, height: 100)])
-        #expect(bench.place("after")?.midY == 166)
+        #expect(bench.shapes(.red) == [CGRect(x: 36, y: 50, width: 328, height: 100)])
+        #expect(bench.place("after")?.midY == 191)
     }
     @Test func sections() {
         let bench = Bench { List {
@@ -216,7 +238,7 @@ private struct Items: View {
     }
     @Test func wholeRowIsAButton() {
         let log = Log(), bench = Bench { List { ForEach(0..<3) { index in Button { log("\(index)") } label: { Text(verbatim: "row \(index)") } } } }
-        for index in 0..<3 { bench.tap(350, 46 + 52 * CGFloat(index)) }
+        for index in 0..<3 { bench.tap(350, 61 + 52 * CGFloat(index)) }
         #expect(log.words == ["0", "1", "2"])
     }
     private struct Changing: View { @State var rows = [1, 2, 3]; var body: some View { List(rows, id: \.self) { row in Button { rows.removeAll { $0 == row } } label: { Text(verbatim: "row \(row)") } } } }
@@ -224,7 +246,7 @@ private struct Items: View {
         let bench = Bench { Changing() }
         bench.tap("row 2")
         #expect(bench.texts == ["row 1", "row 3"])
-        #expect(bench.place("row 3")?.midY == 98)
+        #expect(bench.place("row 3")?.midY == 113)
     }
     @Test func longListReachesItsEnd() {
         let bench = Bench { List(0..<200, id: \.self) { Text(verbatim: "row \($0)") } }

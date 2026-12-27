@@ -63,14 +63,16 @@ internal class Drawings(private val texts: Texts, private val images: Images) {
             5 -> {
                 layer.alpha = (number().coerceIn(0f, 1f) * 255 + 0.5f).toInt()
                 saves += canvas.saveCount
-                val multiplies = int() == 1
-                if (Build.VERSION.SDK_INT >= 29) layer.blendMode = if (multiplies) BlendMode.MULTIPLY else null
-                else if (multiplies) {
+                // 1: multiplied with what is under it. 2: apart, for what is mixed inside.
+                val way = int()
+                if (Build.VERSION.SDK_INT >= 29) layer.blendMode = if (way == 1) BlendMode.MULTIPLY else null
+                else if (way == 1) {
                     // The old multiply also multiplies the transparency, and would erase everything around the drawing: white changes nothing there.
                     canvas.saveLayer(null, OLD_MULTIPLY)
                     canvas.drawColor(-1)
                 }
-                canvas.saveLayer(null, layer)
+                // The old multiply erases what has nothing under it: before Android 10, the page stays there.
+                if (way == 2 && Build.VERSION.SDK_INT < 29) canvas.save() else canvas.saveLayer(null, layer)
             }
             6 -> {
                 paint.style = Paint.Style.FILL

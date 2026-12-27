@@ -139,7 +139,7 @@ struct Presented<Content: View, Inside: View>: Primitive {
         env.dismiss = DismissAction(view.close)
         (env.font, env.foreground, env.tint, env.lineLimit, env.minimumScale, env.textAlignment, env.isEnabled) = (nil, nil, nil, nil, 1, .leading, true)
         (env.buttonStyle, env.labelStyle, env.toggleStyle, env.navigation, env.page, env.hidesLabels, env.afterButton, env.isInMenu, env.focus) = (nil, nil, nil, nil, nil, false, nil, view.kind == .menu, nil)
-        (env.contentMargins, env.hidesScrollBars, env.hasFixedDigits, env.isInList) = (EdgeInsets(), false, false, false)
+        (env.contentMargins, env.hidesScrollBars, env.hasFixedDigits, env.isInList, env.isInForm) = (EdgeInsets(), false, false, false, false)
         node.setChild(1, LayerContent(content: node.tracking { view.inside() }, kind: view.kind, close: view.close, canDismiss: view.canDismiss, source: node, keep: { shown.layer = $0 }), env, key: view.key, detached: true)
     }
 }
@@ -234,7 +234,7 @@ private struct AlertCard<A: View, M: View>: View {
         }
         .padding(22)
         .frame(width: 340)
-        .foregroundStyle(.primary)
+        .foregroundStyle(Color.primary)
     }
 }
 private struct AlertButtonStyle: ButtonStyle {
@@ -333,7 +333,7 @@ public struct NavigationStack<Root: View>: Primitive {
         if node.children.isEmpty { node.setChild(0, EmptyView()); node.setChild(1, EmptyView()) }
         var env = node.env
         env.navigation = nav
-        env.isInList = false
+        (env.isInList, env.isInForm) = (false, false)
         env.page = nav.pages[0]
         node.setChild(2, view.root, env)
         for (index, value) in nav.path.enumerated() {
@@ -359,7 +359,7 @@ public struct NavigationLink<Label: View>: View {
         // In a list, the whole row can be touched, and an arrow says that it leads elsewhere.
         if isInList {
             Button { navigation?.push(value) } label: {
-                HStack { label; Spacer(minLength: 8); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary) }
+                HStack { label; Spacer(minLength: 8); Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.tertiaryText).padding(.trailing, 1.5) }
             }.buttonStyle(.plain)
         } else { Button { navigation?.push(value) } label: { label } }
     }

@@ -21,13 +21,17 @@ struct Gallery: View {
 
     @ViewBuilder private var content: some View {
         switch name.replacingOccurrences(of: "-dark", with: "") {
-        case "texts": GalleryTexts()
+        case "texts": GalleryTexts { size, _ in .shared(size) }
+        case "system": GalleryTexts(isCut: true) { _, style in .system(style) }
+        case "symbols": GallerySymbols()
         case "stacks": GalleryStacks()
         case "shapes": GalleryShapes()
         case "drawing": GalleryDrawing()
-        case "buttons": GalleryButtons()
-        case "controls": GalleryControls()
-        case "form": GalleryForm()
+        case "buttons": GalleryButtons().font(.shared(17))
+        case "controls": GalleryControls().font(.shared(17))
+        case "disabled": GalleryControls().font(.shared(17)).disabled(true)
+        case "form": GalleryForm().font(.shared(17))
+        case "list": GalleryList().font(.shared(17))
         case "grid": GalleryGrid()
         case "scroll": GalleryScroll()
         case "images": GalleryImages()
@@ -51,20 +55,30 @@ private extension View {
     }
 }
 
+private extension Font {
+    /// The same file on both sides. With it, what still differs is not the letters: each system has its own font, which may not leave it.
+    static func shared(_ size: CGFloat) -> Font { .custom("Salangane Test", size: size) }
+}
+
+/// With the shared font, then with the one of the system.
 private struct GalleryTexts: View {
+    /// The shared font has no "…": each system takes its own.
+    var isCut = false
+    let font: (CGFloat, Font.TextStyle) -> Font
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: "Large title").font(.largeTitle).place("text.largeTitle")
-            Text(verbatim: "Title").font(.title).place("text.title")
-            Text(verbatim: "Headline").font(.headline).place("text.headline")
-            Text(verbatim: "Body").place("text.body")
-            Text(verbatim: "Caption").font(.caption).foregroundStyle(.secondary).place("text.caption")
+            Text(verbatim: "Large title").font(font(34, .largeTitle)).place("text.largeTitle")
+            Text(verbatim: "Title").font(font(28, .title)).place("text.title")
+            Text(verbatim: "Headline").font(font(17, .headline).weight(.semibold)).place("text.headline")
+            Text(verbatim: "Body").font(font(17, .body)).place("text.body")
+            Text(verbatim: "Caption").font(font(12, .caption)).foregroundStyle(.secondary).place("text.caption")
             Text(verbatim: "Bold, red").bold().foregroundStyle(.red).place("text.bold")
             Text(verbatim: "A longer text, which needs several lines to be read from start to end.").place("text.lines")
-            Text(verbatim: "A longer text, which is cut at the end of its only line.").lineLimit(1).place("text.cut")
+            if isCut { Text(verbatim: "A longer text, which is cut at the end of its only line.").lineLimit(1).place("text.cut") }
             Text(verbatim: "Centered\non two lines").multilineTextAlignment(.center).frame(maxWidth: .infinity).place("centered")
-            HStack(alignment: .firstTextBaseline) { Text(verbatim: "Base").font(.title).place("text.base"); Text(verbatim: "line").font(.caption).place("text.line") }
+            HStack(alignment: .firstTextBaseline) { Text(verbatim: "Base").font(font(28, .title)).place("text.base"); Text(verbatim: "line").font(font(12, .caption)).place("text.line") }
         }
+        .font(font(17, .body))
         .padding()
     }
 }
@@ -121,19 +135,54 @@ private struct GalleryDrawing: View {
     }
 }
 
+/// Drawn for the example: the same on both sides, unlike the symbols of the system.
+private struct SharedIcon: View {
+    let image: ImageResource
+    var side: CGFloat = 20
+    var body: some View { Image(image).resizable().frame(width: side, height: side) }
+}
+
 private struct GalleryButtons: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Button {} label: { Text(verbatim: "Plain button") }.place("text.plain")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 20) {
+                Button {} label: { Text(verbatim: "Plain button") }.place("plain")
+                Button {} label: { Text(verbatim: "Off") }.disabled(true).place("plain.off")
+                Button(role: .destructive) {} label: { Text(verbatim: "Delete") }.place("plain.delete")
+            }
             Button {} label: { Text(verbatim: "Bordered") }.buttonStyle(.bordered).place("bordered")
             Button {} label: { Text(verbatim: "Prominent") }.buttonStyle(.borderedProminent).place("prominent")
-            Button {} label: { Text(verbatim: "Disabled") }.buttonStyle(.borderedProminent).disabled(true).place("disabled")
-            Button(role: .destructive) {} label: { Text(verbatim: "Delete") }.buttonStyle(.bordered).place("delete")
-            Button {} label: { Label { Text(verbatim: "With an icon") } icon: { Image(systemName: "star.fill") } }.place("label")
-            HStack(spacing: 16) { ForEach(["person.fill", "gearshape.fill", "plus", "minus", "chevron.right"], id: \.self) { Image(systemName: $0).font(.title2).place("icon.\($0)") } }
+            HStack(spacing: 12) {
+                Button {} label: { Text(verbatim: "Disabled") }.buttonStyle(.borderedProminent).disabled(true).place("disabled")
+                Button {} label: { Text(verbatim: "Off") }.buttonStyle(.bordered).disabled(true).place("off")
+            }
+            HStack(spacing: 12) {
+                Button(role: .destructive) {} label: { Text(verbatim: "Delete") }.buttonStyle(.bordered).place("delete")
+                Button {} label: { Text(verbatim: "Tinted") }.buttonStyle(.bordered).tint(.orange).place("tinted")
+            }
+            HStack(spacing: 12) {
+                Button {} label: { Text(verbatim: "Small") }.buttonStyle(.bordered).small().place("small")
+                Button {} label: { Text(verbatim: "Large") }.buttonStyle(.borderedProminent).large().place("large")
+            }
+            Button {} label: { Label { Text(verbatim: "With an icon") } icon: { SharedIcon(image: .starIcon) } }.place("label")
+            HStack(spacing: 16) { SharedIcon(image: .personIcon).place("person"); SharedIcon(image: .plusIcon).foregroundStyle(.red).place("plus"); SharedIcon(image: .chevronIcon, side: 14).foregroundStyle(.secondary).place("chevron") }
             Button {} label: { Text(verbatim: "Whole width").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).tint(.green).place("wide")
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding()
+    }
+}
+
+/// Redrawn on Android, where Apple's may not go: same place, same size, nearly the same shape.
+private struct GallerySymbols: View {
+    private let names = ["star.fill", "person.fill", "gearshape.fill", "plus", "minus", "chevron.right", "chevron.left", "chevron.up", "chevron.down", "xmark", "checkmark", "circle.fill", "checkmark.circle.fill", "xmark.circle.fill", "play.fill", "pause.fill", "stop.fill", "trash", "trash.fill", "magnifyingglass", "ellipsis", "bolt.fill", "flag.fill", "lock.fill", "eye.fill", "pencil", "calendar", "arrow.right", "arrow.left", "arrow.clockwise"]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 8), count: 6), spacing: 12) { ForEach(names, id: \.self) { Image(systemName: $0).font(.title2).place("symbol.\($0)").frame(height: 30) } }
+            HStack(alignment: .firstTextBaseline, spacing: 12) { ForEach([Font.caption, .body, .title, .largeTitle], id: \.self) { Image(systemName: "star.fill").font($0) } }.foregroundStyle(.orange).place("sizes")
+            HStack(spacing: 12) { ForEach([Font.Weight.light, .regular, .semibold, .bold], id: \.self) { Image(systemName: "chevron.right").font(.system(size: 28, weight: $0)) } }.place("weights")
+            HStack(spacing: 12) { Image(systemName: "star.fill").resizable().frame(width: 80, height: 40).place("stretched"); Image(systemName: "star.fill").resizable().scaledToFit().frame(width: 40, height: 60).place("fit") }
+        }
+        .padding()
     }
 }
 
@@ -162,6 +211,23 @@ private struct GalleryForm: View {
         Form {
             Section { Text(verbatim: "First row").place("row.1"); Toggle(isOn: $isOn) { Text(verbatim: "Setting") }.place("row.2"); LabeledContent { Text(verbatim: "Value") } label: { Text(verbatim: "Name") }.place("row.3") } header: { Text(verbatim: "Header").place("text.header") } footer: { Text(verbatim: "Footer").place("text.footer") }
             Section { ForEach(1..<4) { row in Text(verbatim: "Row \(row)").place("other.\(row)") } }
+        }
+    }
+}
+
+private struct GalleryList: View {
+    @State private var isOn = false
+    @State private var number = 3.0
+    @State private var choice = 1
+    var body: some View {
+        List {
+            Label { Text(verbatim: "With an icon").place("label") } icon: { SharedIcon(image: .starIcon, side: 24) }
+            HStack { Text(verbatim: "Left").place("left"); Spacer(); Text(verbatim: "Right").foregroundStyle(.secondary).place("right") }
+            Toggle(isOn: $isOn) { Text(verbatim: "Setting") }.place("toggle")
+            StepPicker(number: $choice, bounds: 1...3) { Text(verbatim: "Steps") }.place("stepper")
+            NumberPicker(number: $number, bounds: 0...10).place("slider")
+            Picker(selection: $choice) { Text(verbatim: "One").tag(1); Text(verbatim: "Two").tag(2) } label: { Text(verbatim: "Choice") }.segments().place("segments")
+            Picker(selection: $choice) { Text(verbatim: "One").tag(1); Text(verbatim: "Two").tag(2) } label: { Text(verbatim: "Choice") }.place("picker")
         }
     }
 }

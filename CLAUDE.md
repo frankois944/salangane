@@ -48,6 +48,20 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 - Images and fonts have their own section below: "Images and fonts".
 - The Swift app lives as long as the process. Android can recreate the page (language, memory): the new one finds the same `Host`, and the numbers of the texts (`Texts`) must stay valid.
 
+## As on the iPhone
+
+- What SwiftUI does not say (the size of a switch, the gray of a disabled button, the space between two sections) was measured on an iPhone, never guessed. A size is confirmed on Apple's side by `Plugin/Tests/Common/ControlSizeTests.swift`; a color, which Apple does not let a test see, was read in a picture of an iPhone, and is kept by `ControlColorTests` in `Engine`.
+- `Texts.kt` lays a text out 48 times larger (`FINER`), then draws it smaller: Android counts in whole points, Apple in thirds. The lines of a font have Apple's heights, checked on both sides with `LineSamples`; those of the system's font are Apple's own numbers, since the letters are not the same.
+- Colors are mixed in Oklab, by `mix` as well as in gradients (`Gradient.perceptual`), as Apple does, except in a `Canvas`.
+- A `Canvas` mixes its colors apart (`Renderer.layerApart`), then goes on the page: on a white page nothing shows it, on a dark one everything does. Before Android 10, whose multiply would erase the drawing, it is still mixed with the page.
+- The grays of the system are in `Colors.swift`, some of them see-through, with another opacity in the dark. `.secondary`, `.tertiary`… written alone are levels (`HierarchicalShapeStyle`): a share of the color chosen around, and a gray without any. `Color.secondary` is always the gray.
+- The icon of a `Label` is centered on the capitals of its first line (`VerticalAlignment.capitals`), not on its baseline.
+- A guide written with `alignmentGuide` goes through what surrounds one view (`Box.guide`, moved by the place of the content: `Wrap.room`), and through a stack of one view. A stack of several views only lets the lines of texts through: the first from the top, the last from the bottom. `ignoresSafeArea`, a `GeometryReader`, a `ScrollView` and a `LazyVGrid` let nothing through. A `ZStack` is as large as what the guides push apart (`Lineup`). For who aligns on the text, a control without a text (switch, stepper, slider, progress) has its first line at its top and its last one at its bottom (`ControlBox`).
+- A box remembers its guides as it does its sizes: `measuresHold` compares both, because a guide can change without the size.
+- In a `List` or a `Form` (`isInList`), a control does not make its row higher, and a menu shows its label. `isInForm` is there for the only difference known between them: the height of a slider.
+- A symbol is our own drawing, fitted in the place Apple's takes: `sizes`, in `Symbols.swift`, holds that place, its baseline and the limits of its ink, in a font of 100 points, and nothing of the drawing. A new symbol needs its line there, otherwise a test fails.
+- What still differs is written in `Plugin/PLAN.md`: corners that are plain arcs, letters of the system's font, a few symbols.
+
 ## Light and dark
 
 - The device's theme arrives with `Bridge.resize` (`SystemLook`), at launch and when it changes. `Host.update` then builds the page again from the top, with its state: it must not write into the environment of each node, which would erase what a part of the page chose for itself.
@@ -129,7 +143,7 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 2. **The engine**, `Plugin/Tests/Engine`: what Apple does not let us see (drawings, colors, fingers, windows, animations), with the limits: empty, disabled, too long, dark theme, large text, right after a change.
 3. **What touches Android**: a change of the bridge, of the Kotlin, of a drawing or of the page gets its test in `Plugin/Tests/App`, in the real app. A new command of `Renderer` is replayed there and its pixels are read.
 4. **What touches the build**: a change of `Plugin/Android/Gradle`, `Plugin/DeployAndroid`, `Plugin/SetupAndroid`, `AddOverrides` or of the extensions of `Package.swift` gets its scenario in `Plugin/TestSalangane/Build.swift`, or its test in `Plugin/Tests/Tool` for what needs no Gradle.
-5. **The screen**, compared between iOS and Android: a component gets its place in `Example/Sources/Common/Gallery.swift`, in all its states, light and dark. Each part has a name (`.place("…")`). Look at both pictures in the report, not only at the numbers. A limit that is raised says why, next to it, in `Pictures.swift`.
+5. **The screen**, compared between iOS and Android: a component gets its place in `Example/Sources/Common/Gallery.swift`, in all its states, light and dark. Each part has a name (`.place("…")`). Its texts use the font of the example, `Salangane Test`, and its icons the catalog: the same files on both sides, so that a difference is a real one. Only `system` and `symbols` show the font and the symbols of each system. Look at both pictures in the report, not only at the numbers. A limit that is raised says why, next to it, in `Pictures.swift`.
 6. **The coverage**: `test-salangane --coverage`, then read `Plugin/Tests/.build/coverage/uncovered.txt`. No line of the change may be in it, unless it cannot be reached; say then which one and why. Code that nothing calls is removed, not tested.
 7. **Everything**, before a commit: `test-salangane` with no option, and the example built for every Apple platform.
 
@@ -152,7 +166,7 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 
 - The command is in `Plugin/TestSalangane`, the tests in `Plugin/Tests`, a package of its own. The engine does not run on a Mac: our `CoreGraphics` hides Apple's there, and Foundation no longer builds.
 - `Common` only uses the public SwiftUI and Foundation, and runs on both sides. Its images and fonts are in `Common/Resources`; `test-salangane` copies them into `App` (`addResources`), where git ignores them. The widths of `FontSamples.swift` are Apple's, checked there, then on the device.
-- `Engine` sees inside our modules, only on Android. `Bench` replaces Kotlin: texts of a known size (a letter is half its size wide), a clock moved by hand, and a reader of the list of drawings, to change together with `Renderer` and `Drawings.kt`. The first drawing is the background of the page.
+- `Engine` sees inside our modules, only on Android. `Bench` replaces Kotlin: texts of a known size (a letter is half its size wide), a clock moved by hand, and a reader of the list of drawings, to change together with `Renderer` and `Drawings.kt`. The first drawing is the background of the page. A test on the size of a text goes there: in `Common`, nothing measures texts on Android.
 - `App` is a small app (its `AndroidApp` is created again by every test, and not kept) that tests itself on the device, through the real bridge and the real Kotlin, with Android's own `Instrumentation` and no library. It is built by the real `android`, and its difficult name is on purpose.
 - `Tool` checks on the Mac what `android` writes, and what `setup` finds on a made-up Mac. `Build.swift` builds a copy of `App` for real, changed between two builds: first build, nothing changed, Swift, Kotlin or a resource changed, images and fonts of every kind with an Xcode project that leaves some out, mistakes, wrong options, debugging.
 - The app and the pictures are always tested on the same device, written in `TestDevice.swift` (1080x2400, 420 dots, Android API 37: the "Medium Phone" emulator). `test-salangane` finds it, starts it if needed and refuses another one; `--engine` takes any device. Changing it means looking at every picture again, then `--record`.
@@ -165,6 +179,9 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 - A second run on the same device, from another copy of the repository for example, waits for its turn and says so (`Turn`, a lock in `~/Library/Caches/Salangane`).
 - `Plugin/Tests/.build/times.txt` says when each program of the last run started and how long it took: read it first when the tests become slow.
 - `References` holds Android's pictures: they only fit that device. A picture is compared with iOS (places, then colors), and with its reference, almost without tolerance.
+- How two pictures are compared (`Picture.compared`): two dots per point; a flat color must be the same; on an edge or a letter, which each system smooths in its own way, half a point around is allowed. The share that differs is counted on what is drawn, not on the whole page: an empty background would hide a mistake. The limits (`limits`) are just above what is measured, and the same in light and dark.
+- `--record` runs every test too, unless `--pictures` is given with it.
+- When a test fails on Apple's side, the values it saw follow it, after "↳".
 - The Gradle side of the coverage is in `Plugin/Tests/coverage.gradle` (JaCoCo 0.8.15).
 - In the tests, Swift's main queue is not the main thread: an observed change arrives after `await stage.settle()`.
 

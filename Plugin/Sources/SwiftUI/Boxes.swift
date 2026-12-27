@@ -31,7 +31,9 @@ public struct HorizontalAlignment: Equatable, Sendable { let id: Int
     var part: CGFloat { CGFloat(id) / 2 } }
 public struct VerticalAlignment: Equatable, Sendable { let id: Int
     public static let top = Self(id: 0), center = Self(id: 1), bottom = Self(id: 2), firstTextBaseline = Self(id: 3), lastTextBaseline = Self(id: 4)
-    var part: CGFloat { id < 3 ? CGFloat(id) / 2 : 1 } }
+    /// The middle of the capitals of the first line, on which Apple centers the icon of a label.
+    static let capitals = Self(id: 5)
+    var part: CGFloat { id < 3 ? CGFloat(id) / 2 : self == .capitals ? 0.5 : 1 } }
 public struct Alignment: Equatable, Sendable {
     public var horizontal: HorizontalAlignment, vertical: VerticalAlignment
     public init(horizontal: HorizontalAlignment, vertical: VerticalAlignment) { (self.horizontal, self.vertical) = (horizontal, vertical) }
@@ -45,20 +47,45 @@ public struct Alignment: Equatable, Sendable {
     let box: Box, size: CGSize, proposal: ProposedViewSize
     public var width: CGFloat { size.width }
     public var height: CGFloat { size.height }
-    public subscript(_ guide: HorizontalAlignment) -> CGFloat { box.guides[guide.id].map { $0(self) } ?? size.width * guide.part }
-    public subscript(_ guide: VerticalAlignment) -> CGFloat { box.guides[10 + guide.id].map { $0(self) } ?? box.line(guide, size, proposal) }
+    public subscript(_ guide: HorizontalAlignment) -> CGFloat { self[explicit: guide] ?? size.width * guide.part }
+    public subscript(_ guide: VerticalAlignment) -> CGFloat { self[explicit: guide] ?? size.height * guide.part }
+    /// Only if a guide or a text says where it is.
+    public subscript(explicit guide: HorizontalAlignment) -> CGFloat? { box.guide(Guide(guide), size, proposal) }
+    public subscript(explicit guide: VerticalAlignment) -> CGFloat? { box.guide(Guide(guide), size, proposal) }
+}
+/// One of the lines views can be aligned on.
+struct Guide: Hashable {
+    private let id: Int
+    init(_ guide: HorizontalAlignment) { id = guide.id }
+    init(_ guide: VerticalAlignment) { id = 10 + guide.id }
+    var isAcross: Bool { id < 10 }
+    /// Texts have some of their own. The others only come from `alignmentGuide`.
+    var isText: Bool { id > 12 }
+    /// The one of several views: from the top, the first line of text; the last one from the bottom.
+    func merged(_ values: [CGFloat]) -> CGFloat? { self == Guide(.lastTextBaseline) ? values.max() : values.min() }
+}
+/// Views placed on a common line: what is before it, what is after, and where it crosses each of them.
+struct Lineup {
+    private(set) var before: CGFloat = 0, after: CGFloat = 0, each: [CGFloat] = []
+    /// `startsAtTheLine`: the line stays inside, even if all the views are on the same side of it.
+    init(_ views: [(at: CGFloat, whole: CGFloat)], startsAtTheLine: Bool) {
+        // Infinity times zero is not a number.
+        guard views.allSatisfy({ $0.whole < .infinity }) else { (after, each) = (.infinity, views.map { _ in 0 }); return }
+        each = views.map(\.at)
+        (before, after) = (each.max() ?? 0, views.map { $0.whole - $0.at }.max() ?? 0)
+        if startsAtTheLine { (before, after) = (max(before, 0), max(after, 0)) }
+    }
 }
 
 /// A place on the screen: it is measured, placed and drawn.
 @MainActor public class Box {
     /// The node cuts this link when it leaves (`Node.remove`): a box still held elsewhere, by a finger that is down, stays readable.
     final let node: Node
-    private var sizes: [(proposal: ProposedViewSize, size: CGSize)] = []
+    private var sizes: [(proposal: ProposedViewSize, size: CGSize)] = [], lines: [(guide: Guide, size: CGSize, proposal: ProposedViewSize, value: CGFloat?)] = []
     final var frame = CGRect.zero
     final var proposal = ProposedViewSize.unspecified
     final var isPlaced = false
     private var isStale = true
-    var guides: [Int: (ViewDimensions) -> CGFloat] = [:]
 
     required init(_ node: Node) { self.node = node }
     var env: EnvironmentValues { node.env }
@@ -71,13 +98,13 @@ public struct Alignment: Equatable, Sendable {
     var axis: Axis? { get { nil } set {} }
     func didUpdate() {}
 
-    final func forget() { sizes = []; isStale = true }
-    /// Redoes the measurements already requested. Returns false if one of them changed.
-    final func sizesHold() -> Bool {
-        let old = sizes
+    final func forget() { (sizes, lines) = ([], []); isStale = true }
+    /// Redoes the measurements already requested, guides included. Returns false if one of them changed.
+    final func measuresHold() -> Bool {
+        let old = (sizes: sizes, lines: lines)
         forget()
-        guard !old.isEmpty, isPresent else { return false }
-        return old.allSatisfy { size($0.proposal) == $0.size }
+        guard !old.sizes.isEmpty, isPresent else { return false }
+        return old.sizes.allSatisfy { size($0.proposal) == $0.size } && old.lines.allSatisfy { guide($0.guide, $0.size, $0.proposal) == $0.value }
     }
     final func size(_ proposal: ProposedViewSize) -> CGSize {
         for known in sizes where known.proposal == proposal { return known.size }
@@ -86,25 +113,34 @@ public struct Alignment: Equatable, Sendable {
         sizes.append((proposal, size))
         return size
     }
+    /// Where a guide is, from the top or the leading edge, once the box has this size. Nil when nothing says it: it is then where it always is, in the middle for example.
+    final func guide(_ guide: Guide, _ size: CGSize, _ proposal: ProposedViewSize) -> CGFloat? {
+        for known in lines where known.guide == guide && known.size == size && known.proposal == proposal { return known.value }
+        let value = measure(guide, size, proposal)
+        if lines.count > 11 { lines.removeFirst(4) }
+        lines.append((guide, size, proposal, value))
+        return value
+    }
     final func arrange(in rect: CGRect, _ proposal: ProposedViewSize) {
         guard isStale || rect != frame || proposal != self.proposal || !isPlaced else { return }
         (frame, self.proposal, isPlaced, isStale) = (rect, proposal, true, false)
         place(in: rect, proposal)
     }
-    /// Places a child at this size, in this rectangle.
-    final func put(_ box: Box, _ alignment: Alignment, in rect: CGRect, _ proposal: ProposedViewSize) {
-        let size = box.size(proposal), d = ViewDimensions(box: box, size: size, proposal: proposal)
-        let h = alignment.horizontal, v = alignment.vertical
-        let x = rect.minX + rect.width * h.part - (box.guides[h.id] == nil ? size.width * h.part : d[h])
-        let y = rect.minY + rect.height * (v.id > 2 ? 0.5 : v.part) - (v.id > 2 ? size.height / 2 : box.guides[10 + v.id] == nil ? size.height * v.part : d[v])
-        box.arrange(in: CGRect(x: x, y: y, width: size.width, height: size.height), proposal)
+    /// Places a child at its size, in this rectangle. `followsGuides`: what `alignmentGuide` says of the child moves it.
+    final func put(_ box: Box, _ alignment: Alignment, in rect: CGRect, _ proposal: ProposedViewSize, followsGuides: Bool = false) {
+        let size = box.size(proposal)
+        box.arrange(in: CGRect(origin: corner(box, alignment, in: rect, proposal, followsGuides: followsGuides), size: size), proposal)
+    }
+    /// Where `put` places it.
+    final func corner(_ box: Box, _ alignment: Alignment, in rect: CGRect, _ proposal: ProposedViewSize, followsGuides: Bool) -> CGPoint {
+        let size = box.size(proposal), d = ViewDimensions(box: box, size: size, proposal: proposal), h = alignment.horizontal, v = alignment.vertical
+        return CGPoint(x: rect.minX + rect.width * h.part - (followsGuides ? d[h] : size.width * h.part), y: rect.minY + rect.height * v.part - (followsGuides ? d[v] : size.height * v.part))
     }
 
     func measure(_ p: ProposedViewSize) -> CGSize { .zero }
     func place(in rect: CGRect, _ p: ProposedViewSize) {}
     func draw(_ r: Renderer) { for kid in kids { kid.draw(r) } }
-    /// Where the text baseline is, from the top.
-    func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat { size.height * guide.part }
+    func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? { nil }
     /// The deepest box under this point.
     func hit(_ p: CGPoint) -> Box? {
         for kid in kids.reversed() { if let hit = kid.hit(p) { return hit } }
@@ -145,13 +181,21 @@ public struct Alignment: Equatable, Sendable {
         if kids.count == 1 { return kids[0].size(p) }
         return kids.reduce(.zero) { let size = $1.size(p); return CGSize(width: max($0.width, size.width), height: max($0.height, size.height)) }
     }
-    final func putInner(_ rect: CGRect, _ p: ProposedViewSize, _ alignment: Alignment = .center) { for kid in kids { put(kid, alignment, in: rect, p) } }
+    /// The place of what it holds, once it has this one. With an alignment, the guides of the content count.
+    struct Room { let rect: CGRect, proposal: ProposedViewSize; var alignment: Alignment? }
+    func room(_ rect: CGRect, _ p: ProposedViewSize) -> Room { Room(rect: rect, proposal: p) }
     override func measure(_ p: ProposedViewSize) -> CGSize { innerSize(p) }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) { putInner(rect, p) }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
-        guard guide.id > 2, let inner else { return super.line(guide, size, p) }
-        let innerSize = inner.size(p)
-        return ViewDimensions(box: inner, size: innerSize, proposal: p)[guide] + (size.height - innerSize.height) / 2
+    override func place(in rect: CGRect, _ p: ProposedViewSize) {
+        let room = room(rect, p)
+        for kid in kids { put(kid, room.alignment ?? .center, in: room.rect, room.proposal, followsGuides: room.alignment != nil) }
+    }
+    /// The guides of what it holds are its own.
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? {
+        guard let inner else { return nil }
+        let room = room(CGRect(origin: .zero, size: size), p)
+        guard let value = inner.guide(guide, inner.size(room.proposal), room.proposal) else { return nil }
+        let corner = corner(inner, room.alignment ?? .center, in: room.rect, room.proposal, followsGuides: room.alignment != nil)
+        return value + (guide.isAcross ? corner.x : corner.y)
     }
 }
 
@@ -174,13 +218,8 @@ final class PaddingBox: Wrap {
         let size = innerSize(less(p))
         return CGSize(width: max(size.width + insets.leading + insets.trailing, 0), height: max(size.height + insets.top + insets.bottom, 0))
     }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) {
-        putInner(CGRect(x: rect.minX + insets.leading, y: rect.minY + insets.top, width: rect.width - insets.leading - insets.trailing, height: rect.height - insets.top - insets.bottom), less(p))
-    }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
-        guard guide.id > 2, let inner else { return size.height * guide.part }
-        let q = less(p)
-        return ViewDimensions(box: inner, size: inner.size(q), proposal: q)[guide] + insets.top
+    override func room(_ rect: CGRect, _ p: ProposedViewSize) -> Room {
+        Room(rect: CGRect(x: rect.minX + insets.leading, y: rect.minY + insets.top, width: rect.width - insets.leading - insets.trailing, height: rect.height - insets.top - insets.bottom), proposal: less(p))
     }
 }
 
@@ -192,12 +231,7 @@ final class FrameBox: Wrap {
         let size = innerSize(inner(p))
         return CGSize(width: max(width ?? size.width, 0), height: max(height ?? size.height, 0))
     }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) { putInner(rect, inner(p), alignment) }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
-        guard guide.id > 2, let inner = self.inner else { return size.height * guide.part }
-        let q = self.inner(p), s = inner.size(q), part = alignment.vertical.id > 2 ? 0.5 : alignment.vertical.part
-        return ViewDimensions(box: inner, size: s, proposal: q)[guide] + (size.height - s.height) * part
-    }
+    override func room(_ rect: CGRect, _ p: ProposedViewSize) -> Room { Room(rect: rect, proposal: inner(p), alignment: alignment) }
 }
 
 final class FlexFrameBox: Wrap {
@@ -219,13 +253,8 @@ final class FlexFrameBox: Wrap {
         let size = innerSize(inner(p))
         return CGSize(width: side(p.width, size.width, minWidth, idealWidth, maxWidth), height: side(p.height, size.height, minHeight, idealHeight, maxHeight))
     }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) {
-        putInner(rect, ProposedViewSize(width: p.width == nil && maxWidth == nil && minWidth == nil ? inner(p).width : rect.width, height: p.height == nil && maxHeight == nil && minHeight == nil ? inner(p).height : rect.height), alignment)
-    }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
-        guard guide.id > 2, let inner = self.inner else { return size.height * guide.part }
-        let q = self.inner(p), s = inner.size(q), part = alignment.vertical.id > 2 ? 0.5 : alignment.vertical.part
-        return ViewDimensions(box: inner, size: s, proposal: q)[guide] + (size.height - s.height) * part
+    override func room(_ rect: CGRect, _ p: ProposedViewSize) -> Room {
+        Room(rect: rect, proposal: ProposedViewSize(width: p.width == nil && maxWidth == nil && minWidth == nil ? inner(p).width : rect.width, height: p.height == nil && maxHeight == nil && minHeight == nil ? inner(p).height : rect.height), alignment: alignment)
     }
 }
 
@@ -233,8 +262,7 @@ final class FixedSizeBox: Wrap {
     var horizontal = true, vertical = true
     private func free(_ p: ProposedViewSize) -> ProposedViewSize { ProposedViewSize(width: horizontal ? nil : p.width, height: vertical ? nil : p.height) }
     override func measure(_ p: ProposedViewSize) -> CGSize { innerSize(free(p)) }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) { putInner(rect, free(p)) }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat { super.line(guide, size, free(p)) }
+    override func room(_ rect: CGRect, _ p: ProposedViewSize) -> Room { Room(rect: rect, proposal: free(p)) }
 }
 
 final class RatioBox: Wrap {
@@ -249,21 +277,33 @@ final class RatioBox: Wrap {
         }
     }
     override func measure(_ p: ProposedViewSize) -> CGSize { innerSize(inner(p)) }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) { putInner(rect, inner(p)) }
+    override func room(_ rect: CGRect, _ p: ProposedViewSize) -> Room { Room(rect: rect, proposal: inner(p)) }
 }
 
 final class PositionBox: Wrap {
     var point = CGPoint.zero
     override func measure(_ p: ProposedViewSize) -> CGSize { let size = innerSize(p); return CGSize(width: p.width ?? size.width, height: p.height ?? size.height) }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) {
-        for kid in kids { let size = kid.size(p); kid.arrange(in: CGRect(x: rect.minX + point.x - size.width / 2, y: rect.minY + point.y - size.height / 2, width: size.width, height: size.height), p) }
-    }
+    override func room(_ rect: CGRect, _ p: ProposedViewSize) -> Room { Room(rect: CGRect(x: rect.minX + point.x, y: rect.minY + point.y, width: 0, height: 0), proposal: p) }
 }
 
 final class PriorityBox: Wrap { var value = 0.0; override var priority: Double { value } }
 final class TagBox: Wrap { var value: AnyHashable?; override var tag: AnyHashable? { value } }
 final class AnchorBox: Wrap { var id: AnyHashable? }
-final class GuideBox: Wrap {}
+/// A sign next to a text, whose own line does not count.
+final class SignBox: Wrap { override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? { nil } }
+/// A control without a text: for Apple, its first line is its top, and its last one its bottom.
+final class ControlBox: Wrap {
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? { guide == Guide(.firstTextBaseline) ? 0 : guide == Guide(.lastTextBaseline) ? size.height : nil }
+}
+/// What `alignmentGuide` says of a view. Several of them, one after the other, are as many boxes.
+final class GuideBox: Wrap {
+    var guides: [Guide: (ViewDimensions) -> CGFloat] = [:]
+    /// What a guide reads, itself included, is as it was before.
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? {
+        guard let value = guides[guide], let inner = kids.first else { return super.measure(guide, size, p) }
+        return value(ViewDimensions(box: inner, size: size, proposal: p))
+    }
+}
 
 /// An offset, a scale, a rotation or an opacity: nothing moves around it.
 final class EffectBox: Wrap, Moving {
@@ -315,7 +355,12 @@ final class LayeredBox: Box {
     override func measure(_ p: ProposedViewSize) -> CGSize { main.reduce(.zero) { let s = $1.size(p); return CGSize(width: max($0.width, s.width), height: max($0.height, s.height)) } }
     override func place(in rect: CGRect, _ p: ProposedViewSize) {
         for box in main { put(box, .center, in: rect, p) }
-        for box in extra { put(box, alignment, in: rect, ProposedViewSize(rect.size)) }
+        // The guides of the view say where to put what is added to it. Several views are first centered on each other.
+        let extra = extra, whole = ProposedViewSize(rect.size), d = ViewDimensions(box: self, size: rect.size, proposal: p), h = alignment.horizontal, v = alignment.vertical
+        let line = CGRect(x: rect.minX + d[h], y: rect.minY + d[v], width: 0, height: 0)
+        guard extra.count > 1 else { extra.first.map { put($0, alignment, in: line, whole, followsGuides: true) }; return }
+        let group = extra.map { $0.size(whole) }.reduce(CGSize.zero) { CGSize(width: max($0.width, $1.width), height: max($0.height, $1.height)) }
+        for box in extra { put(box, .center, in: CGRect(x: line.minX - group.width * h.part, y: line.minY - group.height * v.part, width: group.width, height: group.height), whole) }
     }
     override func draw(_ r: Renderer) {
         if isBehind { extra.forEach { $0.draw(r) } }
@@ -326,10 +371,7 @@ final class LayeredBox: Box {
         for box in (isBehind ? extra + main : main + extra).reversed() { if let hit = box.hit(p) { return hit } }
         return nil
     }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
-        guard guide.id > 2, let box = main.first else { return size.height * guide.part }
-        return ViewDimensions(box: box, size: size, proposal: p)[guide]
-    }
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? { main.first?.guide(guide, size, p) }
 }
 
 /// A background shape, without a view of its own: by far the most common case.
@@ -379,10 +421,12 @@ extension Box {
 }
 final class SafeAreaBox: Wrap {
     var edges = Edge.Set.all
-    override func place(in rect: CGRect, _ p: ProposedViewSize) {
+    override func room(_ rect: CGRect, _ p: ProposedViewSize) -> Room {
         let full = extended(rect, edges)
-        putInner(full, full == rect ? p : ProposedViewSize(full.size))
+        return Room(rect: full, proposal: full == rect ? p : ProposedViewSize(full.size))
     }
+    /// Its content may be larger than itself: Apple keeps its guides inside.
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? { nil }
 }
 final class GeometryBox: Wrap {
     var onPlace: ((GeometryProxy) -> Void)?
@@ -408,7 +452,7 @@ final class StackBox: Box {
 
     /// What each view receives: the least flexible first, then the others share the rest.
     private func shares(_ kids: [Box], _ p: ProposedViewSize) -> [ProposedViewSize] {
-        for kid in kids where kid.isSpacer { kid.axis = direction }
+        for kid in kids { kid.axis = direction }
         let across = direction == .horizontal ? p.height : p.width
         guard let total = direction == .horizontal ? p.width : p.height else { return kids.map { _ in ask(nil, across) } }
         var left = total - zip(kids, kids.dropFirst()).reduce(0) { $0 + gap($1.0, $1.1) }
@@ -431,55 +475,62 @@ final class StackBox: Box {
         return result
     }
 
-    /// Where each view goes across the stack: `up` above the common line, `down` below it.
-    private func lines(_ kids: [Box], _ shares: [ProposedViewSize]) -> (up: CGFloat, down: CGFloat, each: [CGFloat]) {
-        var up: CGFloat = 0, down: CGFloat = 0, each: [CGFloat] = []
-        for (kid, share) in zip(kids, shares) {
+    /// Where each view goes across the stack. Alone, it is the stack.
+    private func lines(_ kids: [Box], _ shares: [ProposedViewSize]) -> Lineup {
+        Lineup(zip(kids, shares).map { kid, share in
             let size = kid.size(share), d = ViewDimensions(box: kid, size: size, proposal: share)
-            let whole = direction == .horizontal ? size.height : size.width
-            // Infinity times zero is not a number.
-            guard whole < .infinity else { down = .infinity; each.append(0); continue }
-            let at = direction == .horizontal ? d[alignment.vertical] : d[alignment.horizontal]
-            up = max(up, at); down = max(down, whole - at); each.append(at)
-        }
-        return (up, down, each)
+            return direction == .horizontal ? (d[alignment.vertical], size.height) : (d[alignment.horizontal], size.width)
+        }, startsAtTheLine: kids.count > 1)
     }
 
     override func measure(_ p: ProposedViewSize) -> CGSize {
         let kids = kids, shares = shares(kids, p), line = lines(kids, shares)
         let length = zip(kids, shares).reduce(0) { $0 + along($1.0.size($1.1)) } + zip(kids, kids.dropFirst()).reduce(0) { $0 + gap($1.0, $1.1) }
-        return direction == .horizontal ? CGSize(width: length, height: line.up + line.down) : CGSize(width: line.up + line.down, height: length)
+        return direction == .horizontal ? CGSize(width: length, height: line.before + line.after) : CGSize(width: line.before + line.after, height: length)
     }
     override func place(in rect: CGRect, _ p: ProposedViewSize) {
         let kids = kids, shares = shares(kids, p), line = lines(kids, shares)
         var at = direction == .horizontal ? rect.minX : rect.minY
         for (index, kid) in kids.enumerated() {
-            let size = kid.size(shares[index]), across = line.up - line.each[index]
+            let size = kid.size(shares[index]), across = line.before - line.each[index]
             kid.arrange(in: direction == .horizontal ? CGRect(x: at, y: rect.minY + across, width: size.width, height: size.height) : CGRect(x: rect.minX + across, y: at, width: size.width, height: size.height), shares[index])
             at += along(size) + (index + 1 < kids.count ? gap(kid, kids[index + 1]) : 0)
         }
     }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
+    /// With several views, only the lines of texts are left.
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? {
         let kids = kids
-        guard guide.id > 2, !kids.isEmpty else { return size.height * guide.part }
-        let shares = shares(kids, p)
-        if direction == .horizontal {
-            let line = lines(kids, shares)
-            if alignment.vertical == guide { return line.up }
-            let index = kids.firstIndex { !$0.isSpacer } ?? 0
-            return line.up - line.each[index] + ViewDimensions(box: kids[index], size: kids[index].size(shares[index]), proposal: shares[index])[guide]
+        guard guide.isText || kids.count == 1 else { return nil }
+        let shares = shares(kids, p), line = lines(kids, shares)
+        var values: [CGFloat] = [], top: CGFloat = 0
+        for (index, kid) in kids.enumerated() {
+            let size = kid.size(shares[index])
+            if let value = kid.guide(guide, size, shares[index]) { values.append(value + (kids.count == 1 ? 0 : direction == .horizontal ? line.before - line.each[index] : top)) }
+            top += size.height + (index + 1 < kids.count ? gap(kid, kids[index + 1]) : 0)
         }
-        let index = guide == .firstTextBaseline ? 0 : kids.count - 1
-        let before = (0..<index).reduce(CGFloat(0)) { $0 + kids[$1].size(shares[$1]).height + gap(kids[$1], kids[$1 + 1]) }
-        return before + ViewDimensions(box: kids[index], size: kids[index].size(shares[index]), proposal: shares[index])[guide]
+        return guide.merged(values)
     }
 }
 
 final class ZStackBox: Box {
     var alignment = Alignment.center
     override var isPresent: Bool { !kids.isEmpty }
-    override func measure(_ p: ProposedViewSize) -> CGSize { kids.reduce(.zero) { let s = $1.size(p); return CGSize(width: max($0.width, s.width), height: max($0.height, s.height)) } }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) { for kid in kids { put(kid, alignment, in: rect, p) } }
+    /// Its views share a line in both directions: guides can push them apart, and make it larger than each of them.
+    private func lines(_ kids: [Box], _ p: ProposedViewSize) -> (across: Lineup, down: Lineup) {
+        let all = kids.map { ViewDimensions(box: $0, size: $0.size(p), proposal: p) }
+        return (Lineup(all.map { ($0[alignment.horizontal], $0.width) }, startsAtTheLine: false), Lineup(all.map { ($0[alignment.vertical], $0.height) }, startsAtTheLine: false))
+    }
+    override func measure(_ p: ProposedViewSize) -> CGSize { let (across, down) = lines(kids, p); return CGSize(width: across.before + across.after, height: down.before + down.after) }
+    override func place(in rect: CGRect, _ p: ProposedViewSize) {
+        let kids = kids, (across, down) = lines(kids, p)
+        for (index, kid) in kids.enumerated() { kid.arrange(in: CGRect(origin: CGPoint(x: rect.minX + across.before - across.each[index], y: rect.minY + down.before - down.each[index]), size: kid.size(p)), p) }
+    }
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? {
+        let kids = kids
+        guard guide.isText || kids.count == 1 else { return nil }
+        let down = guide.isText ? lines(kids, p).down : nil
+        return guide.merged(kids.enumerated().compactMap { index, kid in kid.guide(guide, kid.size(p), p).map { $0 + (down.map { $0.before - $0.each[index] } ?? 0) } })
+    }
 }
 
 final class SpacerBox: Box {
@@ -513,10 +564,7 @@ final class FitBox: Box {
     override func draw(_ r: Renderer) { shown?.draw(r) }
     override func hit(_ p: CGPoint) -> Box? { shown?.hit(p) }
     override var priority: Double { kids.first?.priority ?? 0 }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
-        guard guide.id > 2, let box = choice(p) else { return size.height * guide.part }
-        return ViewDimensions(box: box, size: size, proposal: p)[guide]
-    }
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? { choice(p)?.guide(guide, size, p) }
 }
 
 // MARK: Custom layouts
@@ -531,18 +579,28 @@ final class FitBox: Box {
 extension Layout where Cache == Void { public func makeCache(subviews: Subviews) {} }
 @MainActor public struct LayoutSubview {
     let box: Box
+    /// To know where it would go, without placing it.
+    var note: ((CGRect, ProposedViewSize) -> Void)?
     public func sizeThatFits(_ p: ProposedViewSize) -> CGSize { box.size(p) }
     public func dimensions(in p: ProposedViewSize) -> ViewDimensions { ViewDimensions(box: box, size: box.size(p), proposal: p) }
     public func place(at point: CGPoint, anchor: UnitPoint = .topLeading, proposal: ProposedViewSize) {
         let size = box.size(proposal)
-        box.arrange(in: CGRect(x: point.x - size.width * anchor.x, y: point.y - size.height * anchor.y, width: size.width, height: size.height), proposal)
+        let rect = CGRect(x: point.x - size.width * anchor.x, y: point.y - size.height * anchor.y, width: size.width, height: size.height)
+        if let note { note(rect, proposal) } else { box.arrange(in: rect, proposal) }
     }
 }
 public typealias LayoutSubviews = [LayoutSubview]
 final class CustomBox: Box {
     var sizer: ((ProposedViewSize, LayoutSubviews) -> CGSize)?, placer: ((CGRect, ProposedViewSize, LayoutSubviews) -> Void)?
-    override func measure(_ p: ProposedViewSize) -> CGSize { sizer?(p, kids.map(LayoutSubview.init)) ?? .zero }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) { placer?(rect, p, kids.map(LayoutSubview.init)) }
+    override func measure(_ p: ProposedViewSize) -> CGSize { sizer?(p, kids.map { LayoutSubview(box: $0) }) ?? .zero }
+    override func place(in rect: CGRect, _ p: ProposedViewSize) { placer?(rect, p, kids.map { LayoutSubview(box: $0) }) }
+    /// Only its own code knows where its texts go.
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? {
+        guard guide.isText else { return nil }
+        var values: [CGFloat] = []
+        placer?(CGRect(origin: .zero, size: size), p, kids.map { kid in LayoutSubview(box: kid) { rect, proposal in if let value = kid.guide(guide, rect.size, proposal) { values.append(value + rect.minY) } } })
+        return guide.merged(values)
+    }
 }
 /// A node with a box, with a single content.
 struct Holder<Content: View, B: Box>: Primitive {
@@ -635,25 +693,41 @@ final class GridBox: Box {
         let (widths, heights) = solve(p)
         return CGSize(width: widths.reduce(0, +) + horizontal * CGFloat(max(widths.count - 1, 0)), height: heights.reduce(0, +) + vertical * CGFloat(max(heights.count - 1, 0)))
     }
-    override func place(in rect: CGRect, _ p: ProposedViewSize) {
+    /// Each cell, the room it has, and what it is offered.
+    private func cells(in rect: CGRect, _ p: ProposedViewSize) -> [(box: Box, alignment: Alignment, room: CGRect, proposal: ProposedViewSize)] {
         let (widths, heights) = solve(p)
-        var y = rect.minY
+        var y = rect.minY, result: [(box: Box, alignment: Alignment, room: CGRect, proposal: ProposedViewSize)] = []
         for (index, kid) in kids.enumerated() {
             var x = rect.minX
-            let row = CGRect(x: rect.minX, y: y, width: rect.width, height: heights[index])
-            if let box = kid as? RowBox {
-                box.arrange(in: row, p)
-                let cells = box.kids, lines = cells.enumerated().map { ViewDimensions(box: $1, size: $1.size(ProposedViewSize(width: widths[$0], height: nil)), proposal: ProposedViewSize(width: widths[$0], height: nil))[.firstTextBaseline] }
-                for (column, cell) in cells.enumerated() {
-                    let ask = ProposedViewSize(width: widths[column], height: (box.alignment ?? alignment.vertical).id > 2 ? nil : heights[index]), area = CGRect(x: x, y: y, width: widths[column], height: heights[index])
-                    if (box.alignment ?? alignment.vertical).id > 2 {
-                        put(cell, Alignment(horizontal: alignment.horizontal, vertical: .top), in: area.offsetBy(dx: 0, dy: (lines.max() ?? 0) - lines[column]), ask)
-                    } else { put(cell, Alignment(horizontal: alignment.horizontal, vertical: box.alignment ?? alignment.vertical), in: area, ask) }
+            let height = heights[index]
+            if let row = kid as? RowBox {
+                let kids = row.kids, down = row.alignment ?? alignment.vertical, isText = Guide(down).isText
+                func offer(_ column: Int) -> ProposedViewSize { ProposedViewSize(width: widths[column], height: isText ? nil : height) }
+                // On a line of text, the cell that goes the lowest ends with the row. The bottom of the room is that line.
+                let line = !isText ? height : height - Lineup(kids.enumerated().map { index, cell in
+                    let d = ViewDimensions(box: cell, size: cell.size(offer(index)), proposal: offer(index))
+                    return (d[down], d.height)
+                }, startsAtTheLine: false).after
+                for (column, cell) in kids.enumerated() {
+                    result.append((cell, Alignment(horizontal: alignment.horizontal, vertical: down), CGRect(x: x, y: y, width: widths[column], height: line), offer(column)))
                     x += widths[column] + horizontal
                 }
-            } else { put(kid, alignment, in: row, ProposedViewSize(width: rect.width, height: heights[index])) }
-            y += heights[index] + vertical
+            } else { result.append((kid, alignment, CGRect(x: x, y: y, width: rect.width, height: height), ProposedViewSize(width: rect.width, height: height))) }
+            y += height + vertical
         }
+        return result
+    }
+    override func place(in rect: CGRect, _ p: ProposedViewSize) {
+        let heights = solve(p).heights
+        var y = rect.minY
+        for (kid, height) in zip(kids, heights) { if kid is RowBox { kid.arrange(in: CGRect(x: rect.minX, y: y, width: rect.width, height: height), p) }; y += height + vertical }
+        for cell in cells(in: rect, p) { put(cell.box, cell.alignment, in: cell.room, cell.proposal, followsGuides: true) }
+    }
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? {
+        guard guide.isText else { return nil }
+        return guide.merged(cells(in: CGRect(origin: .zero, size: size), p).compactMap { cell in
+            cell.box.guide(guide, cell.box.size(cell.proposal), cell.proposal).map { $0 + corner(cell.box, cell.alignment, in: cell.room, cell.proposal, followsGuides: true).y }
+        })
     }
 }
 public struct Grid<Content: View>: Primitive {

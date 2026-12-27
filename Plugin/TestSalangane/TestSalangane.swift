@@ -280,7 +280,8 @@ struct Apple: Side {
     func run() throws -> (text: String, passed: Bool) {
         let result = try start(URL(filePath: "/usr/bin/xcodebuild"), ["test", "-scheme", "SalanganeTests-Package", "-destination", "platform=iOS Simulator,id=\(simulator)", "-derivedDataPath", ".build/apple"], in: tests, forXcode: true)
         let lines = result.text.split(separator: "\n").map(String.init)
-        var text = lines.filter { ($0.contains("recorded an issue") || $0.contains(" error: ") || $0.contains("Test run with")) && !$0.hasPrefix(" ") }
+        // With each failure, the words of the test: "↳ …". What Swift adds about each part of the condition has an arrow.
+        var text = lines.filter { $0.hasPrefix("↳") && !$0.contains("→") && !$0.contains("Library Version") && !$0.contains("Target Platform") || ($0.contains("recorded an issue") || $0.contains(" error: ") || $0.contains("Test run with")) && !$0.hasPrefix(" ") }
         if text.isEmpty { text = Array(lines.suffix(8)) }
         return (text.joined(separator: "\n"), result.status == 0)
     }

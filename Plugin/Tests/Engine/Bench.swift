@@ -115,10 +115,12 @@ struct Drawing {
     enum Kind { case fill(Int32), gradient, stroke(Int32, width: Float), text(Int32, x: CGFloat, y: CGFloat), image(Int32, tint: Tint) }
     enum Tint: Equatable { case none, color(Int32), gradient }
     let kind: Kind, bounds: CGRect, opacity: Float, clip: CGRect?
+    /// In a layer whose colors are mixed without the page.
+    var isApart = false
 
     @MainActor static func read(_ words: [Int32], sourceLocation: SourceLocation = #_sourceLocation) -> [Drawing] {
         var at = 0, result: [Drawing] = []
-        struct State { var matrix = CGAffineTransform.identity, clip: CGRect?, opacity: Float = 1 }
+        struct State { var matrix = CGAffineTransform.identity, clip: CGRect?, opacity: Float = 1, isApart = false }
         var state = State(), saved: [State] = []
         func int() -> Int32 { guard at < words.count else { return -99 }; defer { at += 1 }; return words[at] }
         func number() -> CGFloat { CGFloat(Float(bitPattern: UInt32(bitPattern: int()))) }
@@ -147,13 +149,15 @@ struct Drawing {
             return nil
         }
         while at < words.count {
+            let count = result.count
+            defer { if result.count > count { result[count].isApart = state.isApart } }
             switch int() {
             case 1: saved.append(state)
             case 2: if let old = saved.popLast() { state = old } else { Issue.record("restore without save", sourceLocation: sourceLocation) }
             case 3: let v = (0..<6).map { _ in number() }; state.matrix = CGAffineTransform(a: v[0], b: v[1], c: v[2], d: v[3], tx: v[4], ty: v[5]).concatenating(state.matrix)
             case 4: let inverse = int() == 1, r = path().applying(state.matrix); if !inverse { state.clip = state.clip?.intersection(r) ?? r }
             // Like `saveLayer`: a restore closes it.
-            case 5: saved.append(state); state.opacity *= Float(number()); _ = int()
+            case 5: saved.append(state); state.opacity *= Float(number()); if int() == 2 { state.isApart = true }
             case 6: let color = paint(); _ = number(); _ = int(); result.append(Drawing(kind: color.map(Kind.fill) ?? .gradient, bounds: path().applying(state.matrix), opacity: state.opacity, clip: state.clip))
             case 7:
                 let color = paint(); _ = number()
@@ -173,7 +177,7 @@ struct Drawing {
         }
         // Kotlin receives 32-bit numbers: their last digits mean nothing.
         func round(_ v: CGFloat) -> CGFloat { (v * 100).rounded() / 100 }
-        result = result.map { Drawing(kind: $0.kind, bounds: $0.bounds.isNull ? .null : CGRect(x: round($0.bounds.minX), y: round($0.bounds.minY), width: round($0.bounds.width), height: round($0.bounds.height)), opacity: $0.opacity, clip: $0.clip) }
+        result = result.map { Drawing(kind: $0.kind, bounds: $0.bounds.isNull ? .null : CGRect(x: round($0.bounds.minX), y: round($0.bounds.minY), width: round($0.bounds.width), height: round($0.bounds.height)), opacity: $0.opacity, clip: $0.clip, isApart: $0.isApart) }
         #expect(saved.isEmpty, "a save is never restored", sourceLocation: sourceLocation)
         return result
     }

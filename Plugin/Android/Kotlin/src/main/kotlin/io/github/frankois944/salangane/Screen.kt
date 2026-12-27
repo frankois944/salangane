@@ -97,7 +97,7 @@ internal class Screen(context: Context, private val minimum: SizeF?) : FrameLayo
 
     // The text field
 
-    fun edit(text: String, prompt: String, x: Float, y: Float, width: Float, height: Float, size: Float, color: Int) {
+    fun edit(text: String, prompt: String, x: Float, y: Float, width: Float, height: Float, size: Float, color: Int, promptColor: Int) {
         val isNew = field == null
         val field = field ?: EditText(context).also {
             it.background = null
@@ -117,7 +117,7 @@ internal class Screen(context: Context, private val minimum: SizeF?) : FrameLayo
         field.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * scale)
         field.setTextColor(color)
         // Like the prompt Swift draws: Android's own color follows the device, not the theme of the page.
-        field.setHintTextColor(Color.argb(Color.alpha(color) * 45 / 100, Color.red(color), Color.green(color), Color.blue(color)))
+        field.setHintTextColor(promptColor)
         field.hint = prompt
         if (field.text.toString() != text) {
             isFilledBySwift = true

@@ -10,30 +10,31 @@ struct Pictures: Side {
     let records: Bool
     private static let id = "io.github.frankois944.salangane.example"
 
-    /// The biggest gap allowed with the iPhone, for each screen. `points`: for places, in points. `picture`: the part of the picture that may look different, in percent.
+    /// The biggest gap allowed with the iPhone, for each screen, in light and in dark mode. `points`: for places, in points. `picture`: the part of what is drawn that may look different, in percent.
     ///
-    /// These are today's differences, not goals: letters, symbols and the look of the controls are not Apple's. A better number should be written here.
-    private struct Limit { let name: String, points: Double, texts: Double, picture: Double, why: String }
+    /// Just above what is measured today, not goals: a better number should be written here.
+    private struct Limit {
+        let name: String, points: Double, picture: Double, why: String
+        /// Both themes of a screen must be as close to the iPhone.
+        var themes: [Limit] { [self, Limit(name: name + "-dark", points: points, picture: picture, why: why)] }
+    }
     private static let limits = [
-        Limit(name: "stacks", points: 1, texts: 1, picture: 1, why: "No letter: everything must be the same."),
-        Limit(name: "stacks-dark", points: 1, texts: 1, picture: 1, why: "No letter: everything must be the same."),
-        Limit(name: "shapes", points: 1, texts: 1, picture: 5, why: "Apple mixes the colors of a gradient in another way, and starts the dashes of a rounded rectangle somewhere else."),
-        Limit(name: "drawing", points: 1, texts: 1, picture: 1, why: "No letter: everything must be the same."),
-        Limit(name: "grid", points: 1, texts: 1, picture: 1, why: "No letter: everything must be the same."),
-        Limit(name: "images", points: 1, texts: 2, picture: 1, why: "The same files on both sides."),
-        Limit(name: "images-dark", points: 1, texts: 2, picture: 1, why: "The same files on both sides."),
-        Limit(name: "fonts", points: 2.1, texts: 6, picture: 2, why: "The same font on both sides, but Android counts the height of a line in whole points: the gap grows from one text to the next. The iPhone also counts the space where a line is cut."),
-        Limit(name: "scroll", points: 1, texts: 1, picture: 3.5, why: "The edges of the rows fall between two dots of the screen."),
-        Limit(name: "texts", points: 6, texts: 9.5, picture: 8, why: "Another font."),
-        Limit(name: "texts-dark", points: 6, texts: 9.5, picture: 8, why: "Another font."),
-        Limit(name: "buttons", points: 22, texts: 2, picture: 12, why: "Another font, other symbols, and buttons a little taller: the gap grows from one to the next."),
-        Limit(name: "controls", points: 20, texts: 2, picture: 5, why: "Another font, and controls of another height: the gap grows from one to the next."),
-        Limit(name: "form", points: 37, texts: 19, picture: 5, why: "In a form narrower than the page, the iPhone removes the margins."),
-        Limit(name: "shapes-dark", points: 1, texts: 1, picture: 5, why: "As in light mode."),
-        Limit(name: "buttons-dark", points: 22, texts: 2, picture: 12, why: "As in light mode; the background of a button is a little lighter on the iPhone."),
-        Limit(name: "controls-dark", points: 20, texts: 2, picture: 7.5, why: "The gaps of light mode, but gray on black is seen more than gray on white; a switch that is off is a little lighter on the iPhone."),
-        Limit(name: "form-dark", points: 37, texts: 19, picture: 5, why: "As in light mode."),
-    ]
+        Limit(name: "stacks", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
+        Limit(name: "shapes", points: 0.1, picture: 1, why: "The iPhone starts the dashes of a rounded rectangle somewhere else, and its rounded corners are a little softer."),
+        Limit(name: "drawing", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
+        Limit(name: "grid", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
+        Limit(name: "scroll", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
+        Limit(name: "images", points: 0.3, picture: 0.3, why: "The same files on both sides, but a VectorDrawable is a whole number of dots."),
+        Limit(name: "fonts", points: 0.4, picture: 1.5, why: "The same font on both sides: only the smoothing of the letters differs."),
+        Limit(name: "texts", points: 0.1, picture: 7, why: "The same font on both sides: only the smoothing of the letters differs, and there is nothing else on this screen."),
+        Limit(name: "buttons", points: 0.1, picture: 0.8, why: "The ends of the iPhone's capsules are a little softer than a half circle."),
+        Limit(name: "controls", points: 0.1, picture: 1.2, why: "As for the buttons; segments, and the value of a menu, keep the font of the system."),
+        Limit(name: "disabled", points: 0.1, picture: 0.8, why: "As for the controls."),
+        Limit(name: "form", points: 0.1, picture: 0.5, why: "The corners of the iPhone's cards are a little softer."),
+        Limit(name: "list", points: 0.1, picture: 0.8, why: "As for the form and the controls."),
+        Limit(name: "symbols", points: 2, picture: 18, why: "Redrawn: Apple's may not leave its devices. Same place, not quite the same shape."),
+        Limit(name: "system", points: 8, picture: 45, why: "Each system has its own font: other letters, more or less wide."),
+    ].flatMap(\.themes)
 
     private var folder: URL { root.appending(path: "Plugin/Tests/.build/gallery", directoryHint: .isDirectory) }
     private var references: URL { root.appending(path: "Plugin/Tests/References", directoryHint: .isDirectory) }
@@ -55,7 +56,7 @@ struct Pictures: Side {
                 guard let a = apple.places[name], let b = ours.places[name] else { problems.append("\(name) is only on one side"); continue }
                 let gap = zip(a, b).map { abs($0 - $1) }.max() ?? 0
                 worst = max(worst, gap)
-                if gap > (name.hasPrefix("text.") ? limit.texts : limit.points) { problems.append(String(format: "%@ is %.1f points away", name, gap)) }
+                if gap > limit.points { problems.append(String(format: "%@ is %.1f points away", name, gap)) }
                 places += "<tr><td>\(name)</td><td>\(a.map { String(format: "%.1f", $0) }.joined(separator: " "))</td><td>\(b.map { String(format: "%.1f", $0) }.joined(separator: " "))</td><td>\(String(format: "%.1f", gap))</td></tr>"
             }
             // Picture
@@ -68,7 +69,7 @@ struct Pictures: Side {
                 try FileManager.default.createDirectory(at: references, withIntermediateDirectories: true)
                 try ours.picture.write(to: reference)
             } else if let before = Picture(contentsOf: reference) {
-                let changed = before.compared(with: ours.picture).share
+                let changed = before.compared(with: ours.picture, isSameDevice: true).share
                 if changed > 0.1 { problems.append(String(format: "%.1f %% of Android's picture changed; if it is on purpose, --record", changed)) }
             } else { problems.append("no reference: --record") }
             lines += problems.map { "FAILED picture \(limit.name): \($0)" }
@@ -147,7 +148,7 @@ struct Pictures: Side {
                     if words.count == 6 { places[String(words[1])] = words[2...].compactMap { Double($0) } }
                 }
                 guard let canvas = places.removeValue(forKey: "canvas"), canvas.count == 4, let picture = Picture(contentsOf: file, canvas: CGRect(x: canvas[0], y: canvas[1], width: canvas[2], height: canvas[3])) else { continue }
-                if let last, last.compared(with: picture).share == 0 {
+                if last == picture {
                     for (name, place) in places { places[name] = [place[0] - canvas[0], place[1] - canvas[1], place[2], place[3]] }
                     shots[limit.name] = Shot(picture: picture, places: places)
                     try picture.write(to: folder.appending(path: "\(limit.name)-\(side).png"))
@@ -163,9 +164,9 @@ struct Pictures: Side {
     }
 }
 
-/// A picture of 320 × 480 points, one dot per point: finer details are only the smoothing of the edges, which each system does in its own way.
-struct Picture: Sendable {
-    static let width = 320, height = 480
+/// A picture of 320 × 480 points, two dots per point: finer details are only the smoothing of the edges, which each system does in its own way.
+struct Picture: Sendable, Equatable {
+    static let width = 640, height = 960
     /// Red, green, blue, unused.
     private var dots: [UInt8]
 
@@ -179,7 +180,8 @@ struct Picture: Sendable {
         if let canvas {
             // The canvas is centered in the page: its place says how wide the screen is.
             let scale = Double(image.width) / (canvas.minX * 2 + canvas.width)
-            guard let part = image.cropping(to: CGRect(x: canvas.minX * scale, y: canvas.minY * scale, width: canvas.width * scale, height: canvas.height * scale)) else { return nil }
+            // On whole dots: a hair too far, and the picture would gain a line of what is around it.
+            guard let part = image.cropping(to: CGRect(x: (canvas.minX * scale).rounded(), y: (canvas.minY * scale).rounded(), width: (canvas.width * scale).rounded(), height: (canvas.height * scale).rounded())) else { return nil }
             image = part
         }
         var dots = [UInt8](repeating: 0, count: Self.width * Self.height * 4)
@@ -200,25 +202,46 @@ struct Picture: Sendable {
         guard CGImageDestinationFinalize(output) else { throw Failure("\(file.path) cannot be written") }
     }
 
-    /// The part of the picture that looks different, in percent, and a picture of it: the darker, the more different.
+    /// The part of what is drawn that looks different, in percent, and a picture of it: the darker, the more different. An empty background does not count, otherwise a small mistake on a large page would hide in it.
     ///
-    /// A dot counts if nothing close to it, one point around, has its color on the other side: an edge half a point away is not seen.
-    func compared(with other: Picture) -> (share: Double, difference: Picture) {
-        var result = self, count = 0
-        func gap(_ a: [UInt8], _ i: Int, _ b: [UInt8], _ j: Int) -> Int { max(abs(Int(a[i]) - Int(b[j])), abs(Int(a[i + 1]) - Int(b[j + 1])), abs(Int(a[i + 2]) - Int(b[j + 2]))) }
-        for y in 0..<Self.height { for x in 0..<Self.width {
-            let here = (y * Self.width + x) * 4
-            var ours = 255, theirs = 255
-            for v in max(y - 1, 0)...min(y + 1, Self.height - 1) { for u in max(x - 1, 0)...min(x + 1, Self.width - 1) {
-                let near = (v * Self.width + u) * 4
-                ours = min(ours, gap(dots, here, other.dots, near))
-                theirs = min(theirs, gap(other.dots, here, dots, near))
+    /// Where the color is the same all around, on both sides, it must be the same color. On an edge or a letter, which each system smooths in its own way, a dot counts if nothing close to it, half a point around, has its color on the other side.
+    ///
+    /// `isSameDevice`: it smooths its edges in the same way every time, so they must be the same too.
+    func compared(with other: Picture, isSameDevice: Bool = false) -> (share: Double, difference: Picture) {
+        var result = self, count = 0, drawn = 0
+        let empty = background
+        // Straight in the memory: this code runs without the optimizer, on millions of dots.
+        dots.withUnsafeBufferPointer { a in other.dots.withUnsafeBufferPointer { b in empty.withUnsafeBufferPointer { empty in result.dots.withUnsafeMutableBufferPointer { result in
+            func gap(_ a: UnsafeBufferPointer<UInt8>, _ i: Int, _ b: UnsafeBufferPointer<UInt8>, _ j: Int) -> Int { max(abs(Int(a[i]) - Int(b[j])), abs(Int(a[i + 1]) - Int(b[j + 1])), abs(Int(a[i + 2]) - Int(b[j + 2]))) }
+            for y in 0..<Self.height { for x in 0..<Self.width {
+                let here = (y * Self.width + x) * 4, straight = gap(a, here, b, here)
+                if max(gap(a, here, empty, 0), gap(b, here, empty, 0)) > Self.flat { drawn += 1 }
+                var worst = straight, limit = Self.flat
+                // The same color needs no look around.
+                if straight > 0, !isSameDevice {
+                    var ours = 255, theirs = 255, change = 0
+                    for v in max(y - 1, 0)...min(y + 1, Self.height - 1) { for u in max(x - 1, 0)...min(x + 1, Self.width - 1) {
+                        let near = (v * Self.width + u) * 4
+                        ours = min(ours, gap(a, here, b, near))
+                        theirs = min(theirs, gap(b, here, a, near))
+                        change = max(change, gap(a, here, a, near), gap(b, here, b, near))
+                    } }
+                    if change > Self.flat { (worst, limit) = (max(ours, theirs), Self.edge) }
+                }
+                if worst > limit { count += 1 }
+                for part in 0..<3 { result[here + part] = UInt8(255 - worst) }
             } }
-            let worst = max(ours, theirs)
-            if worst > 32 { count += 1 }
-            for part in 0..<3 { result.dots[here + part] = UInt8(255 - worst) }
-        } }
-        return (100 * Double(count) / Double(Self.width * Self.height), result)
+        } } } }
+        return (100 * Double(count) / Double(max(drawn, 1)), result)
+    }
+    /// A difference of color nobody sees, out of 255, and the one that smoothing alone can make on an edge. With these, a screen moved by one point is 3 to 40 % different.
+    private static let flat = 6, edge = 64
+    /// The most common color.
+    private var background: [UInt8] {
+        var counts: [UInt32: Int] = [:]
+        for at in stride(from: 0, to: dots.count, by: 4) { counts[UInt32(dots[at]) << 16 | UInt32(dots[at + 1]) << 8 | UInt32(dots[at + 2]), default: 0] += 1 }
+        let color = counts.max { $0.value < $1.value }?.key ?? 0
+        return [UInt8(color >> 16 & 255), UInt8(color >> 8 & 255), UInt8(color & 255)]
     }
 }
 

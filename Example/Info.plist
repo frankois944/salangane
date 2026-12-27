@@ -6,6 +6,8 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>DancingScript.ttf</string>
+		<string>SalanganeTest-Regular.ttf</string>
+		<string>SalanganeTest-Bold.ttf</string>
 	</array>
 	<key>ATSApplicationFontsPath</key>
 	<string>.</string>

@@ -34,21 +34,34 @@ public struct Image: Primitive, Equatable, Sendable {
     }
 }
 
+/// It takes the place Apple gives it, and our drawing covers what Apple's covers.
 final class SymbolBox: Box {
     var name = "", isResizable = false
-    private var font: Font { env.font ?? .body }
-    private var side: CGFloat { (font.size * (font.isScaled ? env.textScale : 1) * 1.22).rounded() }
-    override func measure(_ p: ProposedViewSize) -> CGSize { isResizable ? p.replacingUnspecifiedDimensions(by: CGSize(width: side, height: side)) : CGSize(width: side, height: side) }
-    override func draw(_ r: Renderer) {
-        let side = min(frame.width, frame.height), rect = CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side)
-        let paint = (env.foreground?.style ?? Color.primary)._paint(env, rect).paint
-        r.save()
-        r.matrix(CGAffineTransform(a: side / 24, d: side / 24, tx: rect.minX, ty: rect.minY))
-        for part in Symbols.parts(name) { if let width = part.width { r.stroke(part.path, paint, StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)) } else { r.fill(part.path, paint, evenOdd: true) } }
-        r.restore()
+    private var share: CGFloat { let font = env.font ?? .body; return font.size * (font.isScaled ? env.textScale : 1) / 100 }
+    /// To the dots of an iPhone, as Apple rounds nearly all of them.
+    private var side: CGSize { let size = Symbols.size(name); return CGSize(width: ((size.width * share + 0.15) * 3).rounded() / 3, height: baseline + (((size.height - size.baseline) * share - 0.25) * 3).rounded(.up) / 3) }
+    private var baseline: CGFloat { ((Symbols.size(name).baseline * share - 0.15) * 3).rounded(.up) / 3 }
+    /// The strokes follow the weight of the text; the filled parts have only one.
+    private var boldness: CGFloat { let weight = CGFloat((env.font ?? .body).weightNumber); return weight == 0 ? 1 : 1 + (weight - 400) / 570 }
+    override func measure(_ p: ProposedViewSize) -> CGSize {
+        let ink = Symbols.size(name).ink
+        return isResizable ? p.replacingUnspecifiedDimensions(by: CGSize(width: ink.width * share, height: ink.height * share)) : side
     }
-    /// A symbol sits on the baseline of the neighboring text, slightly below.
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat { guide.id > 2 ? size.height * 0.8 : size.height * guide.part }
+    override func draw(_ r: Renderer) {
+        let size = Symbols.size(name), from = Symbols.extent(name)
+        // Resizable, it fills all its place, without margins.
+        let to = isResizable ? frame : CGRect(x: frame.midX + (size.ink.minX - size.width / 2) * share, y: frame.minY + baseline + (size.ink.minY - size.baseline) * share, width: size.ink.width * share, height: size.ink.height * share)
+        guard to.width > 0, to.height > 0 else { return }
+        let a = to.width / from.width, d = to.height / from.height, fit = CGAffineTransform(a: a, d: d, tx: to.minX - from.minX * a, ty: to.minY - from.minY * d)
+        let paint = (env.foreground?.style ?? Color.primary)._paint(env, frame).paint
+        for part in Symbols.parts(name) {
+            let path = part.path.applying(fit)
+            if let width = part.width { r.stroke(path, paint, StrokeStyle(lineWidth: width * min(a, d) * boldness, lineCap: .round, lineJoin: .round)) } else { r.fill(path, paint, evenOdd: true) }
+        }
+    }
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? {
+        guide.isText && !isResizable ? baseline - (guide == Guide(.capitals) ? Font.middle(100 * share) : 0) : nil
+    }
     override func hit(_ p: CGPoint) -> Box? { frame.contains(p) ? self : nil }
 }
 
@@ -64,7 +77,5 @@ final class ImageBox: Box {
         let isTemplate = mode.map { $0 == .template } ?? found.isTemplate
         r.image(found.id, frame, isTemplate ? (env.foreground?.style ?? Color.primary)._paint(env, frame).paint : nil)
     }
-    /// It stands on the baseline of the neighboring text.
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat { guide.id > 2 ? size.height : size.height * guide.part }
     override func hit(_ p: CGPoint) -> Box? { frame.contains(p) ? self : nil }
 }

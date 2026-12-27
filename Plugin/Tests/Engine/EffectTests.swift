@@ -114,7 +114,20 @@ import Testing
         #expect(Bench { ScrollView { Color.red.frame(height: 50) }.contentMargins(.horizontal, 30, for: .scrollContent) }.shapes(.red) == [CGRect(x: 30, y: 0, width: 340, height: 50)])
     }
     @Test func multiplied() { #expect(Bench { Color.red.blendMode(.multiply) }.shapes(.red).count == 1) }
-    @Test func dividerIsAThinLine() { #expect(Bench { VStack { Divider() } }.drawings.last!.bounds.size == CGSize(width: 400, height: 1)) }
+    /// A canvas mixes its own colors, then goes on the page; a view is mixed with the page.
+    @Test func mixedInACanvas() {
+        func isApart(_ bench: Bench) -> Bool? { bench.drawings.last?.isApart }
+        func canvas(_ mode: BlendMode) -> some View { Canvas { pen, size in pen.blendMode = mode; pen.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.red)) } }
+        #expect(isApart(Bench { canvas(.multiply) }) == true && isApart(Bench { canvas(.normal) }) == false)
+        #expect(isApart(Bench { Color.red.blendMode(.multiply) }) == false)
+        #expect(isApart(Bench { ZStack { canvas(.multiply); Color.blue } }) == false)
+    }
+    @Test func dividerIsAThinLine() {
+        let line = Bench { VStack { Divider() } }.shapes(.divider)[0], upright = Bench { HStack { Divider() } }.shapes(.divider)[0]
+        #expect(line.width == 400 && abs(line.height - 1.0 / 3) < 0.01)
+        #expect(upright.height == 800)
+        #expect(abs(upright.width - 1.0 / 3) < 0.01)
+    }
     @Test func images() {
         let bench = Bench { Image(systemName: "star.fill").resizable().scaledToFit().frame(width: 60, height: 90).foregroundStyle(.red) }
         #expect(bench.shapes(.red)[0].width <= 60 && bench.shapes(.red)[0].width > 40)

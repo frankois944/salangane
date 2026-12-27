@@ -19,5 +19,13 @@ import Testing
             #expect(abs(width - sample.width) < 0.5, "\(sample.name): \(width)")
         }
     }
+    @Test func eachLine() {
+        for sample in LineSamples.all {
+            var found: [CGFloat] = []
+            _ = Stage { LineSamples.Row(sample: sample) { found = [$0, $1, $2, $3] } }
+            let wanted = [sample.width ?? found.first ?? 0, sample.height, sample.first, sample.last]
+            #expect(found.count == 4 && zip(found, wanted).allSatisfy { abs($0 - $1) < 0.05 }, "\(sample.name): \(found), not \(wanted)")
+        }
+    }
 }
 #endif

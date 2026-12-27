@@ -94,6 +94,18 @@ import Testing
         r.layer(opacity: 0.5, multiplies: true); r.text(1, 2, 3, opacity: 1); r.restore(); r.restore()
         #expect(Drawing.read(r.words).count == 7 * 6 + 1)
     }
+    /// A limit also counts the lines written as such, in a text that needs no cut.
+    @Test func linesOfAText() {
+        func height(_ limit: Int?, _ space: CGFloat? = nil) -> CGFloat? {
+            var height: CGFloat?
+            // In a stack, a text is also measured without a limit to its width.
+            _ = Bench { HStack { Text(verbatim: "a\nb\nc").font(.system(size: 10)).lineLimit(limit).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }; Color.red }.frame(height: space) }
+            return height
+        }
+        #expect(height(nil) == 36 && height(3) == 36 && height(2) == 24 && height(1) == 12)
+        // As many as the height allows, and always one.
+        #expect(height(nil, 30) == 24 && height(1, 30) == 12 && height(nil, 5) == 12 && height(nil, 36) == 36)
+    }
     @Test func opacityIsMultiplied() {
         let bench = Bench { Color.red.frame(width: 10, height: 10).opacity(0.5).padding().opacity(0.5) }
         #expect(bench.drawings.last?.opacity == 0.25)

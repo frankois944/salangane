@@ -20,6 +20,10 @@ import Testing
         #expect(isZero(gap { letter("b").background(Color.red).overlay { Color.blue.opacity(0.1) } }))
         #expect(isZero(gap { Button {} label: { letter("b") }.buttonStyle(.plain) }))
     }
+    @Test func throughWhatIsNextToAText() {
+        #expect(isZero(gap { Label { letter("b") } icon: { Color.red.frame(width: 20, height: 20) } }))
+        #expect(isZero(gap { LabeledContent { Color.red.frame(width: 20, height: 20) } label: { letter("b") } }))
+    }
     @Test func throughStacks() {
         #expect(isZero(gap { VStack { letter("b"); Color.red.frame(width: 10, height: 50) } }))
         #expect(isZero(gap(.lastTextBaseline) { VStack { Color.red.frame(width: 10, height: 50); letter("b") } }))

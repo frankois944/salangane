@@ -199,7 +199,9 @@ final class ScrollBox: Box {
     private(set) var offset: CGFloat = 0
     private var length: CGFloat = 0, speed: CGFloat = 0, lastTime: TimeInterval?, goal: CGFloat?, shownUntil: TimeInterval = 0
     lazy var proxy = UIScrollView(self)
-    private var margins: EdgeInsets { env.contentMargins }
+    /// For the cards of a list, left and right.
+    var cardMargins: (CGFloat, CGFloat) = (0, 0)
+    private var margins: EdgeInsets { var margins = env.contentMargins; margins.leading += cardMargins.0; margins.trailing += cardMargins.1; return margins }
     private var isVertical: Bool { axis2 == .vertical }
     private var before: CGFloat { isVertical ? margins.top : margins.leading }
     private var after: CGFloat { isVertical ? margins.bottom : margins.trailing }

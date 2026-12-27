@@ -509,7 +509,7 @@ public struct EnvironmentValues: @unchecked Sendable {
     var contentMargins = EdgeInsets()
     var hidesScrollBars = false
     var isInMenu = false
-    var isInList = false
+    var isInList = false, isInForm = false
     var page: Page?
     var focus: Binding<Bool>?
     /// In an alert or a menu, a button also closes the window.

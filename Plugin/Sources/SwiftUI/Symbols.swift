@@ -6,7 +6,60 @@ import CoreGraphics
 @MainActor enum Symbols {
     /// A stroke of this width, or a filled surface without one.
     struct Part { let path: Path; let width: CGFloat? }
-    private static var known: [String: [Part]] = [:]
+    private static var known: [String: [Part]] = [:], extents: [String: CGRect] = [:]
+
+    /// Where Apple draws a symbol, in a font of 100 points: the place it takes, its baseline from the top, and its ink. Nothing of the drawing itself.
+    struct Size { let width, height, baseline: CGFloat; let ink: CGRect }
+    private static let sizes: [Substring: Size] = {
+        let text = """
+            arrow.clockwise 104 122.7 102 8.5 8.5 94.5 113.5|arrow.clockwise.circle.fill 117.3 117.3 93.7 8.5 8.5 108 108|arrow.counterclockwise 104 122.7 102 8.5 8.5 94.5 113.5|arrow.down 99 110 90 12.5 8.5 86.5 100.5|\
+            arrow.down.circle.fill 117.3 117.3 93.7 8.5 8.5 108 108|arrow.down.right 97 90.3 80.3 12.5 9 84.5 81|arrow.down.to.line 99 118.7 94.3 12.5 8.5 86.5 109.5|arrow.left 115.3 92 81.3 12.5 8.5 103 82.5|\
+            arrow.left.and.right.square 114.7 107.7 89 12.5 8.5 102.5 98.5|arrow.right 115.3 92 81.3 12.5 8.5 103 82.5|arrow.trianglehead.2.clockwise 117.3 138.7 104.7 8.5 9.5 108 128.5|\
+            arrow.up.arrow.down 140 113 91.7 12.5 9 128 103|arrow.up.right 97 90.3 80 12.5 8.5 84.5 80.5|arrow.uturn.backward 117 109 89.7 12.5 8.5 104.5 99.5|backward.end.fill 115 92.3 81.3 12.5 8.5 103 83|\
+            binoculars.fill 149.7 110.3 88.3 12.5 8.5 137 101|bolt.fill 96.7 130.7 101 13.5 10.5 82 119.5|cable.connector 57 129 100 12.5 31 44.5 120|calendar 122 107.7 89 12.5 8.5 110 98.5|\
+            character.textbox 145 107.7 89 12.5 8.5 132.5 98.5|chart.bar.fill 147.7 109 90 12.5 8.5 135 100|chart.xyaxis.line 129.7 108 88.7 12.5 8.5 117.5 99|checkmark 109 101.3 84.7 12.5 8.5 96.5 92|\
+            checkmark.circle.fill 117.3 117.3 93.7 8.5 8.5 108 108|checkmark.seal.fill 128.7 131.7 101.3 8.5 10 119.5 121|chevron.backward 73 102.7 86.7 6 8.5 53.5 93|chevron.down 109.7 65.3 66 12.5 8.5 97.5 56|\
+            chevron.left 73 102.7 86.7 6 8.5 53.5 93|chevron.right 73 102.7 86.7 18.5 8.5 66 93|chevron.up 109.7 65.3 70 12.5 8.5 97.5 56|chevron.up.chevron.down 89.7 112 91.3 12.5 8.5 77.5 102.5|\
+            circle 117.3 117.3 93.7 8.5 8.5 108 108|circle.dotted 117.3 116.7 93.3 8.5 8.5 108 107.5|circle.fill 117.3 117.3 93.7 8.5 8.5 108 108|crown.fill 150 113.3 95 12.5 8.5 137.5 104|ear 96 122 97.3 12.5 8.5 87.5 112.5|\
+            ear.fill 96 122 97.3 12.5 8.5 87.5 112.5|ear.trianglebadge.exclamationmark 96.3 130 97 12.5 8.5 96.5 114.5|ellipsis 109 36 53.3 8.5 8.5 99.5 27|equal 92.7 57 63.7 12.5 8.5 80.5 48|\
+            eraser.fill 118.7 117 93.7 11.5 9.5 107.5 105.5|exclamationmark.circle.fill 117.3 117.3 93.7 8.5 8.5 108 108|exclamationmark.triangle.fill 122.3 110.7 90.7 10 8.5 112.5 101.5|\
+            eye.fill 152.7 100.7 85.3 10 8.5 142.5 91.5|figure.run 107 125.7 98 12.5 8.5 94 115.5|figure.walk 94 132 100.7 12.5 8.5 81.5 120|flag.checkered 112.7 113.7 92 15.5 8.5 102 104.5|\
+            flag.fill 112.7 113.7 92 15.5 8.5 102 104.5|flame.fill 99 123.3 101.3 8.5 8.5 90 114|gamecontroller.fill 166 106.3 88.3 12.5 8.5 153.5 97|gearshape.fill 119.7 120 95.3 8.5 8.5 110.5 110.5|\
+            graduationcap.fill 156 135.7 91.7 12.5 8.5 143.5 126.5|hand.point.up.fill 94.7 117.3 93.7 8.5 8.5 85.5 108|hand.raised.fill 118.3 122.3 98 24 8.5 102 113|\
+            hand.raised.fingers.spread.fill 120.3 122.3 98 18.5 8.5 102 113|hand.tap.fill 111.7 128 106 8.5 8.5 102.5 116|hands.clap.fill 152.7 148 106.7 8.5 9 143 127.5|hare.fill 171.3 123 100 12.5 8.5 158.5 114|\
+            highlighter 126 122 96 12.5 9.5 113.5 112.5|hourglass 82 107.7 89 12.5 8.5 69.5 98|ipad.landscape 140 107.7 89 12.5 8.5 127.5 98.5|lightbulb.fill 90.3 131 102.3 12.5 8.5 78 122|\
+            list.bullet 123.3 89 79.7 12.5 8.5 111 80|lock.fill 94.3 113.7 93.3 13.5 8.5 80 104|magnifyingglass 118.3 114 92 11 8.5 106.5 105|medal.fill 118.3 128 99 12.5 8.5 105 118.5|metronome 122.3 110.7 90.7 10 8.5 112 101|\
+            metronome.fill 122.7 110.7 90.7 10 8.5 112 101.5|mic 100 122.3 99.7 15 8.5 85 113|mic.fill 100 121.7 99 15 8.5 85 112.5|mic.slash.fill 99.7 121.7 99 9 8.5 92 112.5|minus 105.3 26.3 48.3 12.5 8.5 93 17.5|\
+            music.note 84.3 116.7 92.7 12.5 9 72 107.5|music.note.list 124.7 116.7 92.7 12.5 9 113 107|music.quarternote.3 135.7 115 92.7 12.5 8.5 123.5 106|note.text 122 107.7 89 12.5 8.5 110 98.5|\
+            paintpalette.fill 135 115.7 93.7 8.5 8.5 126 106.5|pause.fill 84.3 98.7 84.7 12.5 8.5 72 89|pencil 100.3 96.3 83.3 11.5 9 89 86.5|pencil.and.scribble 153.7 110 82 9 9 142.5 96.5|pencil.tip 82 110 90 10 8.5 71.5 101|\
+            person.3.fill 209.3 112.3 88 12.5 8.5 196.5 96.5|person.fill 107 105.7 88 12.5 8.5 94.5 96.5|pianokeys 140 107.7 89 12.5 8.5 127.5 98.5|play.fill 87.3 99.7 85 12.5 8.5 85.5 90.5|plus 105.3 98.3 84.3 12.5 8.5 93 89|\
+            point.topleft.down.to.point.bottomright.curvepath.fill 110.7 123.3 96.7 12.5 8.5 98.5 114|questionmark 78 111 90.3 12.5 8.5 65.5 101.5|questionmark.circle.fill 117.3 117.3 93.7 8.5 8.5 108 108|\
+            questionmark.folder.fill 135.7 107.3 89.3 12.5 8.5 123.5 98|record.circle 117.3 117.3 93.7 8.5 8.5 108 108|scope 136.7 136.7 103.3 8.5 8.5 127 127|shuffle 137 106.3 88.3 12.5 8.5 124.5 97|\
+            slider.horizontal.3 123.3 100.3 85.3 12.5 8.5 111 91|sparkles 111 129 104.3 10 8.5 100.5 120|speaker.fill 100 104 87 15 8.5 73 94.5|speaker.slash.fill 100 122.7 93 5 14.5 96 106.5|\
+            speaker.wave.2.fill 139 104 87 15 8.5 124 94.5|speaker.wave.3.fill 161.7 113.3 92 15 9 146 103.5|square.and.arrow.up 111.3 134.7 111 12.5 16 99 126|star.fill 128.7 122 101.3 10 8.5 118.5 112|\
+            stop.fill 104.3 97.3 83.7 12.5 8.5 92 88|target 117.3 117.3 93.7 8.5 8.5 108 108|text.magnifyingglass 118.3 114 92 11 8.5 106.5 105|textformat 136.7 90 80.3 12.5 8.5 124.5 80.5|\
+            tortoise.fill 186 98.3 76 12.5 8.5 173.5 89|trash 109.3 126.7 103 7.5 8.5 102 117|trash.fill 109.3 126.7 103 7.5 8.5 102 117|trophy 120.3 124.7 97.3 12.5 8.5 108 115.5|trophy.fill 120.3 124.7 97.3 12.5 8.5 108 115.5|\
+            tuningfork 126 121 95.7 11 9 114 112|waveform 114.7 120 95.3 12.5 8.5 102.5 110.5|wifi.slash 132 120.7 103 11.5 15 120 106|xmark 102.3 96 83 12.5 9 90 86.5|xmark.circle.fill 117.3 117.3 93.7 8.5 8.5 108 108
+            """
+        return Dictionary(uniqueKeysWithValues: text.split(separator: "|").map { line in
+            let words = line.split(separator: " "), n = words.dropFirst().map { CGFloat(Double(String($0))!) }
+            return (words[0], Size(width: n[0], height: n[1], baseline: n[2], ink: CGRect(x: n[3], y: n[4], width: n[5] - n[3], height: n[6] - n[4])))
+        })
+    }()
+    static func size(_ name: String) -> Size { sizes[Substring(name)] ?? sizes["circle.dotted"]! }
+    /// What our own drawing covers, the width of its strokes included.
+    static func extent(_ name: String) -> CGRect {
+        if let extent = extents[name] { return extent }
+        var low = CGPoint(x: CGFloat.infinity, y: .infinity), high = CGPoint(x: -CGFloat.infinity, y: -.infinity)
+        for part in parts(name) {
+            let rect = part.path.boundingRect, side = (part.width ?? 0) / 2
+            low = CGPoint(x: min(low.x, rect.minX - side), y: min(low.y, rect.minY - side))
+            high = CGPoint(x: max(high.x, rect.maxX + side), y: max(high.y, rect.maxY + side))
+        }
+        let extent = CGRect(x: low.x, y: low.y, width: high.x - low.x, height: high.y - low.y)
+        extents[name] = extent
+        return extent
+    }
 
     static func parts(_ name: String) -> [Part] {
         if let parts = known[name] { return parts }
@@ -94,7 +147,7 @@ import CoreGraphics
         "textformat": "2.4:M2.5,18.5L7.5,5.5L12.5,18.5M4.3,14H10.7|2.2:M21,10.5V18.5M21,14.5a3.2,3.6 0 1 1 -6.4,0a3.2,3.6 0 1 1 6.4,0z",
         "trophy": "1.8:M7,4H17V10a5,5 0 0 1 -10,0zM7,6H4V7.5C4,9.6 5.3,11 7.3,11.3M17,6H20V7.5C20,9.6 18.7,11 16.7,11.3M12,15V20M8,20H16",
         "highlighter": "1.8:M9,14L17.5,4L21,7L12.5,17zM9,14L7,18.5L12.5,17M3,21H14", "calendar": "2:M4,6H20V20H4zM4,10.5H20M8,3.5V7M16,3.5V7",
-        "star.fill": star, "circle.fill": disc, "checkmark": "2.6:M4.5,12.5L10,18L20,6.5",
+        "star.fill": star, "circle.fill": disc, "checkmark": "1.8:M4.5,12.5L10,18L20,6.5",
         "checkmark.circle.fill": disc + "M10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z",
         "checkmark.seal.fill": "M23,12l-2.44,-2.79 0.34,-3.69 -3.61,-0.82 -1.89,-3.2L12,2.96 8.6,1.5 6.71,4.69 3.1,5.5l0.34,3.7L1,12l2.44,2.79 -0.34,3.7 3.61,0.82L8.6,22.5l3.4,-1.47 3.4,1.46 1.89,-3.19 3.61,-0.82 -0.34,-3.69L23,12zM10,17l-4,-4 1.41,-1.41L10,14.17l6.59,-6.59L18,9l-8,8z",
         "pianokeys": "M4,4h16c1.1,0 2,0.9 2,2v12c0,1.1 -0.9,2 -2,2H4c-1.1,0 -2,-0.9 -2,-2V6c0,-1.1 0.9,-2 2,-2zM4,6v12h3.4v-5H6V6zM9,6v7H8.4v5h7.2v-5H15V6h-2.2v7h-1.6V6zM18,6v7h-1.4v5H20V6z",
@@ -109,11 +162,11 @@ import CoreGraphics
         "arrow.clockwise.circle.fill": disc + "M12,7V4.5l4,3.7l-4,3.7V9c-2.2,0 -3.6,1.5 -3.6,3.4S9.9,16 12,16s3.6,-1.5 3.6,-3.6h2c0,3.2 -2.4,5.6 -5.6,5.6s-5.6,-2.4 -5.6,-5.6S8.8,7 12,7z",
         "arrow.trianglehead.2.clockwise": "2:M5,10a7.4,7.4 0 0 1 13,-2M19,14a7.4,7.4 0 0 1 -13,2M18.4,3.6v4.6h-4.6M5.6,20.4v-4.6h4.6",
         "lightbulb.fill": "M9,21c0,0.55 0.45,1 1,1h4c0.55,0 1,-0.45 1,-1v-1H9v1zM12,2C8.14,2 5,5.14 5,9c0,2.38 1.19,4.47 3,5.74V17c0,0.55 0.45,1 1,1h6c0.55,0 1,-0.45 1,-1v-2.26c1.81,-1.27 3,-3.36 3,-5.74 0,-3.86 -3.14,-7 -7,-7z",
-        "arrow.right": "2.4:M4,12h15M13,6l6,6l-6,6", "arrow.left": "2.4:M20,12H5M11,6l-6,6l6,6", "arrow.down": "2.4:M12,4v15M6,13l6,6l6,-6",
-        "arrow.up.right": "2.4:M6,18L18,6M9,6h9v9", "arrow.down.right": "2.4:M6,6l12,12M18,9v9H9", "arrow.up.arrow.down": "2:M8,20V5M4.5,8.5L8,5l3.5,3.5M16,4v15M12.5,15.5L16,19l3.5,-3.5",
+        "arrow.right": "1.7:M4,12h15M13,6l6,6l-6,6", "arrow.left": "1.7:M20,12H5M11,6l-6,6l6,6", "arrow.down": "1.7:M12,4v15M6,13l6,6l6,-6",
+        "arrow.up.right": "1.7:M6,18L18,6M9,6h9v9", "arrow.down.right": "1.7:M6,6l12,12M18,9v9H9", "arrow.up.arrow.down": "2:M8,20V5M4.5,8.5L8,5l3.5,3.5M16,4v15M12.5,15.5L16,19l3.5,-3.5",
         "arrow.down.to.line": "2.2:M12,3v12M7,10.5l5,5l5,-5M5,20h14", "arrow.down.circle.fill": disc + "M11,7h2v6.2l2.6,-2.6L17,12l-5,5l-5,-5l1.4,-1.4L11,13.2z",
         "arrow.uturn.backward": "2.2:M9,19h5.5a5,5 0 0 0 0,-10H5M9,5L5,9l4,4", "arrow.left.and.right.square": "2:M4,4h16v16H4zM7,12h10M9.5,9.5L7,12l2.5,2.5M14.5,9.5L17,12l-2.5,2.5",
-        "chevron.right": "2.6:M9,5l7,7l-7,7", "chevron.left": "2.6:M15,5l-7,7l7,7", "chevron.backward": "2.6:M15,5l-7,7l7,7", "chevron.up": "2.6:M5,15l7,-7l7,7", "chevron.down": "2.6:M5,9l7,7l7,-7", "chevron.up.chevron.down": "2.2:M8,9l4,-4l4,4M8,15l4,4l4,-4",
+        "chevron.right": "1.8:M9,5l7,7l-7,7", "chevron.left": "1.8:M15,5l-7,7l7,7", "chevron.backward": "1.8:M15,5l-7,7l7,7", "chevron.up": "1.8:M5,15l7,-7l7,7", "chevron.down": "1.8:M5,9l7,7l7,-7", "chevron.up.chevron.down": "2.2:M8,9l4,-4l4,4M8,15l4,4l4,-4",
         "trophy.fill": "M19,5h-2V3H7v2H5C3.9,5 3,5.9 3,7v1c0,2.55 1.92,4.63 4.39,4.94C8.02,14.44 9.37,15.57 11,15.9V19H7v2h10v-2h-4v-3.1c1.63,-0.33 2.98,-1.46 3.61,-2.96C19.08,12.63 21,10.55 21,8V7C21,5.9 20.1,5 19,5zM5,8V7h2v3.82C5.84,10.4 5,9.3 5,8zM19,8c0,1.3 -0.84,2.4 -2,2.82V7h2V8z",
         "medal.fill": "M7,2h4l1.5,4L14,2h3l-2.6,7.2a6.6,6.6 0 1 1 -4.8,0zM12,11.5l-1.1,2.4l-2.6,0.3l1.9,1.8l-0.5,2.6l2.3,-1.3l2.3,1.3l-0.5,-2.6l1.9,-1.8l-2.6,-0.3z",
         "crown.fill": "M5,16L3,5l5.5,5L12,4l3.5,6L21,5l-2,11H5zM19,19c0,0.6 -0.4,1 -1,1H6c-0.6,0 -1,-0.4 -1,-1v-1h14v1z",
@@ -128,13 +181,13 @@ import CoreGraphics
         "scope": "2:M12,5a7,7 0 1 1 0,14a7,7 0 1 1 0,-14M12,2v6M12,16v6M2,12h6M16,12h6",
         "lock.fill": "M18,8h-1V6c0,-2.76 -2.24,-5 -5,-5S7,3.24 7,6v2H6c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V10c0,-1.1 -0.9,-2 -2,-2zM12,17c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2zM15.1,8H8.9V6c0,-1.71 1.39,-3.1 3.1,-3.1 1.71,0 3.1,1.39 3.1,3.1v2z",
         "flag.fill": flag, "flag.checkered": "2:M5,21V3h15v11H5|M5,3h5v3.7H5zM15,3h5v3.7h-5zM10,6.7h5v3.6h-5zM5,10.3h5V14H5zM15,10.3h5V14h-5z",
-        "cable.connector": "M9,2h6v5h1.5v7H13v3.5c0,2.6 3,2.6 3,0h2c0,5 -7,5 -7,0V14H7.5V7H9z", "xmark": "2.6:M6,6l12,12M18,6L6,18",
+        "cable.connector": "M9,2h6v5h1.5v7H13v3.5c0,2.6 3,2.6 3,0h2c0,5 -7,5 -7,0V14H7.5V7H9z", "xmark": "1.8:M6,6l12,12M18,6L6,18",
         "xmark.circle.fill": disc + "M17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12 17,15.59z",
         "magnifyingglass": glass, "text.magnifyingglass": "1.9:M3,5h11M3,10h5M3,15h5M15,9a4.4,4.4 0 1 1 0,8.8a4.4,4.4 0 1 1 0,-8.8M18.3,16.8L22,20.5",
         "sparkles": "M10,4l1.8,5.2L17,11l-5.2,1.8L10,18l-1.8,-5.2L3,11l5.2,-1.8zM18.5,14l0.9,2.6l2.6,0.9l-2.6,0.9l-0.9,2.6l-0.9,-2.6l-2.6,-0.9l2.6,-0.9zM18,2l0.7,2.3l2.3,0.7l-2.3,0.7l-0.7,2.3l-0.7,-2.3l-2.3,-0.7l2.3,-0.7z",
         "questionmark.circle.fill": disc + "M13,19h-2v-2h2v2zM15.07,11.25l-0.9,0.92C13.45,12.9 13,13.5 13,15h-2v-0.5c0,-1.1 0.45,-2.1 1.17,-2.83l1.24,-1.26c0.37,-0.36 0.59,-0.86 0.59,-1.41 0,-1.1 -0.9,-2 -2,-2s-2,0.9 -2,2H8c0,-2.21 1.79,-4 4,-4s4,1.79 4,4c0,0.88 -0.36,1.68 -0.93,2.25z",
         "questionmark.folder.fill": "M10,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8zM11.2,16.6h1.8v1.8h-1.8zM9,11.6c0,-4 6.2,-4 6.2,-0.4c0,2 -2.2,2 -2.2,4h-1.8c0,-2.8 2.2,-2.8 2.2,-4c0,-1.4 -2.6,-1.4 -2.6,0.4z",
-        "plus": "2.6:M12,5v14M5,12h14", "minus": "2.6:M5,12h14", "ellipsis": "M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM18,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
+        "plus": "1.8:M12,5v14M5,12h14", "minus": "1.8:M5,12h14", "ellipsis": "M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM18,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
         "list.bullet": "2:M9,6h12M9,12h12M9,18h12M4.5,6h0.1M4.5,12h0.1M4.5,18h0.1",
         "person.fill": person, "person.3.fill": "M12,12.75c1.63,0 3.07,0.39 4.24,0.9 1.08,0.48 1.76,1.56 1.76,2.73V18H6v-1.61c0,-1.18 0.68,-2.26 1.76,-2.73C8.93,13.14 10.37,12.75 12,12.75zM4,13c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM5.13,14.1C4.76,14.04 4.39,14 4,14c-0.99,0 -1.93,0.21 -2.78,0.58C0.48,14.9 0,15.62 0,16.43V18h4.5v-1.61c0,-0.83 0.23,-1.61 0.63,-2.29zM20,13c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM24,16.43c0,-0.81 -0.48,-1.53 -1.22,-1.85C21.93,14.21 20.99,14 20,14c-0.39,0 -0.76,0.04 -1.13,0.1 0.4,0.68 0.63,1.46 0.63,2.29V18H24v-1.57zM12,6c1.66,0 3,1.34 3,3s-1.34,3 -3,3 -3,-1.34 -3,-3 1.34,-3 3,-3z",
         "pencil": pencil, "pencil.tip": pencil, "pencil.and.scribble": pencil + "|1.8:M12,20.5c2,-3 3,1 5,-1c1.4,-1.4 2,0 4,0",

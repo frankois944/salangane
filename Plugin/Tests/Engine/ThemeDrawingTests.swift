@@ -141,15 +141,41 @@ import Testing
     }
     @Test func mixedColors() {
         #expect(Color.red.mix(with: .blue, by: 0).resolved(in: dark()) == Color.red.resolved(in: dark()))
-        #expect(Color.primary.mix(with: .black, by: 0.5).resolved(in: dark()) == Color(white: 0.5))
-        #expect(Color.black.mix(with: .white, by: 0.5).resolved(in: dark()) == Color(white: 0.5))
+        #expect(Color.primary.mix(with: .black, by: 0.5, in: .device).resolved(in: dark()) == Color(white: 0.5))
+        // Half of what the eye sees, not half of the numbers.
+        #expect(Color.primary.mix(with: .black, by: 0.5).resolved(in: dark()).argb == Color(white: 99.0 / 255).argb)
+        #expect(Color.black.mix(with: .white, by: 0.5).resolved(in: dark()).argb == Color(white: 99.0 / 255).argb)
     }
     @Test func gradients() {
         func colors(_ paint: Paint) -> [Color] { switch paint { case .color(let color): [color]; case .linear(let g, _, _), .radial(let g, _, _): g.stops.map(\.color) } }
         let env = dark(), wanted = [Color.red.resolved(in: env), .white], rect = CGRect(x: 0, y: 0, width: 10, height: 10)
-        #expect(colors(LinearGradient(colors: [.red, .primary], startPoint: .top, endPoint: .bottom)._paint(env, rect).paint) == wanted)
-        #expect(colors(RadialGradient(colors: [.red, .primary], center: .center, startRadius: 0, endRadius: 5)._paint(env, rect).paint) == wanted)
-        #expect(colors(HierarchicalShapeStyle.tertiary._paint(env, rect).paint) == [Color.white.opacity(0.3)])
+        for paint in [LinearGradient(colors: [.red, .primary], startPoint: .top, endPoint: .bottom)._paint(env, rect).paint, RadialGradient(colors: [.red, .primary], center: .center, startRadius: 0, endRadius: 5)._paint(env, rect).paint] {
+            #expect([colors(paint).first, colors(paint).last] == wanted && colors(paint).count == 17)
+            // In the middle, the color `mix` gives.
+            #expect(colors(paint)[8].argb == wanted[0].mix(with: .white, by: 0.5).argb)
+        }
+        #expect(colors(HierarchicalShapeStyle.tertiary._paint(env, rect).paint) == [Color.tertiaryText.resolved(in: env)])
+    }
+    /// Colors in between are only added where Android would take another path.
+    @Test func gradientsLeftAsTheyAre() {
+        let env = dark(), red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        func count(_ stops: [Gradient.Stop]) -> Int { Gradient(stops: stops).perceptual(in: env).stops.count }
+        #expect(count([]) == 0 && count([.init(color: red, location: 0.5)]) == 1)
+        #expect(count([.init(color: red, location: 0), .init(color: red.opacity(0.2), location: 1)]) == 2 && count([.init(color: red, location: 0), .init(color: .clear, location: 1)]) == 2)
+        // A sharp edge, then a gradient.
+        #expect(count([.init(color: red, location: 0.3), .init(color: blue, location: 0.3), .init(color: red, location: 0.8)]) == 18)
+        let places = Gradient(stops: [.init(color: red, location: 0.2), .init(color: blue, location: 0.6)]).perceptual(in: env).stops.map(\.location)
+        #expect(places == places.sorted() && places.first == 0.2 && places.last == 0.6 && abs(places[8] - 0.4) < 1e-9)
+    }
+    /// Android's circles always start at their center.
+    @Test func circlesThatStartFurther() {
+        let g = Gradient(colors: [.black, .gray, .white])
+        func read(_ start: CGFloat, _ end: CGFloat) -> ([Color], [CGFloat], CGFloat) { guard case .radial(let g, _, let r) = Paint.radial(g, .zero, from: start, to: end) else { return ([], [], 0) }; return (g.stops.map(\.color), g.stops.map(\.location), r) }
+        #expect(read(0, 80) == ([.black, .gray, .white], [0, 0.5, 1], 80))
+        #expect(read(20, 80) == ([.black, .gray, .white], [0.25, 0.625, 1], 80))
+        #expect(read(80, 20) == ([.white, .gray, .black], [0.25, 0.625, 1], 80))
+        // No width: the last color inside, the first one outside.
+        #expect(read(50, 50) == ([.white, .gray, .black], [1, 1, 1], 50) && read(0, 0) == ([.white, .gray, .black], [1, 1, 1], 0))
     }
     /// The numbers sent to Kotlin, for a gradient drawn by hand.
     @Test func gradientsOfACanvas() {

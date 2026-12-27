@@ -54,7 +54,7 @@ class AppTests : Instrumentation() {
         super.onStart()
         val only: List<Pair<String, () -> Unit>> = listOf(
             "launch" to ::launch, "what the app declares" to ::declared, "size and phase" to ::sizeAndPhase, "button" to ::button, "two fingers" to ::twoFingers, "drag" to ::drag, "taken back by the system" to ::cancelled,
-            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "empty page" to ::emptyPage, "texts" to ::texts, "images" to ::images, "fonts of the app" to ::fonts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
+            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "empty page" to ::emptyPage, "texts" to ::texts, "lines of texts" to ::lines, "images" to ::images, "fonts of the app" to ::fonts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
             "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "forced theme" to ::forcedTheme, "rotation" to ::rotation,
             "back with nothing to close" to ::backToHome, "fonts before Android 9" to ::oldFonts, "background" to ::background, "recreated page" to ::recreated, "another language" to ::language)
         var failed = 0
@@ -265,7 +265,12 @@ class AppTests : Instrumentation() {
         cell(19, 20, 20, 0xFF808080.toInt(), "a layer at half opacity")
         cell(20, 20, 20, g, "a gradient of one color")
         cell(21, 20, 20, white, "inside a dashed circle"); check((0 until 40).any { looksLike(picture.at(160f + it, 251f), r, 60) }) { "no dash on the circle" }
-        check(black == Color.BLACK)
+        // The shapes under the canvas.
+        fun shape(index: Int, x: Int, color: Int, what: String) = expect(picture, 10f + index * 50 + x, 440f, color, what)
+        val middle = Color.red(picture.at(30f, 440f)); check(middle in 92..106) { "the middle of black and white is $middle" }
+        shape(1, 10, r, "before the start of a circle"); shape(1, 39, black, "the end of a circle")
+        shape(2, 20, black, "inside a circle without width"); shape(2, 36, r, "outside a circle without width")
+        if (Build.VERSION.SDK_INT >= 29) shape(3, 20, g, "green multiplied by nothing, on red")
     }
 
     private fun emptyPage() {
@@ -301,7 +306,7 @@ class AppTests : Instrumentation() {
         val picture = picture()
         val red = Color.RED; val green = Color.GREEN; val blue = Color.BLUE; val orange = 0xFFFF8000.toInt(); val white = Color.WHITE
         // The left half, then the right one. This device takes the file of the "3x" screens.
-        val cells = listOf(blue to Color.YELLOW, orange to orange, 0xFF8000FF.toInt().let { it to it }, red to white, 0xFF800080.toInt() to white, green to green, blue to blue, red to red, red to blue, white to white, blue to green, white to white, red to red, Color.BLACK to white, 0xFFFFC080.toInt().let { it to it }, white to white, green to green, 0xFFDB5E1F.toInt() to 0xFF1B67D3.toInt())
+        val cells = listOf(blue to Color.YELLOW, orange to orange, 0xFF8000FF.toInt().let { it to it }, red to white, 0xFF8C53A2.toInt() to white, green to green, blue to blue, red to red, red to blue, white to white, blue to green, white to white, red to red, Color.BLACK to white, 0xFFFFC080.toInt().let { it to it }, white to white, green to green, 0xFFDB5E1F.toInt() to 0xFF1B67D3.toInt())
         for ((index, halves) in cells.withIndex()) {
             val x = 10f + index % 6 * 50; val y = 100f + index / 6 * 50
             expect(picture, x + 8, y + 20, halves.first, "the left of image $index")
@@ -315,6 +320,23 @@ class AppTests : Instrumentation() {
         }
         // A gradient goes over the whole image.
         check(Color.red(picture.at(218f, 104f)) > 200 && Color.blue(picture.at(218f, 136f)) > 200) { "${name(picture.at(218f, 104f))} and ${name(picture.at(218f, 136f))}" }
+        order("page controls")
+    }
+
+    /** To the third of a point, as Apple places them: `LineSamples` says where, and Apple's side checks it. */
+    private fun lines() {
+        Received.clear()
+        order("page lines")
+        wait("line 30:")
+        val samples = Received.all().filter { it.startsWith("line ") }
+        val wrong = samples.filter { sample -> sample.substringAfter(": ").split(" to ").map { side -> side.split(" ").map { it.toFloat() } }.let { (found, wanted) -> abs(found[0] - wanted[0]) > 0.35 || (1..3).any { abs(found[it] - wanted[it]) > 0.01 } } }
+        check(wrong.isEmpty()) { wrong.joinToString("; ") }
+        // "one two" is 67.7 wide, above "three four", 83 wide.
+        val picture = picture()
+        for ((y, start) in listOf(100f to 20f, 200f to 27.7f, 300f to 35.3f)) {
+            val ink = (0 until 200).map { 10f + it * 0.5f }.filter { x -> (4 until 24).any { Color.red(picture.at(x, y + it)) < 128 } }
+            check(abs(ink.first() - start) < 2 && abs(ink.last() - start - 67.7f) < 2) { "a line from ${ink.first()} to ${ink.last()}, not from $start" }
+        }
         order("page controls")
     }
 
@@ -443,7 +465,8 @@ class AppTests : Instrumentation() {
             order("page controls"); tap(100f, 190f)
             until("the field") { field() != null }
             val field = field()!!
-            check(field.currentHintTextColor and 0xFFFFFF == field.currentTextColor and 0xFFFFFF && Color.alpha(field.currentHintTextColor) in 1 until 255) { "the prompt is ${name(field.currentHintTextColor)}" }
+            // The gray Apple gives to a prompt on a dark page.
+            check(field.currentHintTextColor == 0x4CEBEBF5) { "the prompt is ${Integer.toHexString(field.currentHintTextColor)}" }
             runOnMainSync { page.onBackPressed() }; settle()
             // The device changes: the app does not.
             Received.clear()

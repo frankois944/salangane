@@ -9,7 +9,7 @@ extension LocalizedStringKey.StringInterpolation {
 }
 
 public struct Text: Equatable, Sendable {
-    struct Run: Equatable, Sendable { var text: String, font: Font? = nil, color: Color? = nil, weight: Int32? = nil, asksBold = false, isItalic = false, isItalicFirst = false, hasFixedDigits = false }
+    struct Run: Equatable, Sendable { var text: String, font: Font? = nil, color: Color? = nil, level: HierarchicalShapeStyle? = nil, weight: Int32? = nil, asksBold = false, isItalic = false, isItalicFirst = false, hasFixedDigits = false }
     var runs: [Run]
     /// A counter that advances by itself since this date.
     var timer: Date?
@@ -23,6 +23,8 @@ public struct Text: Equatable, Sendable {
     public struct DateStyle: Sendable { public static let timer = DateStyle() }
     public init(_ date: Date, style: DateStyle) { self.init(plain: ""); timer = date }
     var plain: String { runs.map(\.text).joined() }
+    /// The lines written as such, before any is cut.
+    var paragraphs: Int { runs.reduce(1) { $0 + $1.text.reduce(0) { $1.isNewline ? $0 + 1 : $0 } } }
 
     private func each(_ change: (inout Run) -> Void) -> Text { var text = self; for i in text.runs.indices { change(&text.runs[i]) }; return text }
     public func font(_ font: Font?) -> Text { each { $0.font = $0.font ?? font } }
@@ -31,7 +33,15 @@ public struct Text: Equatable, Sendable {
     /// On a text, Apple starts with what is written last.
     public func italic(_ isActive: Bool = true) -> Text { each { ($0.isItalic, $0.isItalicFirst) = (isActive, isActive && $0.asksBold) } }
     public func monospacedDigit() -> Text { each { $0.hasFixedDigits = true } }
-    public func foregroundStyle(_ color: Color) -> Text { each { $0.color = $0.color ?? color } }
+    /// A text takes a color or a share of the one around it. Another style, such as a gradient, leaves it as it is.
+    public func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
+        let color = Foreground(style: style).color, level = style as? HierarchicalShapeStyle
+        return each { run in
+            guard run.color == nil else { return }
+            // What is written first is a share of what is written around it.
+            if let first = run.level { run.color = color.map(first.color(of:)) } else { (run.color, run.level) = (color, level) }
+        }
+    }
     public static func + (a: Text, b: Text) -> Text { var text = a; text.runs += b.runs; return text }
 
     @MainActor func resolved(_ env: EnvironmentValues, scale: CGFloat = 1) -> [Platform.TextRun] {
@@ -45,8 +55,9 @@ public struct Text: Equatable, Sendable {
             let font = run.font ?? base
             let asksBold = run.weight == nil ? font.asksBold : run.asksBold, isItalicFirst = font.isItalic ? font.isItalicFirst || run.asksBold : run.isItalicFirst
             let style: Int32 = (font.isItalic || run.isItalic ? 1 : 0) | (font.hasFixedDigits || run.hasFixedDigits || env.hasFixedDigits ? 2 : 0) | (asksBold ? 4 : 0) | (font.isSerif ? 8 : 0) | (isItalicFirst ? 16 : 0) | (font.family.map(Platform.shared.fontID) ?? 0) << 8
-            return Platform.TextRun(text: run.text, size: font.size * (font.isScaled ? env.textScale : 1) * scale, weight: run.weight ?? font.weightNumber, style: style,
-                                    color: (run.color ?? env.foreground?.color ?? .primary).resolved(in: env).argb)
+            let scale = (font.isScaled ? env.textScale : 1) * scale
+            return Platform.TextRun(text: run.text, size: font.size * scale, weight: run.weight ?? font.weightNumber, style: style,
+                                    color: (run.color ?? run.level?.color(env) ?? env.foreground?.color ?? .primary).resolved(in: env).argb, leading: font.leading * scale)
         }
     }
 }
@@ -61,14 +72,18 @@ extension Text: Primitive {
 
 /// The texts already measured. A text unused for a long time is forgotten, here and by Android.
 @MainActor enum TextCache {
-    struct Key: Hashable { let runs: [Platform.TextRun], width: Int, lines: Int, alignment: Int }
+    /// `width`: in twelfths of a point, to hold thirds and quarters exactly. Without one, or in the endless space a stack offers to measure, -1.
+    struct Key: Hashable {
+        let runs: [Platform.TextRun], width: Int, lines: Int, alignment: Int
+        init(runs: [Platform.TextRun], width: CGFloat?, lines: Int, alignment: Int) { (self.runs, self.width, self.lines, self.alignment) = (runs, width.flatMap { $0 < 100_000 ? Int(max($0, 1) * 12 + 0.01) : nil } ?? -1, lines, alignment) }
+    }
     private struct Entry { let measure: Platform.TextMeasure; var used: Int }
     private static var known: [Key: Entry] = [:]
     private static var count = 0
 
     static func measure(_ key: Key) -> Platform.TextMeasure {
         if let entry = known[key] { known[key]!.used = count; return entry.measure }
-        let measure = Platform.shared.measureText(key.runs, key.width < 0 ? .infinity : CGFloat(key.width) / 4, key.lines, key.alignment)
+        let measure = Platform.shared.measureText(key.runs, key.width < 0 ? .infinity : CGFloat(key.width) / 12, key.lines, key.alignment)
         known[key] = Entry(measure: measure, used: count)
         return measure
     }
@@ -80,19 +95,23 @@ extension Text: Primitive {
 }
 
 final class TextBox: Box {
-    var text = Text(plain: "")
+    var text = Text(plain: ""), isStrong = false
     private var shown: (TextCache.Key, CGFloat)?
 
     private func key(_ scale: CGFloat, _ width: CGFloat?, _ lines: Int) -> TextCache.Key {
-        let runs = text.resolved(env, scale: scale), free = TextCache.Key(runs: runs, width: -1, lines: 0, alignment: env.textAlignment.rawValue)
+        var env = env
+        if isStrong { env.font = (env.font ?? .body).weight(.semibold) }
+        let runs = text.resolved(env, scale: scale), free = TextCache.Key(runs: runs, width: nil, lines: 0, alignment: env.textAlignment.rawValue)
         let whole = TextCache.measure(free)
-        guard let width, width < whole.width - 0.01 else { return free }
-        return TextCache.Key(runs: runs, width: Int(max(width, 1) * 4), lines: lines, alignment: env.textAlignment.rawValue)
+        // Wide enough: only the lines written as such are left to count.
+        let isWide = width.map { $0 >= whole.width - 0.01 } ?? true
+        if isWide, lines == 0 || text.paragraphs <= lines { return free }
+        return TextCache.Key(runs: runs, width: width, lines: lines, alignment: env.textAlignment.rawValue)
     }
     /// The text at its size, otherwise shrunk until it fits, otherwise truncated.
     private func fit(_ p: ProposedViewSize) -> TextCache.Key {
         let limit = env.lineLimit ?? 0, height = p.height.flatMap { $0.isFinite ? $0 : nil }
-        func fits(_ m: Platform.TextMeasure) -> Bool { !m.isCut && m.width <= (p.width ?? .infinity) + 0.5 && m.height <= (height ?? .infinity) + 0.5 }
+        func fits(_ m: Platform.TextMeasure) -> Bool { !m.isCut && m.width <= (p.width ?? .infinity) + 0.5 && m.height <= (height ?? .infinity) + 0.1 }
         let full = key(1, p.width, limit), measure = TextCache.measure(full)
         if fits(measure) { return full }
         let smallest = env.minimumScale
@@ -107,10 +126,13 @@ final class TextBox: Box {
             }
             if height == nil { return best }
         }
-        guard let height, measure.height > height + 0.5 else { return full }
-        let line = TextCache.measure(key(smallest, nil, 0)).height / CGFloat(max(text.plain.split(separator: "\n", omittingEmptySubsequences: false).count, 1))
-        let lines = max(Int((height + 0.5) / max(line, 1)), 1)
-        return key(smallest, p.width, limit > 0 ? min(limit, lines) : lines)
+        guard let height, measure.height > height + 0.1 else { return full }
+        let line = TextCache.measure(key(smallest, nil, 0)).height / CGFloat(text.paragraphs)
+        var lines = max(Int(height / max(line, 1)) + 1, 1)
+        if limit > 0 { lines = min(limit, lines) }
+        // From a line to the next one, there is often more than the height of a line.
+        while lines > 1, TextCache.measure(key(smallest, p.width, lines)).height > height + 0.1 { lines -= 1 }
+        return key(smallest, p.width, lines)
     }
     override func measure(_ p: ProposedViewSize) -> CGSize { let m = TextCache.measure(fit(p)); return CGSize(width: m.width, height: m.height) }
     override func place(in rect: CGRect, _ p: ProposedViewSize) { shown = (fit(p), 0) }
@@ -119,10 +141,11 @@ final class TextBox: Box {
         // Its color may have changed without its place moving.
         r.text(TextCache.measure(shown.0).id, frame.minX, frame.minY, opacity: 1)
     }
-    override func line(_ guide: VerticalAlignment, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat {
-        guard guide.id > 2 else { return size.height * guide.part }
+    override func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? {
+        guard guide.isText else { return nil }
         let m = TextCache.measure(fit(p))
-        return guide == .firstTextBaseline ? m.firstBaseline : m.lastBaseline
+        if guide == Guide(.capitals) { let font = text.runs[0].font ?? env.font ?? .body; return m.firstBaseline - Font.middle(font.size * (font.isScaled ? env.textScale : 1)) }
+        return guide == Guide(.firstTextBaseline) ? m.firstBaseline : m.lastBaseline
     }
     override func hit(_ p: CGPoint) -> Box? { frame.contains(p) ? self : nil }
 }
@@ -245,12 +268,24 @@ extension Shape where Self == UnevenRoundedRectangle {
 extension Color: View { public var body: some View { Rectangle().fill(self) } }
 extension LinearGradient: View { public var body: some View { Rectangle().fill(self) } }
 public struct RadialGradient: ShapeStyle, View {
-    let gradient: Gradient, center: UnitPoint, endRadius: CGFloat
-    public nonisolated init(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) { (gradient, self.center, self.endRadius) = (Gradient(colors: colors), center, endRadius) }
-    public nonisolated func _paint(_ env: EnvironmentValues, _ r: CGRect) -> _Paint { _Paint(paint: .radial(gradient.resolved(in: env), CGPoint(x: r.minX + r.width * center.x, y: r.minY + r.height * center.y), endRadius)) }
+    let gradient: Gradient, center: UnitPoint, startRadius, endRadius: CGFloat
+    public nonisolated init(gradient: Gradient, center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) { (self.gradient, self.center, self.startRadius, self.endRadius) = (gradient, center, startRadius, endRadius) }
+    public nonisolated init(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) { self.init(gradient: Gradient(colors: colors), center: center, startRadius: startRadius, endRadius: endRadius) }
+    public nonisolated func _paint(_ env: EnvironmentValues, _ r: CGRect) -> _Paint { _Paint(paint: .radial(gradient.perceptual(in: env), CGPoint(x: r.minX + r.width * center.x, y: r.minY + r.height * center.y), from: startRadius, to: endRadius)) }
     public var body: some View { Rectangle().fill(self) }
 }
-public struct Divider: View { public init() {}; public var body: some View { Color.primary.opacity(0.18).frame(height: 1) } }
+/// A line as thin as a dot of an iPhone. In a row, it stands between its neighbors.
+public struct Divider: Primitive {
+    public init() {}
+    public static func _update(_ node: Node, _ view: Self) { node.box = node.box as? DividerBox ?? DividerBox(node) }
+}
+final class DividerBox: Box {
+    private static let thickness: CGFloat = 1.0 / 3
+    private var direction = Axis.vertical
+    override var axis: Axis? { get { direction } set { if let newValue, direction != newValue { direction = newValue; forget() } } }
+    override func measure(_ p: ProposedViewSize) -> CGSize { let size = p.replacingUnspecifiedDimensions(); return direction == .vertical ? CGSize(width: size.width, height: Self.thickness) : CGSize(width: Self.thickness, height: size.height) }
+    override func draw(_ r: Renderer) { r.fill(Path(frame), .color(Color.divider.resolved(in: env))) }
+}
 
 // MARK: Free drawing
 
@@ -283,9 +318,9 @@ public struct Divider: View { public init() {}; public var body: some View { Col
     public struct ResolvedText: @unchecked Sendable {
         let text: Text, env: EnvironmentValues
         @MainActor func key(_ width: CGFloat?) -> TextCache.Key {
-            let runs = text.resolved(env), free = TextCache.Key(runs: runs, width: -1, lines: 0, alignment: 1)
+            let runs = text.resolved(env), free = TextCache.Key(runs: runs, width: nil, lines: 0, alignment: 1)
             guard let width, width < TextCache.measure(free).width else { return free }
-            return TextCache.Key(runs: runs, width: Int(width * 4), lines: 0, alignment: 1)
+            return TextCache.Key(runs: runs, width: width, lines: 0, alignment: 1)
         }
         /// A drawing is always made on the main thread.
         public func measure(in size: CGSize) -> CGSize {
@@ -313,8 +348,9 @@ public struct Divider: View { public init() {}; public var body: some View { Col
     private func paint(_ shading: Shading) -> Paint {
         switch shading {
         case .color(let color): .color(color.resolved(in: environment))
+        // Apple mixes the numbers of the colors here, as Android does.
         case .linearGradient(let g, let a, let b): .linear(g.resolved(in: environment), a, b)
-        case .radialGradient(let g, let c, _, let r): .radial(g.resolved(in: environment), c, r)
+        case .radialGradient(let g, let c, let start, let end): .radial(g.resolved(in: environment), c, from: start, to: end)
         }
     }
     private func blended(_ body: () -> Void) {
@@ -362,7 +398,7 @@ final class CanvasBox: Box {
     var paint: ((inout GraphicsContext, CGSize) -> Void)?
     /// A drawing that has not changed is returned as is.
     var isFresh = false
-    private var drawnSize = CGSize.zero, words: [Int32] = [], texts: Set<TextCache.Key> = []
+    private var drawnSize = CGSize.zero, words: [Int32] = [], texts: Set<TextCache.Key> = [], mixes = false
     override func measure(_ p: ProposedViewSize) -> CGSize { p.replacingUnspecifiedDimensions() }
     override func draw(_ r: Renderer) {
         guard frame.width > 0, frame.height > 0, let paint else { return }
@@ -375,13 +411,15 @@ final class CanvasBox: Box {
                 paint(&context, frame.size)
                 sink.flush()
             }
-            words = own.words
-            texts = own.texts
+            (words, texts, mixes) = (own.words, own.texts, own.hasMultiplied)
         }
         for key in texts { _ = TextCache.measure(key) }
         r.save()
         r.translate(frame.minX, frame.minY)
+        // Apple mixes the colors of a canvas together, then puts the result on the page. On a white page, nothing shows it.
+        if mixes { r.layerApart() }
         r.append(words[...])
+        if mixes { r.restore() }
         r.restore()
     }
     override func hit(_ p: CGPoint) -> Box? { frame.contains(p) ? self : nil }
