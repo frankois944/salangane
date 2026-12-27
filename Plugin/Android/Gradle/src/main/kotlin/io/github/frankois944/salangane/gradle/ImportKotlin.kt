@@ -217,16 +217,13 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
             for (coordinate in coordinates) {
                 if (coordinate == "app") {
                     own += appFiles
-                    // Everything the app writes, except its page and what Android generates; plus `Salangane`, which gives the `Context`.
-                    val written = origin.filterValues { it in appFiles }.keys.filter { it.substringAfterLast('.').substringBefore('$') !in setOf("MainActivity", "R", "BuildConfig") } + "io.github.frankois944.salangane.Salangane"
+                    // Everything the app writes, except its page, what Android generates and what `WriteCallbacks` adds; plus `Salangane`, which gives the `Context`.
+                    val written = origin.filterValues { it in appFiles }.keys.filter { it.substringAfterLast('.').substringBefore('$') !in setOf("MainActivity", "R", "BuildConfig") && !it.startsWith("io.github.frankois944.salangane.callbacks.") } + "io.github.frankois944.salangane.Salangane"
                     written.mapNotNull { load(loader, it) }.filter(::isOpen).forEach { chosen[it.name] = it; main += it.packageName }
                     continue
                 }
                 if (!isLibrary(coordinate)) {
-                    // A package, without those inside it, or a class with the ones nested in it.
-                    // Java's own classes are read from this computer's Java, not from Android's: one by one (`java.util.UUID`), never a whole package.
-                    val isJava = listOf("java.", "javax.").any { coordinate.startsWith(it) }
-                    val named = origin.filter { (name, file) -> file.name == "android.jar" && (name == coordinate || name.startsWith("$coordinate$") || !isJava && name.substringBeforeLast('.', "") == coordinate) }.keys.mapNotNull { load(loader, it) }.filter(::isOpen)
+                    val named = WriteCallbacks.inAndroid(coordinate, origin.filterValues { it.name == "android.jar" }.keys).mapNotNull { load(loader, it) }.filter(::isOpen)
                     if (named.isEmpty()) throw GradleException("$coordinate is neither a package nor a class of Android. A library is written \"group:name:version\"")
                     named.forEach { chosen[it.name] = it; main += it.packageName }
                     continue

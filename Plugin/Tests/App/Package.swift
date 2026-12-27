@@ -27,8 +27,8 @@ let package = Package(
         .kotlin("KotlinImporter"),
         // Two packages of Android, then single classes, one of them Java's.
         .kotlin(
-            "AndroidSDK", "android.bluetooth", "android.nfc", "android.os.Build", "android.os.Handler",
-            "android.os.Looper", "android.os.Message", "java.util.UUID"
+            "AndroidSDK", "android.bluetooth", "android.database.AbstractCursor", "android.graphics.drawable.Drawable",
+            "android.nfc", "android.os.Build", "android.os.Handler", "android.os.Looper", "android.os.Message", "java.util.TimerTask", "java.util.UUID"
         ),
     ]
 )

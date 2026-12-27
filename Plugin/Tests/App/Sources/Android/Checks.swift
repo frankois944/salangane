@@ -27,6 +27,7 @@ enum Checks {
         do { _ = try shapes.fail(); check("error", false) } catch { check("error", "\(error)".contains("no way")) }
 
         android()
+        abstractClasses(shapes)
 
         let log = Log()
         let listener: Shapes.Listener = callback { name, values in
@@ -68,6 +69,50 @@ enum Checks {
         check("Android, interface answered by Swift", log.words == ["handleMessage true"])
         let id = "0000180f-0000-1000-8000-00805f9b34fb"
         check("a class of Java", (try? JavaClass<JavaUUID>().fromString(id))?.toString() == id)
+    }
+    /// Android's abstract classes: Swift answers through the subclass the build wrote.
+    private static func abstractClasses(_ shapes: Shapes) {
+        let log = Log()
+        let gatt: BluetoothGattCallback = callback { name, values in
+            log.add("\(name) \(values.count) \(values.last??.as(JavaInteger.self)?.intValue() ?? -1)")
+            return nil
+        }
+        gatt.onServicesDiscovered(nil, 5)
+        gatt.onMtuChanged(nil, 23, 0)
+        check("abstract class, no answer expected", log.words == ["onServicesDiscovered 2 5", "onMtuChanged 3 0"])
+
+        let drawable: Drawable = callback { name, _ in name == "getIntrinsicWidth" ? JavaInteger(42) : nil }
+        // Android's own function, which asks for the width.
+        check("abstract class, answered by Swift", drawable.getMinimumWidth() == 42)
+        check("abstract class, Android's own answer", drawable.getIntrinsicHeight() == -1)
+        check("abstract class, no answer at all", drawable.getOpacity() == 0)
+        // A number of each size, when neither Swift nor Android has an answer.
+        let cursor: AbstractCursor = callback { name, _ in name == "getDouble" ? JavaDouble(1.5) : nil }
+        check("abstract class, numbers", cursor.getLong(0) == 0 && cursor.getFloat(0) == 0 && cursor.getDouble(0) == 1.5)
+        check("abstract class, what every object has", drawable.equals(drawable) && !drawable.equals(gatt))
+
+        // Java's own, with a constructor only its children see, and a function that comes from an interface.
+        let runs = Log()
+        let task: TimerTask = callback { name, _ in
+            runs.add(name)
+            return nil
+        }
+        task.run()
+        check("abstract class of Java", !task.cancel() && runs.words == ["run", "cancel"])
+
+        do {
+            _ = try JavaClass<SwiftCallback>().forInterface("android.os.Handler", 0)
+            check("a class that is not abstract", false)
+        } catch { check("a class that is not abstract", "\(error)".contains("Swift cannot answer for android.os.Handler")) }
+
+        forgottenClass(log)
+        for _ in 0..<20 where !log.words.contains("gone") { shapes.collect() }
+        check("a forgotten subclass is released", log.words.contains("gone"))
+    }
+    private static func forgottenClass(_ log: Log) {
+        let witness = Witness(log)
+        let gatt: BluetoothGattCallback = callback { (_: [JavaObject?]) in _ = witness }
+        gatt.onServicesDiscovered(nil, 0)
     }
     /// In a function of its own: Swift lets go of the object on the way out.
     private static func forgotten(_ shapes: Shapes, _ log: Log) {

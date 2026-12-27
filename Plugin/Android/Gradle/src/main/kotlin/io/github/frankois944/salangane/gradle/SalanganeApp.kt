@@ -82,6 +82,7 @@ class SalanganeApp : Plugin<Project> {
         val copyResources = tasks.register<CopyResources>("copyResources") { files.from(resources.matching { exclude("**/*.xcassets/**") }); xcode.unread?.let(unreadProject::set) }
         val convertImages = tasks.register<ConvertImages>("convertImages") { files.from(resources.matching { include("**/*.xcassets/**") }) }
         // Two tasks for each version of the app. The debug one has the short names: it is the one built every day.
+        val androidJar = android.sdkComponents.bootClasspath
         val earlier = mutableListOf<TaskProvider<BuildSwift>>()
         android.onVariants { variant ->
             val suffix = if (variant.name == "debug") "" else variant.name.replaceFirstChar { it.uppercase() }
@@ -101,7 +102,7 @@ class SalanganeApp : Plugin<Project> {
                     modules.put(module.name, module.libraries.joinToString(" "))
                     dependencies.put(module.name, module.dependencies)
                 }
-                libraries.from(android.sdkComponents.bootClasspath)
+                libraries.from(androidJar)
             }
             val buildSwift = tasks.register<BuildSwift>("buildSwift$suffix") {
                 mustRunAfter(before)
@@ -117,6 +118,12 @@ class SalanganeApp : Plugin<Project> {
                 )
             }
             earlier += buildSwift
+
+            val writeCallbacks = tasks.register<WriteCallbacks>("writeCallbacks$suffix") {
+                names.set(swift.kotlinModules.flatMap { it.libraries }.filter { it != "app" && !ImportKotlin.isLibrary(it) })
+                platform.from(androidJar)
+            }
+            variant.artifacts.forScope(ScopedArtifacts.Scope.PROJECT).use(writeCallbacks).toAppend(ScopedArtifact.CLASSES, WriteCallbacks::output)
 
             // The app's classes, then those of all its libraries, even indirect ones: the tool must be able to open them all.
             variant.artifacts.forScope(ScopedArtifacts.Scope.PROJECT).use(importKotlin).toGet(ScopedArtifact.CLASSES, ImportKotlin::appJars, ImportKotlin::appFolders)

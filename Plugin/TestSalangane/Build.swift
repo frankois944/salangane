@@ -94,7 +94,7 @@ struct BuildScenarios: Side {
 
         // Nothing changed, then one thing at a time.
         let second = try build()
-        check("nothing changed", !second.text.contains("AndroidApp was created") && isUpToDate("buildSwift", second) && isUpToDate("importKotlin", second) && isUpToDate("copyResources", second), tasks(second))
+        check("nothing changed", !second.text.contains("AndroidApp was created") && isUpToDate("buildSwift", second) && isUpToDate("importKotlin", second) && isUpToDate("copyResources", second) && isUpToDate("writeCallbacks", second), tasks(second))
         check("a warning that stays", warnings(second) == ignored, warnings(second).joined(separator: "\n"))
         check("configuration cache", second.text.contains("Configuration cache entry reused"), String(second.text.suffix(300)))
         // Gradle's cache is outside the project: what was built comes back from it.

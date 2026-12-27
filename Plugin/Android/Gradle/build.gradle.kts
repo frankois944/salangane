@@ -7,6 +7,8 @@ dependencies {
     implementation("com.android.tools.build:gradle:9.3.0")
     // Part of the one above, with its number plus 23: Google's own converter of SVG images.
     implementation("com.android.tools:sdk-common:32.3.0")
+    // Also part of it, at its own number: writes classes.
+    implementation("org.ow2.asm:asm-commons:9.9")
     runtimeOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
 }
 

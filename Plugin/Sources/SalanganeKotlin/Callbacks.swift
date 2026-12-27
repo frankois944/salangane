@@ -9,7 +9,9 @@ public struct SendableBox<Object: AnyJavaObject>: @unchecked Sendable {
     public init(_ value: Object) { self.value = value }
 }
 
-/// A Kotlin or Java interface implemented by a Swift function: a listener, a lambda…
+/// A Kotlin or Java interface implemented by a Swift function: a listener, a lambda… Or an abstract class of Android named in `Package.swift` (`ScanCallback`).
+///
+/// In a class, Android's own function runs first when it expects no answer, and takes over when `action` returns `nil`.
 ///
 /// `action` receives the name of the called function and its values, on the thread Kotlin chose, and returns the expected answer.
 /// It is kept as long as Kotlin keeps the object.
@@ -55,7 +57,7 @@ public func awaitResult<Continuation: AnyJavaObject>(isolation: isolated (any Ac
 @JavaClass("io.github.frankois944.salangane.SwiftCallback")
 open class SwiftCallback: JavaObject {}
 extension JavaClass<SwiftCallback> {
-    @JavaStaticMethod public func forInterface(_ type: String, _ id: Int64) -> JavaObject!
+    @JavaStaticMethod public func forInterface(_ type: String, _ id: Int64) throws -> JavaObject!
     @JavaStaticMethod public func continuation(_ id: Int64) -> JavaObject!
     @JavaStaticMethod public func isSuspended(_ answer: JavaObject?) -> Bool
 }
