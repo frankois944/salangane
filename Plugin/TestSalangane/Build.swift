@@ -118,7 +118,8 @@ struct BuildScenarios: Side {
                 exec "\(settings.swift.appending(path: "usr/bin/swift").path)" "$@"
                 """.write(to: program, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-            let result = try deploy(copy, ["--build-only"] + gradle, settings, adding: ["SWIFTLY_TOOLCHAINS_DIR": tools.path])
+            // Without waiting between two tries, only here: the other builds need that time when SwiftPM really loses the NDK.
+            let result = try deploy(copy, ["--build-only"] + gradle + ["-Psalangane.pause=0"], settings, adding: ["SWIFTLY_TOOLCHAINS_DIR": tools.path])
             let count = ((try? String(contentsOf: calls, encoding: .utf8)) ?? "").split(separator: "\n").count
             // An error that was got over is not shown: Xcode would count it.
             check("an NDK that SwiftPM does not see, \(times) times", (result.status == 0) == isBuilt && result.text.contains("building once more") && result.text.contains(message) != isBuilt && (isBuilt || count == 5), "\(count) calls\n\(result.text)")
@@ -222,6 +223,7 @@ struct BuildScenarios: Side {
         // For the store, from the terminal. The project was created again: it has no key of its own.
         let release = try deploy(copy, ["--build-only", "--release"] + gradle, settings), published = try describe("release")
         check("release", release.status == 0 && release.text.contains("App built: \(apk("release").path)") && !published.contains("application-debuggable") && published.contains("versionCode='34' versionName='1.2 beta'"), release.status == 0 ? published : release.text)
+        guard release.status == 0 else { return checks }
         check("libraries of the release app", try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk("release").path]).text.contains("lib/arm64-v8a/libTestApp.so"))
         // Neither changed nor written again, even for the store.
         let opened = copy.appending(path: ".build/opened")
@@ -378,8 +380,7 @@ struct BuildScenarios: Side {
     private var apk: URL { apk("debug") }
     private func apk(_ variant: String) -> URL { copy.appending(path: ".build/gradle/build/outputs/apk/\(variant)/AndroidApp-\(variant).apk") }
     private var gradle: [String] {
-        // Without waiting between two tries: only the number of tries is looked at.
-        let common = ["--", "--console=plain", "-Psalangane.cache=\(cache.path)", "-Psalangane.pause=0"]
+        let common = ["--", "--console=plain", "-Psalangane.cache=\(cache.path)"]
         guard let measured, let agent = Self.agent else { return common }
         // The code Gradle runs is not exactly the one that was compiled: JaCoCo keeps what it saw.
         return common + ["-Dorg.gradle.jvmargs=-Xmx3g -javaagent:\(agent)=destfile=\(measured.path)/gradle.exec,append=true,includes=io.github.frankois944.salangane.gradle.*,classdumpdir=\(measured.path)/classes"]

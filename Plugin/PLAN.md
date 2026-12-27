@@ -132,12 +132,12 @@ Screens to measure:
 
 ### 1.6 Faster tests on Android
 
-On 2026-12-27, a whole `test-salangane` went from 7 min 27 to about 3 min 20, on the same Mac, with every test kept. The builds went from 291 seconds to about 200, at the same time as the rest; the app that tests itself from 62 to 29, the pictures from 90 to 73. The first run after a cleaning takes about a minute and a half more: the app and the builds each fill their own Swift folder. No test is removed or weakened to go faster, and the coverage does not go down.
+On 2026-12-27, a whole `test-salangane` went from 7 min 27 to between 2 min 45 and 3 min 30, on the same Mac, with every test kept. The builds went from 291 seconds to between 160 and 200, at the same time as the rest; the app that tests itself from 62 to 29, the pictures from 90 to 73. The first run after a cleaning takes about a minute and a half more: the app and the builds each fill their own Swift folder. No test is removed or weakened to go faster, and the coverage does not go down.
 
 - [x] Measure each scenario of `Build.swift`, with and without `--coverage`, before changing anything. `Plugin/Tests/.build/times.txt` now says it after every run.
 - [x] Builds: 40 seconds were spent waiting between two tries of a build that fails on purpose, and as much building everything again for another folder of the same SDK. With `--coverage`, they share one Gradle.
 - [x] Run at the same time what does not share the device or a build folder.
-- [ ] Builds, still the longest part: those of the release app, of Xcode and of the device (about 60 seconds) could run next to the others, in a copy of their own. To be weighed against the memory of a third Gradle.
+- [x] Builds, still the longest part: those of the release app, of Xcode and of the device were tried next to the others, in a copy of their own, and not kept. On a Mac with 16 GB, three runs of each, in turn: 146, 170 and 142 seconds instead of 169, 175 and 165. 17 seconds on average, not every time, for two to three times more memory written to the disk. To be tried again on a Mac with more memory.
 - [ ] Pictures: show several screens in one launch, instead of starting the app again for each. The builds end long after them: it would only make `--pictures` faster.
 - [x] Say the result of each part as soon as it is known. In a terminal only: SwiftPM keeps everything until the end when it writes to a file.
 - [x] An option for the app that tests itself only, `--app`, as `--engine`, `--build` and `--pictures` do for the rest.
