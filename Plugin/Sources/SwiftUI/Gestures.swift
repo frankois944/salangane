@@ -269,8 +269,9 @@ final class ScrollBox: Box {
         func advance(to time: TimeInterval) -> Bool { guard let box, !box.node.isGone, box.goal != nil else { return false }; return box.advance(to: time) }
     }
     override func draw(_ r: Renderer) {
+        r.startsScrolling()
         r.save()
-        if canScroll { r.clip(Path(frame)) }
+        if canScroll { r.clip(Path(shown)) }
         r.translate(isVertical ? 0 : -offset, isVertical ? -offset : 0)
         super.draw(r)
         r.restore()
@@ -281,7 +282,9 @@ final class ScrollBox: Box {
     }
     override func inside(_ p: CGPoint) -> CGPoint { isVertical ? CGPoint(x: p.x, y: p.y + offset) : CGPoint(x: p.x + offset, y: p.y) }
     override func outside(_ p: CGPoint) -> CGPoint { isVertical ? CGPoint(x: p.x, y: p.y - offset) : CGPoint(x: p.x - offset, y: p.y) }
-    override func hit(_ p: CGPoint) -> Box? { frame.contains(p) ? super.hit(inside(p)) ?? self : nil }
+    override func hit(_ p: CGPoint) -> Box? { shown.contains(p) ? super.hit(inside(p)) ?? self : nil }
+    /// It starts and stops in its frame, but what goes past it stays on the screen as far as the edge, under the bars.
+    private var shown: CGRect { extended(frame, .all) }
 }
 
 public struct ScrollView<Content: View>: Primitive {

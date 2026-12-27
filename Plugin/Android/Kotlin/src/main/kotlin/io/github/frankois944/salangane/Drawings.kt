@@ -35,6 +35,11 @@ internal class Drawings(private val texts: Texts, private val images: Images) {
     private val paths = Cache<Path>(3_000)
     private val gradients = Cache<Shader>(600)
     private val blurs = Cache<BlurMaskFilter>(40)
+    /** One for each bar of the page: they stay from one frame to the next. */
+    private val glasses = mutableListOf<Glass>()
+    private var usedGlasses = 0
+    private val veils = Cache<Paint>(20)
+    private var scale = 1f
 
     private fun int() = words[position++]
     private fun number() = Float.fromBits(words[position++])
@@ -44,12 +49,18 @@ internal class Drawings(private val texts: Texts, private val images: Images) {
         return h
     }
 
-    /** `from`: the first word of the drawings. */
-    fun replay(canvas: Canvas, list: IntArray, from: Int) {
+    /** `from`: the first word of the drawings. `scale`: how many pixels in one point. */
+    fun replay(canvas: Canvas, list: IntArray, from: Int, scale: Float) {
         words = list
         position = from
         saves.clear()
-        while (position < words.size) when (int()) {
+        this.scale = scale
+        usedGlasses = 0
+        play(canvas, words.size)
+    }
+
+    private fun play(canvas: Canvas, end: Int) {
+        while (position < end) when (int()) {
             1 -> saves += canvas.save()
             2 -> canvas.restoreToCount(saves.removeAt(saves.lastIndex))
             3 -> {
@@ -106,6 +117,29 @@ internal class Drawings(private val texts: Texts, private val images: Images) {
                 val isTinted = int() == 1
                 if (isTinted) { paint.style = Paint.Style.FILL; paint.maskFilter = null; readPaint() }
                 images.draw(canvas, id, box, if (isTinted) paint else null)
+            }
+            10 -> {
+                val area = RectF(number(), number(), number(), number())
+                // 0: a bar on a light page. 1: on a dark one. 2: the clock, without a veil.
+                val kind = int()
+                val page = int()
+                val count = int()
+                val start = position
+                play(canvas, start + count)
+                val veil = if (kind == 2) null else veils.getOrPut((page.toLong() shl 1) + kind) { veil(page, kind == 1) }
+                val again = { other: Canvas -> other.drawColor(page); position = start; play(other, start + count) }
+                // Only the graphics card can blur, since Android 12. Elsewhere, what is under a bar stays sharp behind its veil.
+                if (Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated) {
+                    if (usedGlasses == glasses.size) glasses += Glass()
+                    glasses[usedGlasses++].draw(canvas, area, scale, veil) { it.scale(scale, scale); it.translate(-area.left, -area.top); again(it) }
+                } else if (veil != null) {
+                    canvas.save()
+                    canvas.clipRect(area)
+                    canvas.saveLayer(area, veil)
+                    again(canvas)
+                    canvas.restore()
+                    canvas.restore()
+                }
             }
             else -> error("Unknown drawing at word ${position - 1}")
         }

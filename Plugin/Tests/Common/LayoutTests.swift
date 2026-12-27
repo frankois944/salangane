@@ -362,5 +362,68 @@ private struct Podium: Layout {
         let stage = Stage { Block("a").safeAreaInset(edge: .bottom, spacing: 0) { Block("bar", nil, 50) } }
         expect(stage, "a", 0, 0, 300, 350)
         expect(stage, "bar", 0, 350, 300, 50)
+        // The view keeps its own size, in what the bar leaves.
+        let small = Stage { Block("a", 60, 40).safeAreaInset(edge: .bottom, spacing: 5) { Block("bar", 100, 50) }.named("all") }
+        expect(small, "all", 100, 152.5, 100, 95)
+        expect(small, "a", 120, 152.5, 60, 40)
+        expect(small, "bar", 100, 197.5, 100, 50)
+        let safe = EdgeInsets(top: 20, leading: 0, bottom: 30, trailing: 0)
+        let top = Stage(safeArea: safe) { Block("a").safeAreaInset(edge: .top, alignment: .leading, spacing: 5) { Block("bar", 100, 50) }.named("all") }
+        expect(top, "all", 0, 20, 300, 350)
+        expect(top, "a", 0, 75, 300, 295)
+        expect(top, "bar", 0, 20, 100, 50)
+        let under = Stage(safeArea: safe) { Block("a").ignoresSafeArea().safeAreaInset(edge: .bottom, spacing: 0) { Block("bar", 100, 50) } }
+        expect(under, "a", 0, 0, 300, 400)
+        expect(under, "bar", 100, 320, 100, 50)
+    }
+}
+
+/// The places of a page that scrolls to the edges of the screen, and of its bar. What is drawn there is in `Engine`.
+@MainActor @Suite struct EdgeTests {
+    private let safe = EdgeInsets(top: 50, leading: 0, bottom: 30, trailing: 0)
+    private func rows() -> some View { VStack(spacing: 0) { ForEach(0..<20) { Block("\($0)", 100, 100).id($0) } } }
+
+    /// It starts and ends inside the safe area, even if what scrolls goes further.
+    @Test func startAndEndOfAPage() async {
+        var proxy: ScrollViewProxy?
+        let stage = Stage(safeArea: safe) { ScrollViewReader { reader in ScrollView { rows() }.named("scroll").onAppear { proxy = reader } } }
+        expect(stage, "scroll", 100, 50, 100, 320)
+        expect(stage, "0", 100, 50, 100, 100)
+        proxy?.scrollTo(19, anchor: .bottom)
+        await stage.settle()
+        expect(stage, "19", 100, 270, 100, 100)
+        expect(stage, "scroll", 100, 50, 100, 320)
+    }
+    @Test func underATitle() {
+        let page = Stage(safeArea: safe) { NavigationStack { ScrollView { rows() }.named("scroll").navigationTitle(Text(verbatim: "Title")).navigationBarTitleDisplayMode(.inline) } }
+        expect(page, "scroll", 100, 104, 100, 266)
+        expect(page, "0", 100, 104, 100, 100)
+        let item = Stage(safeArea: safe) { NavigationStack { Color.red.named("page").toolbar { ToolbarItem(placement: .principal) { Block("item", 40, 20) } }.navigationBarTitleDisplayMode(.inline) } }
+        expect(item, "page", 0, 104, 300, 266)
+        expect(item, "item", 130, 62, 40, 20)
+    }
+    @Test func aboveABar() {
+        let stage = Stage(safeArea: safe) { ScrollView { rows() }.named("scroll").safeAreaInset(edge: .bottom, spacing: 0) { Block("bar", 300, 60) } }
+        expect(stage, "scroll", 100, 50, 100, 260)
+        expect(stage, "bar", 0, 310, 300, 60)
+    }
+    /// What a page that scrolls contains has nothing left to ignore up and down: its margins are already in the page.
+    @Test func ignoredInsideAPage() {
+        let sides = EdgeInsets(top: 50, leading: 10, bottom: 30, trailing: 20)
+        let page = Stage(safeArea: sides) { ScrollView { VStack(spacing: 0) { Block("first", nil, 320).ignoresSafeArea(); Block("next", nil, 400) } } }
+        expect(page, "first", 0, 50, 300, 320)
+        expect(page, "next", 10, 370, 270, 400)
+        let row = Stage(safeArea: sides) { ScrollView { ScrollView(.horizontal) { HStack(spacing: 0) { Block("cell", 200, 100).ignoresSafeArea(); Block("other", 200, 100) } }.named("row") } }
+        expect(row, "row", 10, 50, 270, 100)
+        expect(row, "cell", 10, 50, 200, 100)
+    }
+    /// The first ones of each side, then the title between them.
+    @Test func placesOfTheBar() {
+        let stage = Stage(safeArea: safe) { NavigationStack { Color.red.toolbar {
+            ToolbarItem(placement: .topBarLeading) { Block("lead", 40, 20) }
+            ToolbarItem(placement: .topBarTrailing) { Block("trail", 40, 20) }
+        }.navigationTitle(Text(verbatim: "Title")).navigationBarTitleDisplayMode(.inline) } }
+        expect(stage, "lead", 20, 62, 40, 20)
+        expect(stage, "trail", 240, 62, 40, 20)
     }
 }

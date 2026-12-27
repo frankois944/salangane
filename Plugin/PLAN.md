@@ -64,7 +64,7 @@ From then on: a new feature comes with its tests, and a fixed bug with the test 
 
 ### 1.2 A gallery of screens
 
-- [ ] A gallery in `Example/Sources/Common`: one small screen per component, showing all its states (normal, pressed, disabled, selected, empty, long text). `Gallery.swift` has fifteen screens; pressed and very long texts are missing.
+- [ ] A gallery in `Example/Sources/Common`: one small screen per component, showing all its states (normal, pressed, disabled, selected, empty, long text). `Gallery.swift` has seventeen screens; pressed and very long texts are missing.
 - [x] Open a given screen directly at launch, on both sides, without going through the menu. The `gallery` setting is enough.
 - [x] Fixed content: no current date, no random value, no network.
 - [ ] A fixed clock: `Host.frame(at:)` already receives the time, so an animation can be stopped at a chosen moment on Android. Find the equivalent for iOS, or only compare its start and end.
@@ -170,7 +170,11 @@ These build and silently do nothing, or only part of it. The most misleading one
 - [ ] **P1** `shadow`.
 - [ ] **P1** `onTapGesture(count:)`: the count is ignored, a double tap reacts to the first one.
 - [ ] **P1** `submitLabel`, `autocorrectionDisabled`, `textInputAutocapitalization`: `Screen.edit` always asks for the same keyboard.
+- [x] **P1** A page that scrolls up to the edges of the screen, blurred behind the title bar and under the clock.
 - [ ] **P1** `navigationBarTitleDisplayMode`: large titles that shrink while scrolling.
+- [ ] **P2** The glass of the buttons of a bar: a light circle with a thin border and a shadow on an iPhone, a gray one here.
+- [ ] **P2** A tap on the empty part of the title bar brings the page back to its top.
+- [ ] **P3** The blur of a bar before Android 12: only its veil is there, and what is under it stays sharp.
 - [ ] **P1** `Font` designs `rounded` and `monospaced`: only `serif` is known.
 - [ ] **P2** `scrollDismissesKeyboard`, `scrollBounceBehavior`.
 - [ ] **P2** `contentTransition`, `toolbarBackground`, `presentationCompactAdaptation`.
@@ -260,7 +264,7 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 
 ### 4.6 Shapes, colors and effects
 
-- [ ] **P1** Materials (`.ultraThinMaterial`…): real blur from Android 12, a translucent color before.
+- [ ] **P1** Materials (`.ultraThinMaterial`…): real blur from Android 12, a translucent color before. `Glass.kt` already does it for the bars.
 - [ ] **P1** `blur` on a view, `mask`, `cornerRadius`, `border`, `clipShape` with a style.
 - [ ] **P1** `foregroundStyle(.tint)`.
 - [ ] **P1** The missing system colors (`teal`, `mint`, `cyan`, `indigo`) and the level after `quaternary`.

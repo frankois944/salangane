@@ -27,6 +27,11 @@ struct TestPage: View {
             case "images": Images()
             case "fonts": Fonts()
             case "lines": Lines()
+            case "bar": NavigationStack { Edge().navigationTitle(Text(verbatim: "Title")) }
+            // A color on a page of another color, light then dark.
+            case "veil": NavigationStack { Edge(color: Color(red: 200 / 255, green: 150 / 255, blue: 150 / 255)).background(Color(red: 1, green: 204 / 255, blue: 0)).navigationTitle(Text(verbatim: "Title")) }
+            case "dark veil": NavigationStack { Edge(color: Color(red: 200 / 255, green: 150 / 255, blue: 150 / 255)).background(.black).navigationTitle(Text(verbatim: "Title")) }.environment(\.colorScheme, .dark)
+            case "clock": Color.white.fullScreenCover(isPresented: .constant(true)) { Edge() }
             case "empty": EmptyView()
             default: Controls()
             }
@@ -76,6 +81,20 @@ private struct Controls: View {
             Color.gray.frame(width: 300, height: 100).gesture(DragGesture(minimumDistance: 0).onEnded { report("drag \(Int($0.translation.width.rounded())) \(Int($0.translation.height.rounded()))") }).offset(x: 20, y: 450)
         }
         .onChange(of: name) { report("name \(name)") }
+    }
+}
+
+/// A page already scrolled, black up to 150 points from the left, then white: what blurs it shows on both sides of that line.
+private struct Edge: View {
+    var color = Color.black
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 0) { Color.clear.frame(height: 500); Color.clear.frame(height: 1).id("start"); Color.clear.frame(height: 2_000) }
+                    .background { HStack(spacing: 0) { color.frame(width: 150); Color.white } }
+            }
+            .onAppear { reader.scrollTo("start", anchor: .top) }
+        }
     }
 }
 

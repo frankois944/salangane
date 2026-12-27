@@ -24,6 +24,8 @@ struct Pictures: Side {
         Limit(name: "drawing", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
         Limit(name: "grid", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
         Limit(name: "scroll", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
+        Limit(name: "bar", points: 0.1, picture: 2, why: "The title has the font of the system. In the dark, the wide blur of the bar is a little lighter than the iPhone's, by 2 or 3 levels out of 255 more than what nobody sees."),
+        Limit(name: "edge", points: 0.1, picture: 0.4, why: "The same font on both sides: only the smoothing of the letters differs."),
         Limit(name: "images", points: 0.3, picture: 0.3, why: "The same files on both sides, but a VectorDrawable is a whole number of dots."),
         Limit(name: "fonts", points: 0.4, picture: 1.5, why: "The same font on both sides: only the smoothing of the letters differs."),
         Limit(name: "texts", points: 0.1, picture: 7, why: "The same font on both sides: only the smoothing of the letters differs, and there is nothing else on this screen."),
@@ -147,7 +149,8 @@ struct Pictures: Side {
                     let words = line.split(separator: " ")
                     if words.count == 6 { places[String(words[1])] = words[2...].compactMap { Double($0) } }
                 }
-                guard let canvas = places.removeValue(forKey: "canvas"), canvas.count == 4, let picture = Picture(contentsOf: file, canvas: CGRect(x: canvas[0], y: canvas[1], width: canvas[2], height: canvas[3])) else { continue }
+                guard let canvas = places.removeValue(forKey: "canvas"), canvas.count == 4, var picture = Picture(contentsOf: file, canvas: CGRect(x: canvas[0], y: canvas[1], width: canvas[2], height: canvas[3])) else { continue }
+                if let hole = places.removeValue(forKey: "hole"), hole.count == 4 { picture.erase(CGRect(x: hole[0] - canvas[0], y: hole[1] - canvas[1], width: hole[2], height: hole[3])) }
                 if last == picture {
                     for (name, place) in places { places[name] = [place[0] - canvas[0], place[1] - canvas[1], place[2], place[3]] }
                     shots[limit.name] = Shot(picture: picture, places: places)
@@ -192,6 +195,14 @@ struct Picture: Sendable, Equatable {
             return true
         }) else { return nil }
         self.dots = dots
+    }
+
+    /// Leaves out what the system draws there, in points of the picture.
+    mutating func erase(_ place: CGRect) {
+        let dot = Double(Self.width) / 320, empty = background
+        for y in max(Int(place.minY * dot), 0)..<min(Int(place.maxY * dot), Self.height) { for x in max(Int(place.minX * dot), 0)..<min(Int(place.maxX * dot), Self.width) {
+            for part in 0..<3 { dots[(y * Self.width + x) * 4 + part] = empty[part] }
+        } }
     }
 
     func write(to file: URL) throws {

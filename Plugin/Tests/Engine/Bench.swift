@@ -60,6 +60,8 @@ import Testing
     /// The rectangles, rounded or not, of this color.
     /// `color` is the light one; `shapes(_:in:)` looks for the one of a theme.
     func shapes(_ color: Color, in scheme: ColorScheme) -> [CGRect] { var env = EnvironmentValues(); env.colorScheme = scheme; return shapes(color.resolved(in: env)) }
+    /// The blurred places, with the color of the page under them.
+    var glasses: [(place: CGRect, page: Int32, kind: Renderer.Glass)] { drawings.compactMap { if case .glass(let kind, let page) = $0.kind { ($0.bounds, page, kind) } else { nil } } }
     func shapes(_ color: Color) -> [CGRect] { drawings.compactMap { if case .fill(let argb) = $0.kind, argb == color.argb { $0.bounds } else { nil } } }
 }
 
@@ -112,7 +114,7 @@ import Testing
 
 /// One command of the list Kotlin receives, read as `Drawings.kt` reads it: what this does not understand, Kotlin would not either.
 struct Drawing {
-    enum Kind { case fill(Int32), gradient, stroke(Int32, width: Float), text(Int32, x: CGFloat, y: CGFloat), image(Int32, tint: Tint) }
+    enum Kind { case fill(Int32), gradient, stroke(Int32, width: Float), text(Int32, x: CGFloat, y: CGFloat), image(Int32, tint: Tint), glass(Renderer.Glass, page: Int32) }
     enum Tint: Equatable { case none, color(Int32), gradient }
     let kind: Kind, bounds: CGRect, opacity: Float, clip: CGRect?
     /// In a layer whose colors are mixed without the page.
@@ -172,6 +174,11 @@ struct Drawing {
             case 9:
                 let id = int(), place = box().applying(state.matrix)
                 result.append(Drawing(kind: .image(id, tint: int() == 0 ? .none : paint().map(Tint.color) ?? .gradient), bounds: place, opacity: state.opacity, clip: state.clip))
+            // Its content follows, read like the rest.
+            case 10:
+                let place = box().applying(state.matrix), glass = Renderer.Glass(rawValue: int()), page = int(), count = Int(int())
+                guard let glass, count >= 0, at + count <= words.count else { Issue.record("unknown blur", sourceLocation: sourceLocation); return result }
+                result.append(Drawing(kind: .glass(glass, page: page), bounds: place, opacity: state.opacity, clip: state.clip))
             default: Issue.record("unknown drawing at word \(at - 1)", sourceLocation: sourceLocation); return result
             }
         }

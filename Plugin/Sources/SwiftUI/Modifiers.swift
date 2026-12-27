@@ -27,7 +27,7 @@ extension View {
     public func alignmentGuide(_ guide: VerticalAlignment, computeValue: @escaping @MainActor (ViewDimensions) -> CGFloat) -> some View { boxed(GuideBox.self) { $0.guides[Guide(guide)] = computeValue } }
     public func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some View { boxed(SafeAreaBox.self) { $0.edges = regions == .keyboard ? [] : edges } }
     public func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {
-        VStack(alignment: alignment, spacing: spacing ?? 0) { if edge == .top { content() }; frame(maxWidth: .infinity, maxHeight: .infinity); if edge == .bottom { content() } }
+        Inset(content: self, bar: content(), edge: edge, alignment: alignment, spacing: spacing ?? 0)
     }
     public func onGeometryChange<T: Equatable & Sendable>(for type: T.Type, of value: @escaping @MainActor (GeometryProxy) -> T, action: @escaping @MainActor (T) -> Void) -> some View {
         boxed(GeometryBox.self) { box in
@@ -230,6 +230,16 @@ struct Layered<Content: View, Extra: View>: Primitive {
         (box.alignment, box.isBehind) = (view.alignment, view.isBehind)
         node.setChild(0, view.content)
         node.setChild(1, view.extra)
+    }
+}
+struct Inset<Content: View, Bar: View>: Primitive {
+    let content: Content, bar: Bar, edge: VerticalEdge, alignment: HorizontalAlignment, spacing: CGFloat
+    static func _update(_ node: Node, _ view: Self) {
+        let box = node.box as? InsetBox ?? InsetBox(node)
+        node.box = box
+        (box.edge, box.alignment, box.spacing) = (view.edge, view.alignment, view.spacing)
+        node.setChild(0, view.content)
+        node.setChild(1, view.bar)
     }
 }
 struct Identified<Content: View>: Primitive {

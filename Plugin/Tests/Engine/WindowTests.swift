@@ -80,8 +80,8 @@ private struct Page2: View {
         bench.tap("Add")
         #expect(log.words.contains("add"))
         let title = bench.place("Home")!, add = bench.place("Add")!
-        #expect(abs(title.midX - 200) < 1 && title.midY == 32)
-        #expect(add.maxX == 382 && add.midY == 32)
+        #expect(abs(title.midX - 200) < 1 && title.midY == 22)
+        #expect(add.maxX == 380 && add.midY == 22)
     }
     @Test func linkInAList() {
         let bench = Bench { NavigationStack { List { NavigationLink(value: 7) { Text(verbatim: "row") } }.navigationDestination(for: Int.self) { Text(verbatim: "page \($0)") } } }
@@ -91,7 +91,7 @@ private struct Page2: View {
     }
     @Test func theContentIsUnderTheBar() {
         let bench = Bench(safeArea: EdgeInsets(top: 30)) { NavigationStack { Color.red.navigationTitle(Text(verbatim: "Title")) } }
-        #expect(bench.shapes(.red).first?.minY == 94)
+        #expect(bench.shapes(.red).first?.minY == 84)
         let hidden = Bench { NavigationStack { Color.red.navigationTitle(Text(verbatim: "Title")).toolbarVisibility(.hidden, for: .navigationBar) } }
         #expect(hidden.shapes(.red).first?.minY == 0 && !hidden.shows("Title"))
     }
@@ -135,7 +135,7 @@ private struct Items: View {
         #expect(log.words == [] && bench.shows("cover"))
     }
     @Test func waysToCloseASheet() {
-        func sheet(_ isLocked: Bool) -> Bench { let bench = Bench { Opening { page, isOpen in page.sheet(isPresented: isOpen) { Inside().interactiveDismissDisabled(isLocked) } } }; bench.tap("Go"); return bench }
+        func sheet(_ isLocked: Bool) -> Bench { let bench = Bench(safeArea: EdgeInsets(top: 30)) { Opening { page, isOpen in page.sheet(isPresented: isOpen) { Inside().interactiveDismissDisabled(isLocked) } } }; bench.tap("Go"); return bench }
         let outside = sheet(false)
         outside.tap(200, 2)
         #expect(!outside.shows("Close"))
@@ -182,7 +182,7 @@ private struct Items: View {
     @Test func sheetSizes() {
         func frame(_ size: CGSize, _ safeArea: EdgeInsets = EdgeInsets()) -> CGRect { let bench = Bench(size, safeArea: safeArea) { Opening { page, isOpen in page.sheet(isPresented: isOpen) { Color.red.ignoresSafeArea() } } }; bench.tap("Go"); return bench.host.layers[0].frame }
         // A phone: from the bottom, over the whole width. A tablet: in the middle.
-        #expect(frame(CGSize(width: 400, height: 800), EdgeInsets(top: 30)) == CGRect(x: 0, y: 40, width: 400, height: 760))
+        #expect(frame(CGSize(width: 400, height: 800), EdgeInsets(top: 30)) == CGRect(x: 0, y: 30, width: 400, height: 770))
         #expect(frame(CGSize(width: 1000, height: 1200)) == CGRect(x: 148, y: 170, width: 704, height: 860))
     }
     @Test func environmentIsNotInherited() {

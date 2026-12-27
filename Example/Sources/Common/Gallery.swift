@@ -10,17 +10,25 @@ struct Gallery: View {
     static let size = CGSize(width: 320, height: 480)
 
     var body: some View {
-        content
-            .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
-            .background(isDark ? Color.black : .white)
-            .place("canvas")
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .preferredColorScheme(isDark ? .dark : .light)
+        Group {
+            switch screen {
+            case "bar": GalleryBar()
+            case "edge": GalleryEdge()
+            default:
+                content
+                    .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+                    .background(isDark ? Color.black : .white)
+                    .place("canvas")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+        }
+        .preferredColorScheme(isDark ? .dark : .light)
     }
     private var isDark: Bool { name.hasSuffix("-dark") }
+    private var screen: String { name.replacingOccurrences(of: "-dark", with: "") }
 
     @ViewBuilder private var content: some View {
-        switch name.replacingOccurrences(of: "-dark", with: "") {
+        switch screen {
         case "texts": GalleryTexts { size, _ in .shared(size) }
         case "system": GalleryTexts(isCut: true) { _, style in .system(style) }
         case "symbols": GallerySymbols()
@@ -251,6 +259,53 @@ private struct GalleryScroll: View {
         VStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { ForEach(0..<8) { item in RoundedRectangle(cornerRadius: 10).fill(.blue).frame(width: 90, height: 70).place("card.\(item)") } }.padding(.horizontal) }.place("cards")
             ScrollView(showsIndicators: false) { VStack(spacing: 4) { ForEach(0..<20) { row in (row % 2 == 0 ? Color.orange : .brown).frame(height: 44) } } }.place("rows")
+        }
+    }
+}
+
+/// The top of a page as tall as the screen: what was scrolled goes on behind the bar.
+private struct GalleryBar: View {
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { reader in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        ForEach(0..<30) { row in
+                            HStack(spacing: 12) {
+                                Circle().fill(row % 2 == 0 ? Color.orange : .blue).frame(width: 30, height: 30)
+                                Text(verbatim: "Row \(row)").font(.shared(17))
+                                Spacer()
+                                Color.primary.frame(width: 60, height: 20)
+                            }
+                            .frame(width: Gallery.size.width - 40, height: 50)
+                            .id(row)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .onAppear { reader.scrollTo(5, anchor: .top) }
+            }
+            .pageTitle("Title")
+        }
+        .overlay(alignment: .top) { Color.clear.frame(width: Gallery.size.width, height: Gallery.size.height).place("canvas").allowsHitTesting(false) }
+    }
+}
+
+/// The bottom of a page as tall as the screen: a list goes on under the line of the system. Its top is as far from the bottom of the screen on every device.
+private struct GalleryEdge: View {
+    var body: some View {
+        GeometryReader { page in
+            List { ForEach(0..<30) { row in Text(verbatim: "Row \(row)").font(.shared(17)) } }
+                .frame(width: Gallery.size.width, height: Gallery.size.height - page.safeAreaInsets.bottom)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+        .overlay {
+            // The line of the system belongs to each device: the tests leave it out.
+            Color.clear.frame(width: 180, height: 24).place("hole")
+                .frame(width: Gallery.size.width, height: Gallery.size.height, alignment: .bottom).place("canvas")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
         }
     }
 }

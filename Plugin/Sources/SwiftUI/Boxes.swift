@@ -141,6 +141,8 @@ struct Lineup {
     func place(in rect: CGRect, _ p: ProposedViewSize) {}
     func draw(_ r: Renderer) { for kid in kids { kid.draw(r) } }
     func measure(_ guide: Guide, _ size: CGSize, _ p: ProposedViewSize) -> CGFloat? { nil }
+    /// The part of its place it leaves to its content, which can choose to ignore these margins.
+    var pageMargins: (inside: CGRect, whole: CGRect)? { nil }
     /// The deepest box under this point.
     func hit(_ p: CGPoint) -> Box? {
         for kid in kids.reversed() { if let hit = kid.hit(p) { return hit } }
@@ -204,8 +206,20 @@ final class LayerBox: Box {
     weak var layer: Layer?
     override func measure(_ p: ProposedViewSize) -> CGSize { layer == nil ? p.replacingUnspecifiedDimensions() : kids.first?.size(p) ?? .zero }
     override func place(in rect: CGRect, _ p: ProposedViewSize) {
-        let isRoot = node === node.host.root, safe = isRoot || layer?.kind == .cover ? node.host.safeRect : rect
+        let safe = isScreen ? node.host.safeRect : rect
         for kid in kids { put(kid, .center, in: safe, ProposedViewSize(safe.size)) }
+    }
+    private var isScreen: Bool { node === node.host.root || layer?.kind == .cover }
+    override var pageMargins: (inside: CGRect, whole: CGRect)? {
+        if isScreen { return (node.host.safeRect, CGRect(origin: .zero, size: node.host.size)) }
+        // A phone sheet goes below the system bar, not its content.
+        return layer.map { (frame, $0.frame) }
+    }
+    /// Without a bar, what goes up under the clock is blurred, more and more.
+    override func draw(_ r: Renderer) {
+        let safe = node.host.safeRect
+        guard isScreen, safe.minY > 0, isScrolled(under: safe.minY) else { return super.draw(r) }
+        r.glass(.clock, CGRect(x: 0, y: 0, width: node.host.size.width, height: safe.minY), over: Color.page(env, in: layer)) { super.draw(r) }
     }
 }
 
@@ -401,14 +415,21 @@ final class HiddenBox: Wrap { override func draw(_ r: Renderer) {}; override fun
 extension Box {
     /// A rectangle that touches the edge of its page extends to the edge of the sheet or the screen.
     func extended(_ rect: CGRect, _ edges: Edge.Set) -> CGRect {
-        var rect = rect, node = self.node.parent
+        var rect = rect, edges = edges, node = self.node.parent
         while let current = node {
-            if let box = current.box as? NavigationBox { rect = Self.grown(rect, from: box.pageFrame, to: box.frame, edges) }
-            if let box = current.box as? LayerBox, box.layer?.kind != .sheet { return Self.grown(rect, from: current.host.safeRect, to: CGRect(origin: .zero, size: current.host.size), edges) }
-            if current.isDetached { break }
+            if let margins = current.box?.pageMargins { rect = Self.grown(rect, from: margins.inside, to: margins.whole, edges) }
+            // What scrolls has these margins inside itself: nothing is left of them for its content.
+            if let scroll = current.box as? ScrollBox { edges.subtract(scroll.axis2 == .vertical ? .vertical : .horizontal) }
+            if current.box is LayerBox || current.isDetached { break }
             node = current.parent
         }
         return rect
+    }
+    /// Has a page that starts at this height been scrolled up, behind what is above it?
+    func isScrolled(under top: CGFloat) -> Bool {
+        if let scroll = self as? ScrollBox { return scroll.axis2 == .vertical && scroll.offset > 0 && scroll.frame.minY > top - 0.6 && scroll.extended(scroll.frame, .top).minY < top - 0.6 }
+        if let navigation = self as? NavigationBox, navigation.showsBar { return false }
+        return kids.contains { !$0.node.isHidden && $0.isScrolled(under: top) }
     }
     private static func grown(_ rect: CGRect, from safe: CGRect, to full: CGRect, _ edges: Edge.Set) -> CGRect {
         var low = rect.origin, high = CGPoint(x: rect.maxX, y: rect.maxY)
@@ -418,6 +439,33 @@ extension Box {
         if edges.contains(.trailing), abs(high.x - safe.maxX) < 0.6 { high.x = full.maxX }
         return CGRect(x: low.x, y: low.y, width: high.x - low.x, height: high.y - low.y)
     }
+}
+/// A bar at the edge of a view, which gives up that much room but can go on under it.
+final class InsetBox: Box {
+    var edge = VerticalEdge.bottom, alignment = HorizontalAlignment.center, spacing: CGFloat = 0
+    private var main: [Box] { node.children.first?.items ?? [] }
+    private var bar: [Box] { node.children.count > 1 ? node.children[1].items : [] }
+    private var inside = CGRect.zero
+    override var pageMargins: (inside: CGRect, whole: CGRect)? { (inside, frame) }
+    override var isPresent: Bool { !main.isEmpty }
+    private func size(_ boxes: [Box], _ p: ProposedViewSize) -> CGSize { boxes.reduce(.zero) { let s = $1.size(p); return CGSize(width: max($0.width, s.width), height: max($0.height, s.height)) } }
+    /// What the bar takes, and what is left.
+    private func shares(_ p: ProposedViewSize) -> (bar: CGFloat, rest: ProposedViewSize) {
+        let height = bar.isEmpty ? 0 : size(bar, ProposedViewSize(width: p.width, height: nil)).height + spacing
+        return (height, ProposedViewSize(width: p.width, height: p.height.map { max($0 - height, 0) }))
+    }
+    override func measure(_ p: ProposedViewSize) -> CGSize {
+        let (height, rest) = shares(p), content = size(main, rest)
+        return CGSize(width: max(content.width, size(bar, ProposedViewSize(width: p.width, height: nil)).width), height: content.height + height)
+    }
+    override func place(in rect: CGRect, _ p: ProposedViewSize) {
+        let (height, rest) = shares(p)
+        inside = CGRect(x: rect.minX, y: rect.minY + (edge == .top ? height : 0), width: rect.width, height: max(rect.height - height, 0))
+        for box in main { put(box, .center, in: inside, rest) }
+        for box in bar { put(box, Alignment(horizontal: alignment, vertical: edge == .top ? .top : .bottom), in: rect, ProposedViewSize(width: p.width, height: nil)) }
+    }
+    override func draw(_ r: Renderer) { for box in main + bar { box.draw(r) } }
+    override func hit(_ p: CGPoint) -> Box? { for box in (main + bar).reversed() { if let hit = box.hit(p) { return hit } }; return nil }
 }
 final class SafeAreaBox: Wrap {
     var edges = Edge.Set.all

@@ -56,7 +56,7 @@ internal class Screen(context: Context, private val minimum: SizeF?) : FrameLayo
     override fun onDraw(canvas: Canvas) {
         canvas.save()
         canvas.scale(scale, scale)
-        drawings.replay(canvas, list, 1)
+        drawings.replay(canvas, list, 1, scale)
         canvas.restore()
     }
 

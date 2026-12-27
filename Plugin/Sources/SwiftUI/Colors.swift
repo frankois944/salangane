@@ -43,6 +43,10 @@ public struct Color: Hashable, Sendable {
     static let stepperFill = system((118, 118, 128), 0.12, dark: (120, 120, 128), 0.15), segment = system((255, 255, 255), dark: (235, 235, 245), 0.298), track = system((0, 0, 0), 0.1, dark: (255, 255, 255), 0.1)
     static let divider = system((60, 60, 67), 0.29, dark: (84, 84, 88), 0.6), rowDivider = system((60, 60, 67), 0.12, dark: (84, 84, 88), 0.5)
     static let listBackground = system((242, 242, 247), dark: (0, 0, 0)), card = system((255, 255, 255), dark: (28, 28, 30))
+    /// Under a page: white or black, as on iPad. What opens on top of it is a little lighter in the dark.
+    static func standardPage(_ env: EnvironmentValues, isLayer: Bool) -> Color { env.colorScheme != .dark ? .white : isLayer ? Color(red: 0.11, green: 0.11, blue: 0.13) : .black }
+    /// The same, or the color chosen for this window.
+    @MainActor static func page(_ env: EnvironmentValues, in layer: Layer?) -> Color { (layer?.background as? Color)?.resolved(in: env) ?? standardPage(env, isLayer: layer != nil) }
     /// Behind the letters of a button with a tint. Apple lightens some of its colors in another way.
     func tintFill(_ scheme: ColorScheme) -> Color { opacity(scheme == .dark ? (self == .red || self == .pink ? 0.2 : 0.25) : self == .yellow ? 0.2 : 0.18) }
     public static let accentColor = { var color = blue; color.isAccent = true; return color }()

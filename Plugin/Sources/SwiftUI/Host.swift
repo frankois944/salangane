@@ -182,7 +182,7 @@ public struct SystemLook: Equatable, Sendable {
         renderer.begin()
         TextCache.nextImage()
         // The window's background, white or black, as on iPad.
-        renderer.fill(Path(CGRect(origin: .zero, size: size)), .color(root.env.colorScheme == .dark ? .black : .white))
+        renderer.fill(Path(CGRect(origin: .zero, size: size)), .color(Color.standardPage(root.env, isLayer: false)))
         root.box?.draw(renderer)
         layers.forEach { $0.draw(renderer) }
         return (renderer.words, goesOn)
@@ -405,7 +405,7 @@ public struct Animation: Equatable, Sendable {
     private(set) var words: [Int32] = []
     /// The texts of a kept drawing, not to be forgotten while it is in use.
     var texts: Set<TextCache.Key> = []
-    enum Order: Int32 { case save = 1, restore, matrix, clip, layer, fill, stroke, text, image }
+    enum Order: Int32 { case save = 1, restore, matrix, clip, layer, fill, stroke, text, image, glass }
 
     func begin() { words.removeAll(keepingCapacity: true) }
     func put(_ value: CGFloat) { words.append(Int32(bitPattern: Float(value).bitPattern)) }
@@ -428,8 +428,26 @@ public struct Animation: Equatable, Sendable {
         put(.image); put(id); put(rect.minX); put(rect.minY); put(rect.maxX); put(rect.maxY); put(tint == nil ? Int32(0) : 1)
         if let tint { put(tint, 1) }
     }
+    /// Behind a bar, on a light or a dark page: under a veil of the color of the page. Under the clock: no veil, and less and less blurred towards the bottom.
+    enum Glass: Int32 { case light, dark, clock }
+    /// What `content` draws, then the same thing blurred in this rectangle, as behind the bars of an iPhone. `page`: what is under the content.
+    func glass(_ glass: Glass, _ rect: CGRect, over page: Color, _ content: () -> Void) {
+        put(.glass); put(rect.minX); put(rect.minY); put(rect.maxX); put(rect.maxY); put(glass.rawValue)
+        // Known at the end: the color of the page, and where the content ends, because Kotlin goes through it twice.
+        let start = words.count, outer = behind
+        put(Int32(0)); put(Int32(0))
+        behind = (rect, page, false)
+        content()
+        words[start] = behind!.color.argb
+        words[start + 1] = Int32(words.count - start - 2)
+        behind = outer
+    }
+    /// The last color that fills the whole place of a bar, before what scrolls: Apple gives it to the veil, however the page is written.
+    private var behind: (place: CGRect, color: Color, isKnown: Bool)?
+    func startsScrolling() { behind?.isKnown = true }
     func fill(_ path: Path, _ paint: Paint, opacity: Double = 1, evenOdd: Bool = false, blur: CGFloat = 0) {
         guard !path.isEmpty else { return }
+        if let behind, !behind.isKnown, case .color(let color) = paint, case .rect(let rect) = path.simple, color.alpha * opacity == 1, rect.contains(behind.place) { self.behind!.color = color }
         put(.fill); put(paint, opacity); put(blur); put(evenOdd ? 1 : Int32(0)); put(path)
     }
     func stroke(_ path: Path, _ paint: Paint, _ style: StrokeStyle, opacity: Double = 1, blur: CGFloat = 0) {

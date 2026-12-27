@@ -54,7 +54,7 @@ class AppTests : Instrumentation() {
         super.onStart()
         val only: List<Pair<String, () -> Unit>> = listOf(
             "launch" to ::launch, "what the app declares" to ::declared, "size and phase" to ::sizeAndPhase, "button" to ::button, "two fingers" to ::twoFingers, "drag" to ::drag, "taken back by the system" to ::cancelled,
-            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "empty page" to ::emptyPage, "texts" to ::texts, "lines of texts" to ::lines, "images" to ::images, "fonts of the app" to ::fonts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
+            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "blur of the bars" to ::blur, "empty page" to ::emptyPage, "texts" to ::texts, "lines of texts" to ::lines, "images" to ::images, "fonts of the app" to ::fonts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
             "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "forced theme" to ::forcedTheme, "rotation" to ::rotation,
             "back with nothing to close" to ::backToHome, "fonts before Android 9" to ::oldFonts, "background" to ::background, "recreated page" to ::recreated, "another language" to ::language)
         var failed = 0
@@ -271,6 +271,38 @@ class AppTests : Instrumentation() {
         shape(1, 10, r, "before the start of a circle"); shape(1, 39, black, "the end of a circle")
         shape(2, 20, black, "inside a circle without width"); shape(2, 36, r, "outside a circle without width")
         if (Build.VERSION.SDK_INT >= 29) shape(3, 20, g, "green multiplied by nothing, on red")
+    }
+
+    /** The numbers are those of an iPhone, on the same page. Without the graphics card, or before Android 12, only the veil of the bar is there. */
+    private fun blur() {
+        // As it is on the screen, clock included: between the clock and the camera, nothing else is drawn. The page is there once its black part is, below what is blurred.
+        fun shown(name: String): Bitmap {
+            var picture: Bitmap? = null
+            until("the page $name") { picture = uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false); Color.red(picture!!.at(90f, 300f)) == 0 }
+            // To look at it when a color is wrong, as for the drawings.
+            File(targetContext.filesDir, "$name.png").outputStream().use { picture!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return picture!!
+        }
+        fun gray(picture: Bitmap, x: Float, y: Float, wanted: Int, what: String, gap: Int = 10) = Color.red(picture.at(x, y)).let { check(abs(it - wanted) <= gap) { "$what is $it, not $wanted" } }
+        order("page bar"); settle()
+        val bar = shown("bar")
+        gray(bar, 90f, 45f, 136, "black behind the bar"); gray(bar, 300f, 45f, 255, "white behind the bar")
+        gray(bar, 130f, 45f, 162, "20 points before the line"); gray(bar, 145f, 45f, 180, "5 points before the line"); gray(bar, 155f, 45f, 228, "5 points after the line"); gray(bar, 170f, 45f, 246, "20 points after the line")
+        gray(bar, 145f, 60f, 0, "under the bar"); gray(bar, 155f, 60f, 255, "under the bar")
+        val plain = picture()
+        gray(plain, 145f, 45f, 136, "black behind the veil"); gray(plain, 155f, 45f, 255, "white behind the veil"); gray(plain, 145f, 60f, 0, "under the veil")
+        // The page before must not be taken for the next one.
+        order("page empty"); until("the empty page") { Color.red(uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false).at(90f, 300f)) == 255 }
+        // The veil has the color of the page, and makes the others stronger: read on an iPhone.
+        order("page veil"); expect(picture(), 60f, 45f, 0xFFF6B839.toInt(), "a color behind the veil of a yellow page")
+        order("page dark veil"); expect(picture(), 60f, 45f, 0xFF5C4343.toInt(), "a color behind the veil of a dark page")
+        order("page clock"); settle()
+        val clock = shown("clock")
+        val top = page.window.decorView.rootWindowInsets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()).top / density
+        gray(clock, 130f, top * 0.1f, 51, "at the top of the clock"); gray(clock, 170f, top * 0.1f, 221, "at the top of the clock, after the line")
+        gray(clock, 130f, top * 0.65f, 23, "in the middle of the clock"); gray(clock, 145f, top * 0.99f, 0, "at the bottom of the clock", 4); gray(clock, 155f, top * 0.99f, 255, "at the bottom of the clock", 4)
+        gray(picture(), 145f, top * 0.1f, 0, "without the graphics card")
+        order("page controls"); settle()
     }
 
     private fun emptyPage() {

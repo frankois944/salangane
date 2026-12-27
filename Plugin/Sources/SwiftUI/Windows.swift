@@ -29,7 +29,7 @@ import CoreGraphics
         case .cover: frame = CGRect(origin: .zero, size: host.size)
         case .sheet where isNarrow:
             // On a phone, the sheet rises from the bottom and takes the full width.
-            frame = CGRect(x: 0, y: safe.minY + 10, width: host.size.width, height: host.size.height - safe.minY - 10)
+            frame = CGRect(x: 0, y: safe.minY, width: host.size.width, height: host.size.height - safe.minY)
         case .sheet:
             let room = CGSize(width: safe.width - 40, height: safe.height - 32)
             let wanted = sizing?.proposedSize(for: PresentationSizingRoot(box: box), context: PresentationSizingContext()) ?? ProposedViewSize(width: 704, height: 860)
@@ -61,9 +61,7 @@ import CoreGraphics
         var env = node.env
         env.colorScheme = scheme ?? env.colorScheme
         let shape = Path(roundedRect: frame, cornerRadius: kind == .cover ? 0 : kind == .menu ? 16 : 26)
-        // What `LayerContent` gives to its content.
-        let standard = env.colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.13) : .white
-        r.fill(shape, (background ?? standard)._paint(env, frame).paint)
+        r.fill(shape, (background ?? Color.standardPage(env, isLayer: true))._paint(env, frame).paint)
         r.save(); r.clip(shape)
         box.draw(r)
         r.restore()
@@ -265,8 +263,14 @@ final class NavigationBox: Box {
     weak var navigation: Navigation?
     private(set) var pageFrame = CGRect.zero
     private var page: Page? { navigation?.pages.last }
-    private var showsBar: Bool { guard let page else { return false }; return !page.isBarHidden && (page.title != nil || (navigation?.pages.count ?? 0) > 1 || page.items.contains { $0.node?.isGone == false }) }
-    private var height: CGFloat { showsBar ? 64 : 0 }
+    var showsBar: Bool { guard let page else { return false }; return !page.isBarHidden && (page.title != nil || (navigation?.pages.count ?? 0) > 1 || page.items.contains { $0.node?.isGone == false }) }
+    /// The buttons are 44 points high, with 10 points under them. A sheet, whose corners are round, has some room above them too.
+    private static let button: CGFloat = 44
+    private var above: CGFloat { node.layer?.kind == .sheet ? 16 : 0 }
+    private var height: CGFloat { showsBar ? above + Self.button + 10 : 0 }
+    override var pageMargins: (inside: CGRect, whole: CGRect)? { (pageFrame, frame) }
+    /// The bar, with what is above it and beside it up to the edges of the screen.
+    private var barArea: CGRect? { showsBar ? extended(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: height), [.top, .horizontal]) : nil }
     private var content: Box? { node.children.last?.items.first }
     private var bar: [Box] { showsBar ? node.children[0].items + node.children[1].items + (page?.items.flatMap { $0.node?.items ?? [] } ?? []) : [] }
     override func measure(_ p: ProposedViewSize) -> CGSize {
@@ -278,10 +282,11 @@ final class NavigationBox: Box {
         for (index, child) in node.children.enumerated().dropFirst(2) { child.isHidden = index != node.children.count - 1 }
         if let content { put(content, .center, in: pageFrame, ProposedViewSize(pageFrame.size)) }
         guard showsBar, let page else { return }
-        let row = CGRect(x: rect.minX + 18, y: rect.minY, width: rect.width - 36, height: height)
-        var left = row.minX, right = row.maxX
+        let row = CGRect(x: rect.minX + 20, y: rect.minY + above, width: rect.width - 40, height: Self.button)
+        // The button that goes back has nothing around it: it starts a little before the others.
+        var left = row.minX - (node.children[0].items.isEmpty ? 0 : 4), right = row.maxX
         func set(_ box: Box, leading: Bool) {
-            let ask = ProposedViewSize(width: row.width / 2, height: height), size = box.size(ask)
+            let ask = ProposedViewSize(width: row.width / 2, height: row.height), size = box.size(ask)
             box.arrange(in: CGRect(x: leading ? left : right - size.width, y: row.midY - size.height / 2, width: size.width, height: size.height), ask)
             if leading { left += size.width + 10 } else { right -= size.width + 10 }
         }
@@ -291,19 +296,25 @@ final class NavigationBox: Box {
         for item in page.items.reversed() where item.placement.side == 2 { for box in item.node?.items ?? [] { set(box, leading: false) } }
         for box in middle.isEmpty ? node.children[1].items : middle {
             // In the middle of the bar if there is room, otherwise between the buttons.
-            let half = min(row.midX - left, right - row.midX), wide = box.size(ProposedViewSize(width: max(right - left, 0), height: height))
+            let half = min(row.midX - left, right - row.midX), wide = box.size(ProposedViewSize(width: max(right - left, 0), height: row.height))
             let isCentered = wide.width <= 2 * half
-            let area = isCentered ? CGRect(x: row.midX - half, y: row.minY, width: 2 * half, height: height) : CGRect(x: left, y: row.minY, width: max(right - left, 0), height: height)
+            let area = isCentered ? CGRect(x: row.midX - half, y: row.minY, width: 2 * half, height: row.height) : CGRect(x: left, y: row.minY, width: max(right - left, 0), height: row.height)
             put(box, .center, in: area, ProposedViewSize(area.size))
         }
         if !middle.isEmpty { node.children[1].isHidden = true }
     }
     override func draw(_ r: Renderer) {
-        content?.draw(r)
+        if let area = barArea, let content, content.isScrolled(under: pageFrame.minY) {
+            // Nothing at rest. As soon as the page goes up, it is blurred behind the bar, which ends with a thin line.
+            let isDark = env.colorScheme == .dark, line: CGFloat = 1.0 / 3
+            r.glass(isDark ? .dark : .light, area, over: Color.page(env, in: node.layer)) { content.draw(r) }
+            r.fill(Path(CGRect(x: area.minX, y: area.maxY - line, width: area.width, height: line)), .color((isDark ? Color.white : .black).opacity(0.1)))
+        } else { content?.draw(r) }
         let hasMiddle = page?.items.contains { $0.placement.side == 1 && $0.node?.isGone == false } ?? false
         for box in bar where !(hasMiddle && node.children[1].items.contains { $0 === box }) { box.draw(r) }
     }
-    override func hit(_ p: CGPoint) -> Box? { for box in bar.reversed() { if let hit = box.hit(p) { return hit } }; return content?.hit(p) }
+    /// Between its buttons, the bar keeps the fingers for itself: what is blurred behind it cannot be touched.
+    override func hit(_ p: CGPoint) -> Box? { for box in bar.reversed() { if let hit = box.hit(p) { return hit } }; return barArea?.contains(p) == true ? self : content?.hit(p) }
 }
 
 public struct NavigationStack<Root: View>: Primitive {
@@ -343,7 +354,7 @@ public struct NavigationStack<Root: View>: Primitive {
         }
         node.trimChildren(to: nav.path.count + 3)
         var bar = node.env
-        bar.font = .system(size: 18, weight: .semibold)
+        bar.font = .system(size: 17, weight: .semibold)
         bar.lineLimit = 1
         node.setChild(0, nav.path.isEmpty ? AnyView(EmptyView()) : AnyView(Button(action: nav.pop) { Image(systemName: "chevron.backward").font(.system(size: 20, weight: .bold)).frame(width: 44, height: 44).background(Color.primary.opacity(0.1), in: .circle) }.buttonStyle(.plain)), bar)
         node.setChild(1, nav.pages.last?.title.map { AnyView($0) } ?? AnyView(EmptyView()), bar)
