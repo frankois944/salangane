@@ -141,6 +141,7 @@ A bug first gets the test that shows it, which must fail, and only then its fix.
 swift package --disable-sandbox test-salangane --engine      # the engine on Android: the quickest, while working
 swift package --disable-sandbox test-salangane --apple       # the common tests, against Apple's SwiftUI
 swift package --disable-sandbox test-salangane --android     # the engine, the app that tests itself and the builds
+swift package --disable-sandbox test-salangane --app         # only the app that tests itself
 swift package --disable-sandbox test-salangane --build       # only the builds
 swift package --disable-sandbox test-salangane --pictures    # only the screens, iOS against Android. The report: Plugin/Tests/.build/gallery/index.html
 swift package --disable-sandbox test-salangane --record      # keeps the pictures of today as Android's reference: only after having looked at them
@@ -156,7 +157,12 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 - `Tool` checks on the Mac what `android` writes, and what `setup` finds on a made-up Mac. `Build.swift` builds a copy of `App` for real, changed between two builds: first build, nothing changed, Swift, Kotlin or a resource changed, images and fonts of every kind with an Xcode project that leaves some out, mistakes, wrong options, debugging.
 - The app and the pictures are always tested on the same device, written in `TestDevice.swift` (1080x2400, 420 dots, Android API 37: the "Medium Phone" emulator). `test-salangane` finds it, starts it if needed and refuses another one; `--engine` takes any device. Changing it means looking at every picture again, then `--record`.
 - `Devices.swift` finds the devices and starts the emulators, for `android --emulator` and for the tests (a link in `Plugin/TestSalangane`). It never stops an emulator. The name is optional after `--device` and `--emulator`: without it, the first of the list. The `Android` target of Xcode uses `--emulator`.
-- The engine, Apple's side, `android`'s own tests and the whole app run at the same time. The app, the pictures and the builds follow each other: they share the device and the build folder of the Swift.
+- Everything runs at the same time, except what needs the device: the pictures follow the app, and the builds wait for both (`waitForDevice`) before they install anything. Each part says its result as soon as it is over.
+- What makes that possible: the app and the builds each have their own Swift in `Plugin/Tests/.build/swift` (`-Psalangane.cache`), the Kotlin library is built in the `.build` of each app, and the Gradle plugin, which they share, is built before they start (`warm`). What they both read or write is prepared before too (`AndroidApp.prepare`).
+- What the commands refuse without building is tested in a copy of its own (`refusals`), next to the builds. There, the wait of `swiftBuild` is set to zero (`-Psalangane.pause`): `LostNDKTests` checks the real one.
+- With `--coverage`, the builds share one Gradle of their own, which writes what it measured when it stops: `stopGradle` stops that one only. The classes named `_Decorated`, which Gradle writes itself, stay out of the report: JaCoCo refuses two of the same name.
+- A second run on the same device, from another copy of the repository for example, waits for its turn and says so (`Turn`, a lock in `~/Library/Caches/Salangane`).
+- `Plugin/Tests/.build/times.txt` says when each program of the last run started and how long it took: read it first when the tests become slow.
 - `References` holds Android's pictures: they only fit that device. A picture is compared with iOS (places, then colors), and with its reference, almost without tolerance.
 - The Gradle side of the coverage is in `Plugin/Tests/coverage.gradle` (JaCoCo 0.8.15).
 - In the tests, Swift's main queue is not the main thread: an observed change arrives after `await stage.settle()`.
@@ -183,7 +189,7 @@ Say it when it grows. Today: the code for older versions of Android than the dev
 - A closed page must no longer ask for frames: it would swallow the first drawing of the next one, which would stay empty (`Screen.onDetachedFromWindow`).
 - A module named after one of Apple's misleads `canImport` in every library built with it: `os` made `swift-java` fail. Hence its separate product, `SalanganeOS`. `UIKit`, `SwiftUI` and `CoreGraphics` can do the same with others.
 - `swift-java` 0.7.0: one `--cp` per path, or it crashes; it needs every library, even indirect ones. Its version is only written in the addresses of the root `Package.swift`: `swift-java.sh` takes the latest one published, or the one given with `--version`.
-- Gradle builds the Swift in `~/Library/Caches/Salangane`, shared by all apps, and not in `.build`: `swift package android` already holds `.build`, and a second SwiftPM would wait there forever.
+- Gradle builds the Swift in `~/Library/Caches/Salangane`, shared by all apps (but those of the tests, see "Tests"), and not in `.build`: `swift package android` already holds `.build`, and a second SwiftPM would wait there forever.
 - The `ANDROID_…` and `KOTLIN_IMPORT` settings go through a C setting, reserved for OpenBSD so that the compiler does not read them: an apostrophe in the name bothered it.
 - The extensions at the bottom of an app's `Package.swift` come from `Plugin/DeployAndroid/Template/Extensions.swift`: change that file, `android` copies it. Add rather than rename, otherwise existing apps have to fix their manifest: `KotlinImporter` is hard-coded there.
 - Moving a folder expected in an app must be announced: `AndroidProject.swift` stops if the Kotlin is still in `Sources/Kotlin`, otherwise it would be silently ignored.

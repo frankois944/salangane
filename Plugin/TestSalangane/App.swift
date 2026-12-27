@@ -1,8 +1,11 @@
 import Foundation
 
 /// The app of `Tests/App`: built by `android` like any other, then it tests itself on the device.
-struct AndroidApp: Sendable {
+struct AndroidApp: Side {
     let root: URL, settings: Settings, device: String, coverage: Bool
+    /// The Swift of this app stays apart: the builds and the example would otherwise undo it, and wait for it.
+    static func cache(_ name: String, in root: URL) -> URL { root.appending(path: "Plugin/Tests/.build/swift/\(name)") }
+    private var cache: URL { Self.cache("app", in: root) }
     static let id = "io.github.frankois944.salangane.tests"
     private var app: URL { root.appending(path: "Plugin/Tests/App") }
     /// Created by `android`, and not kept: this app must build with the template of today.
@@ -11,10 +14,15 @@ struct AndroidApp: Sendable {
     var measured: URL { app.appending(path: ".build/measured", directoryHint: .isDirectory) }
     private var measures: [String] { ["-Psalangane.coverage=true", "--init-script", root.appending(path: "Plugin/Tests/coverage.gradle").path] }
 
-    func run() throws -> (text: String, passed: Bool) {
-        for folder in [measured, project] { try? FileManager.default.removeItem(at: folder) }
+    /// Before anything runs: the builds copy this folder, and share what is measured.
+    func prepare() throws {
+        try? FileManager.default.removeItem(at: measured)
         try Self.addResources(to: app, from: root)
-        let built = try deploy(app, ["--build-only"] + (coverage ? ["--"] + measures : []), settings)
+    }
+
+    func run() throws -> (text: String, passed: Bool) {
+        try? FileManager.default.removeItem(at: project)
+        let built = try deploy(app, ["--build-only", "--", "-Psalangane.cache=\(cache.path)"] + (coverage ? measures : []), settings)
         guard built.status == 0 else { return (built.text.split(separator: "\n").filter { $0.contains("error:") || $0.hasPrefix("e: ") || $0.hasPrefix("> ") && !$0.hasPrefix("> Task") }.prefix(20).joined(separator: "\n"), false) }
         try adb("install", "-r", "-d", app.appending(path: ".build/gradle/build/outputs/apk/debug/AndroidApp-debug.apk").path)
         let result = try start(settings.adb, ["-s", device, "shell", "am", "instrument", "-r", "-w", "-e", "coverage", "\(coverage)", "\(Self.id)/.AppTests"])
@@ -51,9 +59,8 @@ struct AndroidApp: Sendable {
 
     /// The Swift that was counted: a profile, and the library that explains it.
     func collect() throws -> (profile: URL, library: URL) {
-        let builds = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/Salangane")
-        let folders = try FileManager.default.contentsOfDirectory(atPath: builds.path).filter { $0.hasPrefix("build-swift-") && $0.hasSuffix("-coverage") }
-        let library = folders.map { builds.appending(path: "\($0)/out/Products/Release-android-aarch64/libTestApp.so") }.first { FileManager.default.fileExists(atPath: $0.path) }
+        let folders = try FileManager.default.contentsOfDirectory(atPath: cache.path).filter { $0.hasPrefix("build-swift-") && $0.hasSuffix("-coverage") }
+        let library = folders.map { cache.appending(path: "\($0)/out/Products/Release-android-aarch64/libTestApp.so") }.first { FileManager.default.fileExists(atPath: $0.path) }
         guard let library else { throw Failure("The library with the coverage is missing") }
         return (measured.appending(path: "swift.profraw"), library)
     }

@@ -34,6 +34,10 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
     @get:Input abstract val configuration: Property<String>
     /** Counts the lines the tests go through (`-Psalangane.coverage=true`). Only for Salangane's own tests. */
     @get:Input abstract val coverage: Property<Boolean>
+    /** Another folder than the one of every app (`-Psalangane.cache`): Salangane's own tests build several apps at the same time. */
+    @get:Internal abstract val cache: Property<String>
+    /** How long to wait before building once more, in milliseconds (`-Psalangane.pause`). Only Salangane's own tests change it. */
+    @get:Internal abstract val retryPause: Property<Long>
 
     // A new version builds everything again.
     @get:Input val swiftVersion: String get() = toolVersion("swift")
@@ -43,7 +47,7 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
     // Looked for every time: Gradle keeps its configuration, and a tool may have moved since.
     @get:Internal internal val places get() = Places(tools.get(), androidSDK.get().asFile, variables.get())
 
-    @get:Internal protected val caches get() = File(System.getProperty("user.home"), "Library/Caches/Salangane")
+    @get:Internal protected val caches get() = cache.orNull?.let(::File) ?: File(System.getProperty("user.home"), "Library/Caches/Salangane")
     /**
      * The same folder for every app on this Mac: Salangane is only built there once.
      * And above all not `.build`: `swift package android` already holds it, and a second SwiftPM would wait there forever.
@@ -81,7 +85,7 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
                 return result.exitValue
             }
             logger.lifecycle("SwiftPM did not see the Android NDK, which is there: building once more")
-            Thread.sleep(2_000L * (attempt + 1))
+            Thread.sleep(retryPause.get() * (attempt + 1))
         }
         // The last time, the message is shown if it comes again.
         return run(*command, output = output, errors = errors, mayFail = mayFail)

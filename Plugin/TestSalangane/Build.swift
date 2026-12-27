@@ -1,18 +1,37 @@
 import Foundation
 
 /// What `android` builds, and what it says when it cannot: real builds, in a copy of `Tests/App` that is changed between two of them.
-struct BuildScenarios {
+struct BuildScenarios: Side {
     let root: URL, settings: Settings, device: String
     /// Gradle's own code is only followed when the coverage is asked for: each build then needs a Gradle of its own.
     let measured: URL?
+    /// Waits until nothing else uses the device.
+    let waitForDevice: @Sendable () -> Void
     private var copy: URL { root.appending(path: "Plugin/Tests/.build/scenarios", directoryHint: .isDirectory) }
+    private var cache: URL { AndroidApp.cache("scenarios", in: root) }
     private var generated: URL { copy.appending(path: ".build/Generated/KotlinImporter") }
     private var manifest: URL { copy.appending(path: "Package.swift") }
 
     func run() throws -> (text: String, passed: Bool) {
+        // The first coverage of a Mac: the app brings the tool that measures Gradle.
+        if measured != nil, Self.agent == nil { waitForDevice() }
+        // What is refused builds nothing: in a copy of its own, it does not hold up the builds.
+        let (refused, built) = try both({ try self.refusals() }, { try self.builds() })
+        let failures = refused.failures + built.failures, count = refused.count + built.count
+        return ((failures + ["Build: \(count - failures.count) passed, \(failures.count) failed"]).joined(separator: "\n"), failures.isEmpty)
+    }
+
+    private struct Checks: Sendable {
         var failures: [String] = [], count = 0
-        func check(_ name: String, _ isRight: Bool, _ detail: @autoclosure () -> String = "") { count += 1; if !isRight { failures.append("FAILED \(name)\(detail().isEmpty ? "" : ": \(Self.useful(detail()))")") } }
-        try prepare()
+        mutating func add(_ name: String, _ isRight: Bool, _ detail: () -> String) { count += 1; if !isRight { failures.append("FAILED \(name)\(detail().isEmpty ? "" : ": \(BuildScenarios.useful(detail()))")") } }
+    }
+
+    /// What the commands say without building.
+    private func refusals() throws -> Checks {
+        var checks = Checks()
+        func check(_ name: String, _ isRight: Bool, _ detail: @autoclosure () -> String = "") { checks.add(name, isRight, detail) }
+        let copy = root.appending(path: "Plugin/Tests/.build/refusals", directoryHint: .isDirectory)
+        try prepare(copy)
 
         // What is asked for in the wrong way is said before building anything.
         for (arguments, answer) in [(["--help"], "--build-only"), (["--nothing"], "Unknown option: --nothing"), (["--build-only", "--debug"], "--debug needs a device"), (["--debug", "--release"], "only one of --debug and --release"), (["--build-only", "--emulator"], "do not go with --build-only"), (["--device", "nobody"], "nobody is not ready"), (["--device", "--emulator"], "Choose one device"), (["--emulator", "nobody"], "nobody is not an emulator of this Mac")] {
@@ -37,11 +56,21 @@ struct BuildScenarios {
         check("options of setup", refusedOption.status != 0 && refusedOption.text.contains("Unknown option: --nothing") && help.status == 0 && help.text.contains("--accept-licenses"), refusedOption.text + help.text)
         let lost = try deploy(copy, [], nil)
         check("without the Android SDK", lost.status != 0 && lost.text.contains("/nowhere/platform-tools/adb is missing") && lost.text.contains("setup"), lost.text)
+        return checks
+    }
+
+    private func builds() throws -> Checks {
+        var checks = Checks()
+        func check(_ name: String, _ isRight: Bool, _ detail: @autoclosure () -> String = "") { checks.add(name, isRight, detail) }
+        try prepare(copy)
+        // A Gradle that is still there writes what it measured when it stops.
+        defer { if measured != nil { stopGradle() } }
 
         // A first build, and what is inside the app.
         let first = try build()
         check("first build", first.status == 0 && first.text.contains("App built: "), first.text)
-        guard first.status == 0 else { return (failures.joined(separator: "\n"), false) }
+        guard first.status == 0 else { return checks }
+        check("nothing built next to the library", FileManager.default.fileExists(atPath: copy.appending(path: ".build/gradle/salangane/intermediates").path))
         let content = try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk.path]).text.split(separator: "\n").map(String.init)
         check("libraries of the app", Set(content.filter { $0.hasPrefix("lib/") }) == ["lib/arm64-v8a/libTestApp.so", "lib/arm64-v8a/libc++_shared.so"], "\(content.filter { $0.hasPrefix("lib/") })")
         check("files of the app", Set(content.filter { $0.hasPrefix("assets/app/") }) == ["assets/app/Localizable.xcstrings", "assets/app/data.txt", "assets/app/SalanganeTest-Regular.ttf", "assets/app/SalanganeTest-Bold.ttf", "assets/app/SalanganeTest-Italic.ttf", "assets/app/DancingScript.ttf"], "\(content.filter { $0.hasPrefix("assets/") })")
@@ -84,6 +113,8 @@ struct BuildScenarios {
                     echo call >> "\(calls.path)"
                     if [ $(wc -l < "\(calls.path)") -le \(times) ]; then echo "\(message)" >&2; exit 1; fi
                 fi
+                # The real folder of the SDK: with another one, SwiftPM would build everything again.
+                for argument; do shift; if [ "$argument" = "\(tools.path)" ]; then argument="\(settings.swiftSDK.deletingLastPathComponent().path)"; fi; set -- "$@" "$argument"; done
                 exec "\(settings.swift.appending(path: "usr/bin/swift").path)" "$@"
                 """.write(to: program, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
@@ -217,6 +248,7 @@ struct BuildScenarios {
         check("the values of Xcode", named.status == 0 && its.contains("package: name='com.example.fromXcode' versionCode='35' versionName='2.0'") && its.contains("application-label:'It's $HOME \\\"X\\\"'") && its.contains("name='\(AndroidApp.id).MainActivity'"), named.status == 0 ? its : named.text)
         check("the environment of Xcode is forgotten", named.text.contains("Gradle sees null, null."), named.text)
 
+        waitForDevice()
         // On the device: installed and open, then ready for Xcode.
         // Without the release app, now or once it is over: Android refuses to put an older version in its place, even with `-d`.
         func uninstall() throws { try start(settings.adb, ["-s", device, "uninstall", AndroidApp.id]) }
@@ -235,7 +267,7 @@ struct BuildScenarios {
         check("Debug in Xcode", followed.status == 0 && followed.text.contains("is ready to be debugged on \(device)"), followed.text)
         check("Release in Xcode", final.status == 0 && final.text.contains("\(AndroidApp.id) is open on \(device)") && final.text.contains(":assembleRelease"), final.text)
         check("LLDB's file", ((try? String(contentsOf: folder.appending(path: "lldbinit"), encoding: .utf8)) ?? "").contains("salangane_lldb.py"))
-        return ((failures + ["Build: \(count - failures.count) passed, \(failures.count) failed"]).joined(separator: "\n"), failures.isEmpty)
+        return checks
     }
 
     private static let xcode = "App.xcodeproj/project.xcproj"
@@ -346,9 +378,18 @@ struct BuildScenarios {
     private var apk: URL { apk("debug") }
     private func apk(_ variant: String) -> URL { copy.appending(path: ".build/gradle/build/outputs/apk/\(variant)/AndroidApp-\(variant).apk") }
     private var gradle: [String] {
-        guard let measured, let agent = Self.agent else { return ["--", "--console=plain"] }
+        // Without waiting between two tries: only the number of tries is looked at.
+        let common = ["--", "--console=plain", "-Psalangane.cache=\(cache.path)", "-Psalangane.pause=0"]
+        guard let measured, let agent = Self.agent else { return common }
         // The code Gradle runs is not exactly the one that was compiled: JaCoCo keeps what it saw.
-        return ["--", "--console=plain", "--no-daemon", "-Dorg.gradle.jvmargs=-Xmx3g -javaagent:\(agent)=destfile=\(measured.path)/gradle.exec,append=true,includes=io.github.frankois944.salangane.gradle.*,classdumpdir=\(measured.path)/classes"]
+        return common + ["-Dorg.gradle.jvmargs=-Xmx3g -javaagent:\(agent)=destfile=\(measured.path)/gradle.exec,append=true,includes=io.github.frankois944.salangane.gradle.*,classdumpdir=\(measured.path)/classes"]
+    }
+    /// Only the Gradle that is measured: its agent, and the file it writes, are in its command line.
+    private func stopGradle() {
+        guard let measured else { return }
+        let ours = "destfile=\(measured.path)/gradle.exec"
+        _ = try? start(URL(filePath: "/usr/bin/pkill"), ["-TERM", "-f", ours])
+        for _ in 0..<100 { guard (try? start(URL(filePath: "/usr/bin/pgrep"), ["-f", ours]))?.status == 0 else { return }; Thread.sleep(forTimeInterval: 0.1) }
     }
     /// Already there: the coverage of the app needed it.
     private static var agent: String? {
@@ -374,13 +415,14 @@ struct BuildScenarios {
     }
 
     /// The same app, somewhere it can be changed. What was built last time goes away: the first build must be a real one.
-    private func prepare() throws {
+    private func prepare(_ copy: URL) throws {
         let app = root.appending(path: "Plugin/Tests/App")
         try? FileManager.default.removeItem(at: copy)
         try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
         for name in ["Package.swift", "Sources"] { try FileManager.default.copyItem(at: app.appending(path: name), to: copy.appending(path: name)) }
         try AndroidApp.addResources(to: copy, from: root)
-        try replace("Package.swift", "path: \"../../..\"", "path: \"../../../..\"")
+        let manifest = copy.appending(path: "Package.swift")
+        try String(contentsOf: manifest, encoding: .utf8).replacing("path: \"../../..\"", with: "path: \"../../../..\"").write(to: manifest, atomically: true, encoding: .utf8)
     }
 }
 

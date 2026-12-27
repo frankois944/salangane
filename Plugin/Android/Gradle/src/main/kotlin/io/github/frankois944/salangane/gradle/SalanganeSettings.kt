@@ -16,6 +16,9 @@ class SalanganeSettings : Plugin<Settings> {
         settings.gradle.rootProject { layout.buildDirectory.set(layout.projectDirectory.dir("../.build/gradle/build")) }
         settings.include(":salangane")
         settings.project(":salangane").projectDir = root.resolve("Plugin/Android/Kotlin")
+        // Nor next to the library: two apps built at the same time would write over each other.
+        val built = settings.rootDir.resolve("../.build/gradle/salangane")
+        settings.gradle.beforeProject { if (path == ":salangane") layout.buildDirectory.set(built) }
     }
 
     companion object {

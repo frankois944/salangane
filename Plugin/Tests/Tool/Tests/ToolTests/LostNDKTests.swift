@@ -32,6 +32,9 @@ import Testing
         let kotlin = try String(contentsOf: root.appending(path: "Plugin/Android/Gradle/src/main/kotlin/io/github/frankois944/salangane/gradle/SwiftTask.kt"), encoding: .utf8)
         #expect(kotlin.contains("\"\(LostNDK.message)\""))
         #expect(kotlin.contains("repeat(\(LostNDK.tries - 1))"))
-        #expect(kotlin.contains("Thread.sleep(\(LostNDK.pause)_000L * (attempt + 1))"))
+        // The time of an ordinary build: only our tests ask for another one.
+        let app = try String(contentsOf: root.appending(path: "Plugin/Android/Gradle/src/main/kotlin/io/github/frankois944/salangane/gradle/SalanganeApp.kt"), encoding: .utf8)
+        #expect(kotlin.contains("Thread.sleep(retryPause.get() * (attempt + 1))"))
+        #expect(app.contains("\"salangane.pause\").map { it.toLong() }.orElse(\(LostNDK.pause)_000L)"))
     }
 }

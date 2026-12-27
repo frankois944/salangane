@@ -21,6 +21,7 @@ allprojects { project ->
             def tools = project.configurations.coverageReport
             def kotlin = project.rootProject.project(':salangane')
             def root = kotlin.projectDir.parentFile
+            // Gradle writes the "_Decorated" classes itself, not always the same way: JaCoCo refuses two of the same name.
             doLast {
                 ant.taskdef(name: 'report', classname: 'org.jacoco.ant.ReportTask', classpath: tools.asPath)
                 [kotlin: [new File(root, 'Kotlin/src/main/kotlin'), [kotlin.layout.buildDirectory.dir('intermediates/built_in_kotlinc/debug').get().asFile]],
@@ -30,7 +31,7 @@ allprojects { project ->
                     ant.report {
                         executiondata { fileset(file: data) }
                         structure(name: name) {
-                            classfiles { places[1].each { place -> fileset(dir: place, includes: '**/salangane/**/*.class') } }
+                            classfiles { places[1].each { place -> fileset(dir: place, includes: '**/salangane/**/*.class', excludes: '**/*_Decorated*') } }
                             sourcefiles(encoding: 'UTF-8') { fileset(dir: places[0]) }
                         }
                         xml(destfile: new File(measured, "${name}.xml"))

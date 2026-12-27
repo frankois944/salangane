@@ -4,7 +4,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// The same screens of the example (`Gallery.swift`) on an iPhone and on Android, side by side: where each element is, what is drawn, and what changed on Android since the last time.
-struct Pictures: Sendable {
+struct Pictures: Side {
     let root: URL, settings: Settings, device: String, simulator: String
     /// Keeps today's Android pictures as the reference.
     let records: Bool
@@ -222,9 +222,9 @@ struct Picture: Sendable {
     }
 }
 
-private final class Kept<A, B>: @unchecked Sendable { var first: Result<A, any Error>?, second: Result<B, any Error>? }
+final class Kept<A, B>: @unchecked Sendable { var first: Result<A, any Error>?, second: Result<B, any Error>? }
 /// Two things at once, each on a thread of its own: they wait for other programs.
-private func both<A: Sendable, B: Sendable>(_ first: @escaping @Sendable () throws -> A, _ second: @escaping @Sendable () throws -> B) throws -> (A, B) {
+func both<A: Sendable, B: Sendable>(_ first: @escaping @Sendable () throws -> A, _ second: @escaping @Sendable () throws -> B) throws -> (A, B) {
     let kept = Kept<A, B>(), group = DispatchGroup()
     group.enter()
     Thread.detachNewThread { kept.first = Result { try first() }; group.leave() }

@@ -27,12 +27,16 @@ class SalanganeApp : Plugin<Project> {
             providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("swift.tools").orEmpty() }.orElse("")) { variable, written -> "$variable:$written" }
         val swiftConfiguration = providers.gradleProperty("salangane.swift").orElse("release")
         val measures = providers.gradleProperty("salangane.coverage").map { it == "true" }.orElse(false)
+        val ownCache = providers.gradleProperty("salangane.cache")
+        val pause = providers.gradleProperty("salangane.pause").map { it.toLong() }.orElse(2_000L)
         val places = Places.VARIABLES.associateWith { providers.environmentVariable(it).getOrElse("") }
         val swift = SwiftPackage.read(screens.asFile, Places(swiftTools.get(), null, places).swift, providers)
         val android = extensions.getByType<ApplicationAndroidComponentsExtension>()
         tasks.withType<SwiftTask>().configureEach {
             tools.set(swiftTools)
             variables.set(places)
+            cache.set(ownCache)
+            retryPause.set(pause)
             androidSDK.set(android.sdkComponents.sdkDirectory)
         }
 

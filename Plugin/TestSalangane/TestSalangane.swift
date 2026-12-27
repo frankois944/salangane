@@ -12,6 +12,7 @@ struct TestSalangane: CommandPlugin {
 
           --android             only on Android: the engine, the app that tests itself and the builds
           --engine              only the engine on Android, without the app nor the builds: the quickest
+          --app                 only the app that tests itself, on Android
           --build               only the builds: what the android command writes, builds and says
           --apple               only on Apple's side
           --pictures            only the screens of the example, compared between an iPhone and Android
@@ -26,30 +27,44 @@ struct TestSalangane: CommandPlugin {
         var options = ArgumentExtractor(arguments)
         let wantsHelp = options.extractFlag(named: "help") > 0
         let onlyAndroid = options.extractFlag(named: "android") > 0, onlyApple = options.extractFlag(named: "apple") > 0
-        let onlyEngine = options.extractFlag(named: "engine") > 0, onlyBuild = options.extractFlag(named: "build") > 0
+        let onlyEngine = options.extractFlag(named: "engine") > 0, onlyBuild = options.extractFlag(named: "build") > 0, onlyApp = options.extractFlag(named: "app") > 0
         let onlyPictures = options.extractFlag(named: "pictures") > 0, records = options.extractFlag(named: "record") > 0
         let coverage = options.extractFlag(named: "coverage") > 0
         let device = options.extractOption(named: "device").last, simulator = options.extractOption(named: "simulator").last
         if wantsHelp { return print(Self.usage) }
         guard options.remainingArguments.isEmpty else { throw Failure("Unknown option: \(options.remainingArguments.joined(separator: " "))\n\n\(Self.usage)") }
-        guard [onlyAndroid, onlyApple, onlyEngine, onlyBuild, onlyPictures].count(where: { $0 }) <= 1, !((onlyApple || onlyBuild || onlyPictures) && coverage), !(records && (onlyAndroid || onlyApple || onlyEngine || onlyBuild)) else { throw Failure("These options do not go together\n\n\(Self.usage)") }
+        guard [onlyAndroid, onlyApple, onlyEngine, onlyBuild, onlyPictures, onlyApp].count(where: { $0 }) <= 1, !((onlyApple || onlyBuild || onlyPictures || onlyApp) && coverage), !(records && (onlyAndroid || onlyApple || onlyEngine || onlyBuild || onlyApp)) else { throw Failure("These options do not go together\n\n\(Self.usage)") }
 
         let root = context.package.directoryURL, tests = root.appending(path: "Plugin/Tests")
+        let began = Date.now
+        defer { try? Times.write(to: tests.appending(path: ".build/times.txt"), since: began) }
         // Before building: no point in waiting to learn that there is no device.
         let android = onlyApple ? nil : try Android(tests: tests, settings: Settings(root), device: device, anyDevice: onlyEngine, coverage: coverage)
+        // Two runs on the same device would spoil each other. Given back when this command ends, even stopped.
+        let turn = try android.map { try Turn(device: $0.device) }
+        defer { turn?.end() }
+        let deviceUse = DispatchGroup()
         let app = android.map { AndroidApp(root: root, settings: $0.settings, device: $0.device, coverage: coverage) }
-        let build = app.map { BuildScenarios(root: root, settings: $0.settings, device: $0.device, measured: coverage ? $0.measured : nil) }, tool = ToolTests(root: root)
-        let apple = onlyAndroid || onlyEngine || onlyBuild ? nil : try Apple(tests: tests, simulator: simulator)
+        let build = app.map { BuildScenarios(root: root, settings: $0.settings, device: $0.device, measured: coverage ? $0.measured : nil) { deviceUse.wait() } }, tool = ToolTests(root: root)
+        let apple = onlyAndroid || onlyEngine || onlyBuild || onlyApp ? nil : try Apple(tests: tests, simulator: simulator)
 
         let pictures = apple.flatMap { apple in app.map { Pictures(root: root, settings: $0.settings, device: $0.device, simulator: apple.simulator, records: records) } }
 
-        async let first = report("Android", onlyBuild || onlyPictures ? nil : android)
+        async let first = report("Android", onlyBuild || onlyPictures || onlyApp ? nil : android)
         async let second = report("Apple", onlyPictures ? nil : apple)
         // Only on the Mac, in a package of its own: nothing to share.
-        async let fourth = report("android", onlyApple || onlyEngine || onlyPictures ? nil : tool)
-        // One after the other: they use the same device and the same build folder.
-        async let third = report("Android, whole app", onlyApple || onlyEngine ? nil : Whole(app: onlyBuild || onlyPictures ? nil : app, pictures: pictures, build: onlyPictures ? nil : build))
-        let passed = await [first, second, third, fourth]
+        async let fourth = report("android", onlyApple || onlyEngine || onlyPictures || onlyApp ? nil : tool)
+        let testsApp = !(onlyApple || onlyEngine || onlyBuild || onlyPictures), testsBuilds = !(onlyApple || onlyEngine || onlyPictures || onlyApp)
+        if testsApp { try app?.prepare() }
+        // Two Gradles started together would both write the plugin, which every app shares.
+        if testsApp, testsBuilds, let settings = android?.settings { try warm(root, settings) }
+        // The app, then the pictures: they use the same device. The builds only need it at the end, and have their own folders.
+        deviceUse.enter()
+        async let third = report("App", testsApp ? app : nil)
+        async let sixth = report("Builds", testsBuilds ? build : nil)
+        let tested = await third, drawn = await report("Pictures", pictures)
+        deviceUse.leave()
+        let passed = await [first, second, tested, drawn, fourth, sixth]
         if coverage, !passed.contains(false), let android { print(try android.measure(sources: root.appending(path: "Plugin/Sources").path, root: root, app: onlyEngine ? nil : app, tool: tool)) }
         guard !passed.contains(false) else { throw Failure("Some tests failed") }
     }
@@ -62,24 +77,38 @@ struct TestSalangane: CommandPlugin {
             Thread.detachNewThread { do { continuation.resume(returning: try tests.run()) } catch { continuation.resume(returning: ("\(error)", false)) } }
         }
         print("\(side): \(passed ? "passed" : "FAILED"), in \(Int(Date.now.timeIntervalSince(start))) seconds\n\(text)\n")
+        // Now, and not when everything is over.
+        fflush(stdout)
         return passed
     }
 }
 
 protocol Side: Sendable { func run() throws -> (text: String, passed: Bool) }
 
-/// Everything that goes through `android`.
-struct Whole: Side {
-    let app: AndroidApp?, pictures: Pictures?, build: BuildScenarios?
-    func run() throws -> (text: String, passed: Bool) {
-        var texts: [String] = [], passed = true
-        for part in [app?.run, pictures?.run, build?.run].compactMap({ $0 }) {
-            let start = Date.now, result = try part()
-            texts.append("\(result.text), in \(Int(Date.now.timeIntervalSince(start))) seconds")
-            passed = passed && result.passed
-        }
-        return (texts.joined(separator: "\n"), passed)
+/// Salangane's Gradle plugin, built once and for all.
+private func warm(_ root: URL, _ settings: Settings) throws {
+    let gradle = root.appending(path: "Plugin/Android/Gradle")
+    let result = try start(gradle.appending(path: "gradlew"), ["-p", gradle.path, "-q", "-Dorg.gradle.jvmargs=-Xmx3g", "jar"], settings.environment)
+    guard result.status == 0 else { throw Failure("The Gradle plugin does not build\n\(result.text.suffix(2000))") }
+}
+
+/// The right to use a device: a second run, from another copy of the repository for example, waits for its turn.
+final class Turn {
+    private let file: Int32
+
+    init(device: String) throws {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/Salangane")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // The programs it starts must not keep it.
+        file = open(folder.appending(path: "tests-\(device.replacing("/", with: "-")).lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard file >= 0 else { throw Failure("The turn for \(device) cannot be taken: \(String(cString: strerror(errno)))") }
+        if flock(file, LOCK_EX | LOCK_NB) == 0 { return }
+        print("Other tests are using \(device): waiting for them to finish")
+        fflush(stdout)
+        while flock(file, LOCK_EX) != 0 { guard errno == EINTR else { throw Failure("The turn for \(device) cannot be taken: \(String(cString: strerror(errno)))") } }
     }
+
+    func end() { close(file) }
 }
 
 /// Where the tools of this Mac are: the same settings as `android`, at the root or in the example.
@@ -270,9 +299,11 @@ func start(_ tool: URL, _ arguments: [String], _ added: [String: String] = [:], 
     // SwiftPM from swift.org points it at itself: Xcode's tools would no longer be found.
     if forXcode { environment["DEVELOPER_DIR"] = nil; environment["SDKROOT"] = nil }
     process.environment = environment
+    let began = Date.now
     try process.run()
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
+    Times.add(began, tool, arguments)
     return (String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression), process.terminationStatus)
 }
 
