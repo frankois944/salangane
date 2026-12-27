@@ -34,9 +34,12 @@ public final class SavedDefaults: @unchecked Sendable {
     public static let standard = SavedDefaults()
     private let lock = NSLock(), queue = DispatchQueue(label: "settings")
     private var values: [String: Any] = [:], base: [String: Any] = [:], isWaiting = false
-    private var url: URL { Folders.files.appending(path: "settings.json") }
+    /// The tests give a file of their own; an app only has `standard`.
+    private let file: URL?
+    private var url: URL { file ?? Folders.files.appending(path: "settings.json") }
 
-    private init() {
+    init(file: URL? = nil) {
+        self.file = file
         guard let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([String: Setting].self, from: data) else { return }
         values = saved.mapValues(\.value)
     }
