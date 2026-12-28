@@ -16,7 +16,7 @@ struct BuildScenarios: Side {
         // The first coverage of a Mac: the app brings the tool that measures Gradle.
         if measured != nil, Self.agent == nil { waitForDevice() }
         // What is refused builds nothing: in a copy of its own, it does not hold up the builds.
-        let (refused, built) = try both({ try self.refusals() }, { try self.builds() })
+        let (refused, built) = try both({ try self.refusals().adding(self.byAddress()) }, { try self.builds() })
         let failures = refused.failures + built.failures, count = refused.count + built.count
         return ((failures + ["Build: \(count - failures.count) passed, \(failures.count) failed"]).joined(separator: "\n"), failures.isEmpty)
     }
@@ -24,6 +24,7 @@ struct BuildScenarios: Side {
     private struct Checks: Sendable {
         var failures: [String] = [], count = 0
         mutating func add(_ name: String, _ isRight: Bool, _ detail: () -> String) { count += 1; if !isRight { failures.append("FAILED \(name)\(detail().isEmpty ? "" : ": \(BuildScenarios.useful(detail()))")") } }
+        func adding(_ others: Checks) -> Checks { Checks(failures: failures + others.failures, count: count + others.count) }
     }
 
     /// What the commands say without building.
@@ -64,6 +65,35 @@ struct BuildScenarios: Side {
         try before.write(to: manifest, atomically: true, encoding: .utf8)
         let lost = try deploy(copy, [], nil)
         check("without the Android SDK", lost.status != 0 && lost.text.contains("/nowhere/platform-tools/adb is missing") && lost.text.contains("setup"), lost.text)
+        return checks
+    }
+
+    /// An app that depends on Salangane by its address, without a clone: SwiftPM puts it in `.build/checkouts`, read-only.
+    /// The address is a repository made here from today's files: GitHub only has those already published.
+    private func byAddress() throws -> Checks {
+        var checks = Checks()
+        let copy = root.appending(path: "Plugin/Tests/.build/address", directoryHint: .isDirectory), repository = copy.appending(path: "salangane.git")
+        try prepare(copy)
+        func git(_ arguments: [String]) throws {
+            let result = try start(URL(filePath: "/usr/bin/env"), ["git", "--git-dir", repository.path, "--work-tree", root.path, "-c", "user.name=Tests", "-c", "user.email=tests@localhost", "-c", "commit.gpgsign=false"] + arguments)
+            guard result.status == 0 else { throw Failure("git \(arguments[0]) failed: \(result.text)") }
+        }
+        // SwiftPM cannot read SHA-256.
+        try git(["init", "--quiet", "--object-format=sha1", "--initial-branch=main"])
+        try git(["add", "--", root.appending(path: "Package.swift").path, root.appending(path: "Plugin").path])
+        try git(["commit", "--quiet", "--message", "Today"])
+        let manifest = copy.appending(path: "Package.swift"), folder = ".package(name: \"Salangane\", path: \"../../../..\")"
+        let text = try String(contentsOf: manifest, encoding: .utf8)
+        guard text.contains(folder) else { throw Failure("Package.swift no longer contains \(folder)") }
+        try text.replacing(folder, with: ".package(url: \"\(repository.absoluteString)\", branch: \"main\")").write(to: manifest, atomically: true, encoding: .utf8)
+
+        let setup = try deploy(copy, [], settings, command: "setup")
+        checks.add("setup by address", setup.status == 0 && setup.text.contains("Everything needed to build is there")) { setup.text }
+        let built = try deploy(copy, ["--build-only", "--", "--console=plain", "-Psalangane.cache=\(AndroidApp.cache("address", in: root).path)"], settings)
+        checks.add("build by address", built.status == 0 && built.text.contains("App built: ")) { built.text }
+        let properties = (try? String(contentsOf: copy.appending(path: "AndroidApp/local.properties"), encoding: .utf8)) ?? ""
+        checks.add("Salangane in the checkouts", properties.contains("/.build/checkouts/salangane")) { properties }
+        checks.add("a project that can be changed", FileManager.default.isWritableFile(atPath: copy.appending(path: "AndroidApp/gradlew").path)) { "" }
         return checks
     }
 

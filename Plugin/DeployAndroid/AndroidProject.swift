@@ -69,7 +69,11 @@ struct AndroidProject {
             }
             // Gradle itself, for whoever opens the project in Android Studio or IntelliJ: the version Salangane uses.
             for path in ["gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"] {
-                try put(path) { try files.copyItem(at: salangane.appending(path: "Plugin/Android/Gradle/\(path)"), to: $0) }
+                try put(path) {
+                    try files.copyItem(at: salangane.appending(path: "Plugin/Android/Gradle/\(path)"), to: $0)
+                    // SwiftPM makes what it downloads read-only, and the project belongs to the app.
+                    try files.setAttributes([.posixPermissions: path == "gradlew" ? 0o755 : 0o644], ofItemAtPath: $0.path)
+                }
             }
             // The settings last: they are what says that the project is complete.
             for path in [".gitignore", "gradle.properties", "build.gradle.kts", "src/main/AndroidManifest.xml", "src/main/kotlin/MainActivity.kt", "settings.gradle.kts"] {

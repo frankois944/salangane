@@ -476,7 +476,7 @@ Read in the interface of SwiftUI for iOS 27.3: about 420 modifiers of `View`, le
 ### 5.6 For the developer
 
 - [ ] **P1** A list of what is supported, generated from the code and compared with Apple's SwiftUI. The one in `README.md` is written by hand.
-- [ ] **P1** An app that depends on Salangane by its address: SwiftPM finds it, now that the repository is in SHA-1. What is left is to try `setup` and `android` that way, then to write it in `README.md`. Until then, a clone and `path:`.
+- [x] **P1** An app that depends on Salangane by its address, without a clone: `setup` and `android` work that way, and `README.md` says how.
 - [ ] **P1** A clear message when a function is missing, instead of the compiler's long error.
 - [x] **P1** In Xcode, follow the imports of the `Android` folder (`JavaUtil`, `Firestore`, `KotlinImporter`, `SalanganeKotlin`): completion, quick help, and jumps to the Swift behind a type or a function. How it works is in `CLAUDE.md`, "The Android folder in the editor of Xcode".
 - [ ] **P2** A shorter time between a change and the result on the device.

@@ -95,6 +95,25 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         #expect(!trial.exists("src/main/kotlin/MainActivity.kt") && trial.exists("src/main/AndroidManifest.xml"))
     }
 
+    /// SwiftPM makes what it downloads read-only: an app that depends on Salangane by its address could not change its own project.
+    @Test func theProjectCanBeChanged() throws {
+        let trial = try Trial(), files = FileManager.default, salangane = trial.folder.appending(path: "salangane"), gradle = "Plugin/Android/Gradle"
+        for name in ["Plugin/DeployAndroid/Template/AndroidApp", "\(gradle)/gradlew", "\(gradle)/gradle/wrapper"] {
+            let copy = salangane.appending(path: name)
+            try files.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.copyItem(at: repository.appending(path: name), to: copy)
+        }
+        for path in try files.subpathsOfDirectory(atPath: salangane.path) {
+            let file = salangane.appending(path: path).path
+            var isFolder: ObjCBool = false
+            if files.fileExists(atPath: file, isDirectory: &isFolder), !isFolder.boolValue { try files.setAttributes([.posixPermissions: files.isExecutableFile(atPath: file) ? 0o555 : 0o444], ofItemAtPath: file) }
+        }
+        #expect(try trial.project(salangane: salangane, ["ANDROID_ID=a.b"]).prepare())
+        let project = trial.folder.appending(path: "AndroidApp")
+        for path in try files.subpathsOfDirectory(atPath: project.path) { #expect(files.isWritableFile(atPath: project.appending(path: path).path), "\(path)") }
+        #expect(files.isExecutableFile(atPath: project.appending(path: "gradlew").path))
+    }
+
     @Test func aLibraryNameThatNeedsCare() throws {
         let trial = try Trial()
         _ = try trial.project(library: "A$b\"", ["ANDROID_ID=a.b"]).prepare()

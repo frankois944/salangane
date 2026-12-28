@@ -81,7 +81,7 @@ MyApp/
 
 ### 3. Write `Package.swift`
 
-Clone Salangane next to your app, and depend on that folder:
+Depend on Salangane by its address: SwiftPM downloads it, with nothing to clone.
 
 ```swift
 // swift-tools-version: 6.1
@@ -90,7 +90,7 @@ import PackageDescription
 let package = Package(
     name: "MyApp",
     products: [.library(name: "MyApp", type: .dynamic, targets: ["MyApp"])],
-    dependencies: [.package(name: "Salangane", path: "../salangane")],
+    dependencies: [.package(url: "https://github.com/frankois944/salangane.git", branch: "main")],
     targets: [
         .target(
             name: "MyApp",
@@ -104,12 +104,20 @@ let package = Package(
 `androidSettings` comes from a block of extensions at the end of the file. Add it once; `android` then keeps it up to date:
 
 ```bash
-{ echo; echo "// salangane:start"; cat ../salangane/Plugin/DeployAndroid/Template/Extensions.swift; echo "// salangane:end"; } >> Package.swift
+{ echo; echo "// salangane:start"; curl -fsSL https://raw.githubusercontent.com/frankois944/salangane/main/Plugin/DeployAndroid/Template/Extensions.swift; echo "// salangane:end"; } >> Package.swift
 ```
 
 Android permissions go in `androidSettings` too: `permissions: ["INTERNET"]`.
 
+`Package.resolved` keeps the version of Salangane you build with; `swift package update` takes the latest one. To change Salangane itself, clone it next to your app and write `.package(name: "Salangane", path: "../salangane")` instead.
+
 ### 4. Build
+
+The first time, run `setup` in the folder of your app too: it finds the Android SDK, or asks where it is, and says what is missing.
+
+```bash
+swift package --disable-sandbox setup
+```
 
 ```bash
 swift package --disable-sandbox android
