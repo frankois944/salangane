@@ -101,8 +101,6 @@ let package = Package(
 )
 ```
 
-Use `path:`, not the address of the repository: its commits are in SHA-256, which SwiftPM 6.4 cannot read.
-
 `androidSettings` comes from a block of extensions at the end of the file. Add it once; `android` then keeps it up to date:
 
 ```bash

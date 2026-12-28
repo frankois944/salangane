@@ -262,7 +262,7 @@ Say it when it grows. Today: the code for older versions of Android than the dev
 - Apple's symbols may not leave its devices: a new one is redrawn in `Symbols.swift`.
 - Offline, the versions of the Android libraries are pinned in `Plugin/Android/Kotlin/build.gradle.kts`, as `api`.
 
-- The commits of the repository are in SHA-256, which SwiftPM 6.4.4 cannot read: an app that depends on its address stops on `expected an object hash`. An app takes a clone, with `path:`, as `README.md` says.
+- The repository is in SHA-1 on purpose: SwiftPM 6.4.4 cannot read SHA-256 (`expected an object hash`), and GitHub never changes the format of a repository once it is created. An app still takes a clone, with `path:`, as `README.md` says: SwiftPM finds Salangane by its address, but no Android build was tried that way.
 - SwiftPM keeps what it read in `Package.swift` as long as its text does not change: a file added to the sources is not seen. Gradle builds with `--manifest-cache none` for that. For the first command, after `.build` is deleted, it does not read it again, the folder `.kotlin(…)` creates stays missing, and everything stops on "invalid custom path". `swift package --disable-sandbox --manifest-cache none android` gets out of it. The tests always do so.
 - `BlendMode.MULTIPLY` only exists since Android 10, and only replaces the color: inside a layer, the old way erased everything already drawn (`Drawings.kt`).
 - swift-java does not import Kotlin's enums; the rest of the class arrives.
