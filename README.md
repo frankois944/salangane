@@ -1,6 +1,11 @@
 # Salangane
 
-Write your SwiftUI screens once. They run with **Apple's real SwiftUI** on iPhone, iPad, Mac, Apple TV, Apple Watch and Vision Pro, and with **a replacement written in Swift** on Android.
+Salangane has two goals:
+
+- **Write your SwiftUI once.** The same screens run on iPhone, iPad, Mac, Apple TV, Apple Watch and Vision Pro with Apple's real SwiftUI, and on Android with a replacement written in Swift.
+- **Make Android feel natural from Swift.** Kotlin, Java and Android's own classes are called like any other Swift code, with no JNI to write.
+
+## SwiftUI, written once
 
 ```swift
 import SwiftUI
@@ -21,7 +26,29 @@ struct Counter: View {
 
 This file is the same on every platform: no `#if`, no other `import`. On Android it keeps the look of iOS, not that of Material Design.
 
-What SwiftUI does not cover stays within reach: Swift calls [your Kotlin, your Java](#your-kotlin-and-your-java), [the libraries of Android](#a-library-of-android) and [Android's own classes](#androids-own-classes), with no JNI to write.
+## Android, as naturally as possible
+
+What SwiftUI does not cover stays within reach. Take a class in Java, or in Kotlin:
+
+```java
+public class Dice {
+    private final int sides;
+    public Dice(int sides) { this.sides = sides; }
+    public int highest() { return sides; }
+}
+```
+
+The build makes a Swift module of it, and Swift uses it as one of its own:
+
+```swift
+import KotlinImporter
+
+func highest() -> Int32 { Dice(6).highest() }
+```
+
+It works the same way for [your Kotlin and your Java](#your-kotlin-and-your-java), [the libraries of Android](#a-library-of-android) and [Android's own classes](#androids-own-classes), Bluetooth or audio for example. Not everything goes through yet: [what does, and what does not](#what-goes-through).
+
+## Before you start
 
 > [!WARNING]
 > Salangane is an experiment, not ready for production. A good part of SwiftUI is still missing: read [what does not work yet](#what-does-not-work-yet) before you start. Its names and settings can still change.
