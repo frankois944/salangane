@@ -96,6 +96,8 @@ def __lldb_init_module(debugger, _):
         # Both come from the way the relay enters the app (see `Link.ask`), not from the app: no reason to stop.
         "process handle SIGSTOP --notify false --pass false --stop false",
         "settings set target.process.stop-on-exec false",
+        # LLDB would stop the app at each function Java compiles, thousands of times: the app slows down, and `lldb-server` can crash on Stop.
+        "settings set plugin.jit-loader.gdb.enable off",
         f"settings set target.exec-search-paths \"{settings['symbols']}\"",
         f"type synthetic add --category salangane --regex \"{STATE}\" --python-class {__name__}.State",
         f"type summary add --category salangane --regex \"{STATE}\" --expand --python-function {__name__}.state_summary",

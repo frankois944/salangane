@@ -395,6 +395,9 @@ struct BuildScenarios: Side {
         check("Debug in Xcode", followed.status == 0 && followed.text.contains("is ready to be debugged on \(device)"), followed.text)
         check("Release in Xcode", final.status == 0 && final.text.contains("\(AndroidApp.id) is open on \(device)") && final.text.contains(":assembleRelease"), final.text)
         check("LLDB's file", ((try? String(contentsOf: folder.appending(path: "lldbinit"), encoding: .utf8)) ?? "").contains("salangane_lldb.py"))
+        // LLDB would otherwise stop the app at each function Java compiles, thousands of times, and `lldb-server` can crash on Stop.
+        let lldb = try start(URL(filePath: "/usr/bin/xcrun"), ["lldb", "-b", "-o", "command source '\(folder.appending(path: "lldbinit").path)'", "-o", "settings show plugin.jit-loader.gdb.enable"], forXcode: true)
+        check("LLDB leaves Java's compiler alone", lldb.text.contains("plugin.jit-loader.gdb.enable (enum) = off"), lldb.text)
         return checks
     }
 
