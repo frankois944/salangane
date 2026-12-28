@@ -409,6 +409,8 @@ In this order:
 ### 5.5 System
 
 - [x] Import Android's own packages and classes, by name, in `.kotlin(…)`.
+- [x] Import them by subject too: `.bluetooth`, `.wifi`, `.audio`, `.video`, and those an app adds to `AndroidAPI`.
+- [x] Several modules without classes in double: a warning, and `uses:` to share them.
 - [x] Answer Android's abstract classes (`ScanCallback`, `BluetoothGattCallback`, `BroadcastReceiver`) in Swift, with `callback`: the build writes a subclass for each one asked for.
 - [ ] **P2** The same for the abstract classes of the libraries (`LocationCallback`), and for those made with a value (`ContentObserver`).
 - [ ] **P1** Deep links, permissions, and notifications: decide what belongs to the plugin and what stays in the app's Kotlin.

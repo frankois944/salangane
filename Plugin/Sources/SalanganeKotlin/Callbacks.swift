@@ -9,7 +9,7 @@ public struct SendableBox<Object: AnyJavaObject>: @unchecked Sendable {
     public init(_ value: Object) { self.value = value }
 }
 
-/// A Kotlin or Java interface implemented by a Swift function: a listener, a lambda… Or an abstract class of Android named in `Package.swift` (`ScanCallback`).
+/// A Kotlin or Java interface implemented by a Swift function: a listener, a lambda… Or an abstract class of Android named in `Package.swift` (`ScanCallback`), or one of its `…Callback` (`NetworkCallback`).
 ///
 /// In a class, Android's own function runs first when it expects no answer, and takes over when `action` returns `nil`.
 ///

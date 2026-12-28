@@ -10,6 +10,10 @@
     func watchBattery(_ onChange: @escaping @MainActor (Int) -> Void)
     /// Where the note of `FirestoreDemo` is kept: Firestore on Android, sample data elsewhere.
     var notes: any NoteStore { get }
+    /// Plays a sound on one channel, `rate` samples per second. It replaces the one still playing. `onEnd` is called when it has been played to its end.
+    func play(_ samples: [Int16], rate: Int, onEnd: @escaping @MainActor () -> Void) throws
+    /// Gives the names of what the sound can come out of, then again on every change. Never, if the platform does not say it.
+    func watchSoundOutputs(_ onChange: @escaping @MainActor ([String]) -> Void)
 }
 
 /// Keeps one note.

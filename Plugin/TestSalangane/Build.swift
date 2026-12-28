@@ -54,6 +54,14 @@ struct BuildScenarios: Side {
         check("setup with nothing to install", complete.status == 0 && !complete.text.contains("To install:"), complete.text)
         let refusedOption = try deploy(copy, ["--nothing"], settings, command: "setup"), help = try deploy(copy, ["--help"], settings, command: "setup")
         check("options of setup", refusedOption.status != 0 && refusedOption.text.contains("Unknown option: --nothing") && help.status == 0 && help.text.contains("--accept-licenses"), refusedOption.text + help.text)
+        // The names of the modules made from Kotlin are read before any task.
+        let manifest = copy.appending(path: "Package.swift"), before = try String(contentsOf: manifest, encoding: .utf8), app = ".kotlin(\"KotlinImporter\"),"
+        for (added, answer) in [(".kotlin(\"Foundation\", \"android.nfc\"),", ".kotlin(\"Foundation\") has the name of a module that already exists"), (".kotlin(\"Twice\"),", "The app's own Kotlin is imported twice")] {
+            try before.replacing(app, with: app + added).write(to: manifest, atomically: true, encoding: .utf8)
+            let result = try deploy(copy, ["--build-only"], settings)
+            check(answer, result.status != 0 && result.text.contains(answer) && !result.text.contains("> Task :buildSwift"), result.text)
+        }
+        try before.write(to: manifest, atomically: true, encoding: .utf8)
         let lost = try deploy(copy, [], nil)
         check("without the Android SDK", lost.status != 0 && lost.text.contains("/nowhere/platform-tools/adb is missing") && lost.text.contains("setup"), lost.text)
         return checks
@@ -192,9 +200,29 @@ struct BuildScenarios: Side {
         try write(Self.xcode, readable)
         // Only what was named comes from Android: neither the packages inside, nor the classes next to the one asked for.
         func android(_ name: String) -> Bool { FileManager.default.fileExists(atPath: copy.appending(path: ".build/Generated/AndroidSDK/\(name).swift").path) }
-        check("packages and classes of Android", android("BluetoothAdapter") && android("NfcAdapter") && android("Build") && !android("BluetoothLeScanner") && !android("Bundle"))
+        check("packages and classes of Android", android("BluetoothAdapter") && android("NfcAdapter") && android("Build") && !android("IsoDep") && !android("Bundle"))
         let server = try String(contentsOf: copy.appending(path: ".build/Generated/AndroidSDK/BluetoothGattServer.swift"), encoding: .utf8)
         check("a function that needs a class of Java", server.contains("func getService(_ arg0: JavaUUID?)"), server)
+        check("subjects of Android", ["BluetoothLeScanner", "WifiManager", "WifiP2pManager", "AudioTrack", "Equalizer", "MediaCodec", "Surface"].allSatisfy(android) && !android("MediaDrm"))
+        // The same classes in two modules, then taken from the first one.
+        let alone = try String(contentsOf: copy.appending(path: "Package.swift"), encoding: .utf8), near = ".kotlin(\"Near\", \"android.nfc\", \"android.nfc.tech\")"
+        try replace("Package.swift", ".kotlin(\"KotlinImporter\"),", ".kotlin(\"KotlinImporter\"), \(near),")
+        try replace("Package.swift", "\"KotlinImporter\", \"AndroidSDK\",", "\"KotlinImporter\", \"AndroidSDK\", \"Near\",")
+        for time in ["the first time", "again"] {
+            let twice = try build()
+            check("classes in two modules, \(time)", twice.status == 0 && twice.text.contains("Package.swift:") && twice.text.contains(": warning: ") && twice.text.contains("both import android.nfc."), twice.text)
+        }
+        try replace("Package.swift", near, near.dropLast() + ", uses: [\"AndroidSDK\"])")
+        try write("Sources/Android/UsesNear.swift", "import AndroidSDK\nimport Near\nimport SalanganeKotlin\nfunc message(of tag: Tag) -> Ndef? { try? JavaClass<Ndef>().get(tag) }\n")
+        let sharing = try build(), tags = copy.appending(path: ".build/Generated/Near")
+        check("classes taken from another module", sharing.status == 0 && !sharing.text.contains("both import") && FileManager.default.fileExists(atPath: tags.appending(path: "Ndef.swift").path) && !FileManager.default.fileExists(atPath: tags.appending(path: "Tag.swift").path), sharing.text)
+        try replace("Package.swift", "\"android.nfc\", \"android.nfc.tech\", uses", "\"android.nfc\", uses")
+        let nothing = try build()
+        check("nothing left to import", nothing.status != 0 && nothing.text.contains("everything is already in the modules it uses"), nothing.text)
+        try write("Package.swift", alone)
+        try FileManager.default.removeItem(at: copy.appending(path: "Sources/Android/UsesNear.swift"))
+        let restored = try build()
+        check("a module that is removed", restored.status == 0 && !restored.text.contains("both import"), restored.text)
         for name in ["android.blutooth", "java.util"] {
             try replace("Package.swift", "\"android.os.Build\"", "\"\(name)\"")
             let unknown = try build()

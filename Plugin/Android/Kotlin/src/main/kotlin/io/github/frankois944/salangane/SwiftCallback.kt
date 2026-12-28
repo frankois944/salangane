@@ -7,7 +7,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
-/** Lets Swift answer in place of a Kotlin or Java interface, or of an abstract class of Android. The same names are in `SalanganeKotlin/Callbacks.swift`. */
+/** Lets Swift answer in place of a Kotlin or Java interface, or of an abstract class or a `…Callback` of Android. The same names are in `SalanganeKotlin/Callbacks.swift`. */
 internal object SwiftCallback {
     /** An object that implements this interface, whatever it is: a listener, a Kotlin lambda… For an abstract class, the build wrote a subclass (`WriteCallbacks.kt`). */
     @JvmStatic fun forInterface(type: String, id: Long): Any {
@@ -16,7 +16,7 @@ internal object SwiftCallback {
         val function = SwiftFunction(id)
         if (wanted.isInterface) return Proxy.newProxyInstance(loader, arrayOf(wanted), Handler(function))
         val ours = try { Class.forName("io.github.frankois944.salangane.callbacks.${type.replace('$', '_')}", true, loader) } catch (_: ClassNotFoundException) {
-            throw IllegalArgumentException("Swift cannot answer for $type: only for an interface, or for an abstract class of Android named in Package.swift that can be made without any value")
+            throw IllegalArgumentException("Swift cannot answer for $type: only for an interface, or for an abstract class or a \"…Callback\" of Android named in Package.swift that can be made without any value")
         }
         return ours.getConstructor(SwiftFunction::class.java).newInstance(function)
     }

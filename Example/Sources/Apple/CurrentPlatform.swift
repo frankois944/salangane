@@ -9,6 +9,9 @@ import UIKit
 
 struct CurrentPlatform: Platform {
     let notes: any NoteStore = SampleNotes()
+    private let speaker = Speaker()
+    func play(_ samples: [Int16], rate: Int, onEnd: @escaping @MainActor () -> Void) throws { try speaker.play(samples, rate: rate, onEnd: onEnd) }
+    func watchSoundOutputs(_ onChange: @escaping @MainActor ([String]) -> Void) { speaker.watchOutputs(onChange) }
     
     var system: String {
 #if os(iOS) || os(tvOS) || os(visionOS)

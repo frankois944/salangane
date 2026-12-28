@@ -18,6 +18,7 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFile
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.tasks.Classpath
@@ -25,6 +26,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectories
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
@@ -45,6 +47,8 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
     /** The folder where each module has its own, in `.build`: nobody needs to see it. */
     @get:Internal abstract val sources: DirectoryProperty
     @get:OutputDirectories abstract val output: ConfigurableFileCollection
+    /** What `SayWarnings` repeats on every build. */
+    @get:OutputFile abstract val warnings: RegularFileProperty
 
     @TaskAction fun run() {
         // SwiftPM rejects a package when the folder of a module is missing.
@@ -53,12 +57,31 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
         val done = mutableMapOf<String, File>()
         // The app's Kotlin first: the other modules reuse its classes.
         for ((module, coordinates) in modules.get().entries.sortedBy { it.value != "app" }) {
-            val known = dependencies.get().getValue(module).mapNotNull { name -> done[name]?.let { name to it } }.toMap()
+            val known = done.filterKeys { it in used(module) }
             val chosen = temporaryDir.resolve("$module.config")
             chosen.writeText(choose(coordinates.split(" "), known.values))
             generate(swiftJava, module, chosen, known)
             done[module] = chosen
         }
+        warnings.get().asFile.writeText(duplicates(done).joinToString("") { "$it\n" })
+    }
+
+    /** The modules this one uses, and those they use themselves. */
+    private fun used(module: String): Set<String> = dependencies.get()[module].orEmpty().flatMap { used(it) + it }.toSet()
+
+    /** The classes imported by two modules: for Swift, two types that have nothing in common. */
+    private fun duplicates(done: Map<String, File>): List<String> {
+        val classes = done.mapValues { (_, config) -> ((JsonSlurper().parse(config) as Map<*, *>)["classes"] as Map<*, *>).keys.map { "$it" }.toSet() }
+        val manifest = swiftPackage.get().asFile.resolve("Package.swift")
+        val names = done.keys.toList()
+        return names.flatMapIndexed { index, second -> names.take(index).mapNotNull { first ->
+            // A class nested in another says nothing more.
+            val both = (classes.getValue(first) intersect classes.getValue(second)).filter { '$' !in it }.sorted()
+            if (both.isEmpty()) return@mapNotNull null
+            val place = Regex("""\.kotlin\(\s*"${Regex.escape(second)}\"""").find(manifest.readText())?.range?.first ?: 0
+            val line = manifest.readText().take(place).count { it == '\n' } + 1
+            "${manifest.path}:$line: warning: $first and $second both import ${both.take(3).joinToString(", ")}${if (both.size > 3) " and ${both.size - 3} more" else ""}: two different types for Swift. Put them in the same .kotlin(…), or add uses: [\"$first\"] to $second"
+        } }
     }
 
     private fun generate(swiftJava: File, module: String, config: File, known: Map<String, File>) {
@@ -240,6 +263,9 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
                 main += pack
                 open.filter { it.packageName == pack }.forEach { chosen[it.name] = it }
             }
+            // What a module it uses already has is taken from there.
+            chosen.keys.removeAll(elsewhere)
+            if (chosen.isEmpty()) throw GradleException("${coordinates.joinToString(", ")}: everything is already in the modules it uses. Remove this .kotlin(…)")
             // Two steps are enough (`FirebaseApp`, then its `FirebaseOptions`); beyond that lie the internals of other libraries.
             var step = chosen.values.toList()
             repeat(2) { step = buildList { for (type in step.flatMap(::mentioned).distinct()) {

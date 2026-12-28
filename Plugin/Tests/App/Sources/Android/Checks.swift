@@ -27,6 +27,7 @@ enum Checks {
         do { _ = try shapes.fail(); check("error", false) } catch { check("error", "\(error)".contains("no way")) }
 
         android()
+        subjects()
         abstractClasses(shapes)
 
         let log = Log()
@@ -69,6 +70,38 @@ enum Checks {
         check("Android, interface answered by Swift", log.words == ["handleMessage true"])
         let id = "0000180f-0000-1000-8000-00805f9b34fb"
         check("a class of Java", (try? JavaClass<JavaUUID>().fromString(id))?.toString() == id)
+    }
+    /// What `.bluetooth`, `.wifi`, `.audio` and `.video` bring, without any permission: the functions an app starts with.
+    private static func subjects() {
+        let context = try? JavaClass<Salangane>().getContext()
+        let id = try? JavaClass<ParcelUuid>().fromString("0000180f-0000-1000-8000-00805f9b34fb")
+        check("Bluetooth, a filter", ScanFilter.Builder().setServiceUuid(id)?.build()?.getServiceUuid()?.equals(id) == true)
+        let scan: ScanCallback = callback { (_: [JavaObject?]) in }
+        check("Bluetooth, the answer to a scan", scan.as(JavaObject.self) != nil)
+
+        check("Wi-Fi, service", context?.getSystemService("wifi")?.as(WifiManager.self) != nil)
+        check("Wi-Fi, level", (try? JavaClass<WifiManager>().calculateSignalLevel(-100, 5)) == 0)
+        check("Wi-Fi, connection", context?.getSystemService("connectivity")?.as(ConnectivityManager.self) != nil)
+        // Not abstract, but there to be replaced. Registering it would need a permission this app does not have.
+        let log = Log()
+        let network: ConnectivityManager.NetworkCallback = callback { name, _ in
+            log.add(name)
+            return nil
+        }
+        network.onLost(nil)
+        check("Wi-Fi, the answer of the network", log.words == ["onLost"])
+
+        let sound = context?.getSystemService("audio")?.as(AudioManager.self)
+        check("audio, volume", (sound?.getStreamMaxVolume(3) ?? 0) > 0)
+        // 44100 per second, one channel, 16 bits.
+        check("audio, size of what is played", ((try? JavaClass<AudioTrack>().getMinBufferSize(44100, 4, 2)) ?? 0) > 0)
+
+        let format = try? JavaClass<MediaFormat>().createVideoFormat("video/avc", 320, 240)
+        check("video, format", format?.getInteger("width") == 320)
+        check("video, decoder", MediaCodecList(0).findDecoderForFormat(format).isEmpty == false)
+        let player = MediaPlayer()
+        check("video, player", !player.isPlaying())
+        player.release()
     }
     /// Android's abstract classes: Swift answers through the subclass the build wrote.
     private static func abstractClasses(_ shapes: Shapes) {

@@ -289,4 +289,52 @@ private final class FakeSDK {
         let template = try String(contentsOf: repository.appending(path: "Plugin/DeployAndroid/Template/Extensions.swift"), encoding: .utf8)
         for app in ["Example", "Plugin/Tests/App"] { #expect(try updated(String(contentsOf: repository.appending(path: "\(app)/Package.swift"), encoding: .utf8), template) == nil, "\(app)") }
     }
+
+    /// What `.kotlin(…)` gives to Gradle, read by SwiftPM as in a real app.
+    @Test func whatIsImportedFromAndroid() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "salangane-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let template = try String(contentsOf: repository.appending(path: "Plugin/DeployAndroid/Template/Extensions.swift"), encoding: .utf8)
+        let manifest = """
+            // swift-tools-version: 6.1
+            import PackageDescription
+            let nfc = "android.nfc"
+            let package = Package(name: "Some", dependencies: [.package(name: "Salangane", path: "\(repository.path)")], targets: [
+                .kotlin("App"),
+                .kotlin("Texts", "a:b:1", "android.nfc"),
+                .kotlin("Variable", nfc),
+                .kotlin("Mixed", .bluetooth, .nfc, "\\(nfc).tech"),
+                .kotlin("Shared", .audio, .video, .wifi),
+                .kotlin("Using", "android.nfc.tech", uses: ["Texts", "Mixed"]),
+            ])
+            extension AndroidAPI { static let nfc = names(["android.nfc", "android.os.Handler"]) }
+
+            """
+        try (manifest + template).write(to: folder.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
+        let process = Process(), output = Pipe()
+        process.executableURL = URL(filePath: "/usr/bin/xcrun")
+        process.arguments = ["swift", "package", "--disable-sandbox", "--package-path", folder.path, "dump-package"]
+        process.standardOutput = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        let content = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var found: [String: [String]] = [:]
+        for target in try #require(content["targets"] as? [[String: Any]]) {
+            let settings = try #require(target["settings"] as? [[String: Any]])
+            found[try #require(target["name"] as? String)] = settings.compactMap { (($0["kind"] as? [String: Any])?["define"] as? [String: Any])?["_0"] as? String }
+                .map { $0.replacing("KOTLIN_IMPORT=", with: "") }
+        }
+        let using = try #require((content["targets"] as? [[String: Any]])?.first { $0["name"] as? String == "Using" })
+        #expect((using["dependencies"] as? [[String: Any]])?.compactMap { ($0["byName"] as? [Any])?.first as? String } == ["KotlinImporter", "Texts", "Mixed"])
+        #expect(found["App"] == ["app"])
+        #expect(found["Texts"] == ["a:b:1", "android.nfc"])
+        #expect(found["Variable"] == ["android.nfc"])
+        #expect(found["Mixed"] == ["android.bluetooth", "android.bluetooth.le", "android.os.Handler", "android.os.Looper", "android.os.ParcelUuid", "java.util.UUID", "android.nfc", "android.nfc.tech"])
+        let shared = try #require(found["Shared"])
+        #expect(shared.count == Set(shared).count)
+        #expect(Set(shared).isSuperset(of: ["android.net.wifi", "android.media.AudioTrack", "android.media.MediaCodec", "android.media.MediaPlayer"]))
+    }
 }

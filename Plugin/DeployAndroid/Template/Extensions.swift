@@ -2,10 +2,17 @@ import Foundation
 
 extension Target {
     /// A Swift module made from Kotlin or Java libraries: "group:name:version", as in Gradle. Without a library, from the app's own Kotlin.
-    /// Also from Android itself: a package ("android.bluetooth", without those inside it) or a class ("android.os.Build").
+    /// Also from Android itself: a subject (`.bluetooth`, see `AndroidAPI`), a package ("android.nfc", without those inside it) or a class ("android.os.Build").
+    /// They can be mixed: `.kotlin("AndroidSDK", .bluetooth, .wifi, "android.nfc")`.
+    ///
+    /// `uses` names other modules whose classes this one takes instead of importing them again: `.kotlin("Tags", "android.nfc.tech", uses: ["AndroidSDK"])`.
+    /// Without it, a class in two modules is two different types for Swift.
     ///
     /// SwiftPM has no place for this: they travel in a setting that only `importKotlin` reads.
-    static func kotlin(_ name: String, _ libraries: String...) -> Target {
+    static func kotlin(_ name: String, _ parts: AndroidAPI..., uses modules: [String] = []) -> Target {
+        // Two subjects can share a class.
+        var libraries: [String] = []
+        for part in parts.flatMap(\.imported) where !libraries.contains(part) { libraries.append(part) }
         // The generated Swift stays hidden in `.build`. SwiftPM rejects a module without a folder and complains about an empty one: a file waits there for `importKotlin`, which deletes it.
         let folder = ".build/Generated/\(name)"
         let path = "\(Context.packageDirectory)/\(folder)"
@@ -19,13 +26,70 @@ extension Target {
         }
         return .target(
             name: name,
-            dependencies: (libraries.isEmpty ? [] : ["KotlinImporter"]) + [
+            dependencies: (libraries.isEmpty ? [] : ["KotlinImporter"]) + modules.map { .byName(name: $0) } + [
                 .product(name: "SalanganeKotlin", package: "Salangane")
             ],
             path: folder,
             cSettings: (libraries.isEmpty ? ["app"] : libraries).map { .android("KOTLIN_IMPORT", $0) },
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
+    }
+
+    /// The same, for names kept in variables: only a text written in place can become an `AndroidAPI`.
+    static func kotlin(_ name: String, _ library: String, _ others: String..., uses modules: [String] = []) -> Target {
+        .kotlin(name, .names([library] + others), uses: modules)
+    }
+}
+
+/// What to import from Android, by subject. A text is a package, a class or a library, as in `.kotlin(…)`.
+///
+/// To add a subject of your own, above this block: `extension AndroidAPI { static let nfc = names(["android.nfc", "android.nfc.tech"]) }`.
+/// Subjects that share classes (`audio` and `video`) go in the same module, or one `uses` the other.
+/// The permissions remain to be written in `androidSettings`, and asked for while the app runs when Android wants it.
+enum AndroidAPI: ExpressibleByStringInterpolation {
+    /// Classic and Low Energy. Permissions: BLUETOOTH_SCAN, BLUETOOTH_CONNECT and BLUETOOTH_ADVERTISE; before Android 12, BLUETOOTH, BLUETOOTH_ADMIN and ACCESS_FINE_LOCATION.
+    case bluetooth
+    /// The networks around, the connection and Wi-Fi Direct. Permissions: ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, ACCESS_NETWORK_STATE, CHANGE_NETWORK_STATE, ACCESS_FINE_LOCATION; since Android 13, NEARBY_WIFI_DEVICES.
+    case wifi
+    /// Play, record, choose the output, effects. Permissions: RECORD_AUDIO to record, MODIFY_AUDIO_SETTINGS to change the output.
+    case audio
+    /// Play, record, read and write files, encode and decode. Not the camera: "android.hardware.camera2" and "android.hardware.camera2.params".
+    case video
+    /// Anything else, as texts.
+    case names([String])
+
+    init(stringLiteral name: String) { self = .names([name]) }
+
+    /// A function that mentions a class nobody asked for is left out: hence the few classes from elsewhere.
+    var imported: [String] {
+        func media(_ classes: String...) -> [String] { classes.map { "android.media.\($0)" } }
+        switch self {
+        case .bluetooth:
+            return ["android.bluetooth", "android.bluetooth.le", "android.os.Handler", "android.os.Looper", "android.os.ParcelUuid", "java.util.UUID"]
+        case .wifi:
+            return [
+                "android.net.wifi", "android.net.wifi.p2p", "android.net.wifi.p2p.nsd", "android.net.ConnectivityManager", "android.net.LinkProperties",
+                "android.net.MacAddress", "android.net.Network", "android.net.NetworkCapabilities", "android.net.NetworkInfo", "android.net.NetworkRequest",
+                "android.net.NetworkSpecifier", "android.net.TransportInfo", "android.os.Handler", "android.os.Looper",
+            ]
+        // `android.media` holds 275 classes, for sound, pictures and television: only those of the subject.
+        case .audio:
+            return media(
+                "AudioAttributes", "AudioDeviceCallback", "AudioDeviceInfo", "AudioFocusRequest", "AudioFormat", "AudioManager", "AudioPlaybackConfiguration",
+                "AudioRecord", "AudioRecordingConfiguration", "AudioRouting", "AudioTimestamp", "AudioTrack", "MediaDataSource", "MediaPlayer", "MediaRecorder",
+                "MicrophoneInfo", "PlaybackParams", "Ringtone", "RingtoneManager", "SoundPool", "ToneGenerator", "VolumeShaper"
+            ) + ["android.media.audiofx", "android.net.Uri", "android.os.Handler", "android.os.Looper"]
+        case .video:
+            return media(
+                "AudioAttributes", "CamcorderProfile", "Image", "ImageReader", "ImageWriter", "MediaCodec", "MediaCodecInfo", "MediaCodecList", "MediaDataSource",
+                "MediaExtractor", "MediaFormat", "MediaMetadataRetriever", "MediaMuxer", "MediaPlayer", "MediaRecorder", "MediaSync", "MediaTimestamp",
+                "PlaybackParams", "SyncParams", "TimedText"
+            ) + [
+                "android.graphics.Bitmap", "android.graphics.Rect", "android.graphics.SurfaceTexture", "android.net.Uri", "android.os.Handler", "android.os.Looper",
+                "android.view.Surface", "android.view.SurfaceHolder",
+            ]
+        case .names(let names): return names
+        }
     }
 }
 

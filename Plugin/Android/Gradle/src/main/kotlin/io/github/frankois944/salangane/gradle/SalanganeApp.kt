@@ -106,7 +106,10 @@ class SalanganeApp : Plugin<Project> {
                     dependencies.put(module.name, module.dependencies)
                 }
                 libraries.from(androidJar)
+                warnings.set(layout.buildDirectory.file("imports$suffix.txt"))
             }
+            val sayWarnings = tasks.register<SayWarnings>("sayWarnings$suffix") { warnings.set(layout.buildDirectory.file("imports$suffix.txt")) }
+            importKotlin.configure { finalizedBy(sayWarnings) }
             val buildSwift = tasks.register<BuildSwift>("buildSwift$suffix") {
                 mustRunAfter(before)
                 configuration.set(chosen)

@@ -22,6 +22,8 @@ import org.objectweb.asm.commons.Method as Signature
 /**
  * A subclass for each abstract class of Android that `Package.swift` names (`ScanCallback`), which passes its calls to a Swift function.
  *
+ * Also for the classes named `…Callback` that are not abstract, but are there to be replaced all the same (`ConnectivityManager.NetworkCallback`).
+ *
  * Java makes one by itself for an interface, while the app runs, but never for a class. `SwiftCallback.kt` looks for these by their name.
  * Written as bytecode and not as Kotlin: there, a class with free types (`AsyncTask`) has a single way to be written.
  */
@@ -49,10 +51,10 @@ abstract class WriteCallbacks : DefaultTask() {
         }
     }
 
-    /** What the subclass answers, or nothing if this class cannot have any: not abstract, hidden, or impossible to make without a value. */
+    /** What the subclass answers, or nothing if this class cannot have any: not abstract, hidden, or impossible to make without a value. A `…Callback` does not have to be abstract. */
     private fun functions(type: Class<*>): List<Method>? {
         fun isSeen(modifiers: Int) = Modifier.isPublic(modifiers) || Modifier.isProtected(modifiers)
-        if (type.isInterface || !Modifier.isAbstract(type.modifiers) || !generateSequence(type) { it.enclosingClass }.all { Modifier.isPublic(it.modifiers) }) return null
+        if (type.isInterface || Modifier.isFinal(type.modifiers) || !Modifier.isAbstract(type.modifiers) && !type.simpleName.endsWith("Callback") || !generateSequence(type) { it.enclosingClass }.all { Modifier.isPublic(it.modifiers) }) return null
         if (type.declaredConstructors.none { it.parameterCount == 0 && isSeen(it.modifiers) }) return null
         val found = linkedMapOf<String, Method>()
         val parents = generateSequence<Class<*>>(type) { it.superclass }.takeWhile { it != Any::class.java }.toList()

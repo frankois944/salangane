@@ -53,6 +53,9 @@
     "Battery" : {
 
     },
+    "Called back by the system" : {
+
+    },
     "Close" : {
 
     },
@@ -83,10 +86,22 @@
     "Model" : {
 
     },
+    "Notes played to the end" : {
+
+    },
     "Open" : {
 
     },
     "Open a sheet" : {
+
+    },
+    "Outputs" : {
+
+    },
+    "Play a note" : {
+
+    },
+    "Playing" : {
 
     },
     "Read" : {
@@ -124,6 +139,9 @@
           }
         }
       }
+    },
+    "Sound" : {
+
     },
     "Specific to each platform" : {
 

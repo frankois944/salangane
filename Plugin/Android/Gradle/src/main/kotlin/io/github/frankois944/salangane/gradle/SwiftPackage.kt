@@ -27,7 +27,7 @@ class SwiftPackage(val library: String, /** The app's folder, and those of its f
             val kotlinModules = content.list("targets").map { target ->
                 KotlinModule((target as Map<*, *>)["name"] as String, target.defines("KOTLIN_IMPORT"),
                     target.list("dependencies").mapNotNull { ((it as Map<*, *>)["byName"] as? List<*>)?.first() as? String })
-            }.filter { it.libraries.isNotEmpty() }
+            }.filter { it.libraries.isNotEmpty() }.let(::checked)
             val modules = content.list("targets").map { it as Map<*, *> }.filter { target -> target["name"] != app["name"] && kotlinModules.none { it.name == target["name"] } }
             fun values(key: String) = content.list("targets").flatMap { it.defines("ANDROID_$key") }
             val id = values("ID").firstOrNull() ?: throw GradleException("$folder/Package.swift does not describe the Android app: androidSettings is missing")
@@ -36,6 +36,21 @@ class SwiftPackage(val library: String, /** The app's folder, and those of its f
             val kotlin = values("KOTLIN").firstOrNull() ?: "$sources/Android/Kotlin"
             val settings = AndroidSettings(id, values("NAME").firstOrNull() ?: name, values("VERSION").firstOrNull() ?: "1.0", values("BUILD").firstOrNull()?.toInt() ?: 1, values("PERMISSION"), kotlin)
             return SwiftPackage(name, sources, (app["sources"] as? List<*>).orEmpty().map { it as String }, modules.map { it["path"] as? String ?: "Sources/${it["name"]}" }, kotlinModules, settings)
+        }
+
+        /** Modules every app is built with, which another one would hide. SwiftPM itself refuses the names of Salangane's own (`UIKit`, `os`). */
+        private val taken = setOf("Foundation", "JavaUtil", "Swift", "SwiftJava", "SwiftJavaJNICore")
+
+        /** Says at once what would only fail much later, or without a clear reason. Then each module after those it uses. */
+        private fun checked(modules: List<KotlinModule>): List<KotlinModule> {
+            modules.firstOrNull { it.name in taken }?.let { throw GradleException(".kotlin(\"${it.name}\") has the name of a module that already exists: choose another one") }
+            val app = modules.filter { it.libraries == listOf("app") }
+            if (app.size > 1) throw GradleException("The app's own Kotlin is imported twice, by ${app.joinToString(" and ") { ".kotlin(\"${it.name}\")" }}: keep only .kotlin(\"KotlinImporter\")")
+            val sorted = linkedSetOf<KotlinModule>()
+            // SwiftPM has already refused a circle.
+            fun add(module: KotlinModule) { modules.filter { it.name in module.dependencies }.forEach(::add); sorted += module }
+            modules.forEach(::add)
+            return sorted.toList()
         }
 
         /** The free text `Package.swift` lets through, in C settings: "KEY=value". */
