@@ -1,7 +1,438 @@
 # Salangane
 
-Salangane is an experimental port of SwiftUI to Android.
+Write your SwiftUI screens once. They run with **Apple's real SwiftUI** on iPhone, iPad, Mac, Apple TV, Apple Watch and Vision Pro, and with **a replacement written in Swift** on Android.
 
-The goal is to write SwiftUI screens once: they run with Apple's real SwiftUI on Apple's platforms, and with a replacement written in Swift on Android.
+```swift
+import SwiftUI
 
-This project is an experiment and is not ready for production.
+struct Counter: View {
+    @State private var count = 0
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Tapped \(count) times").font(.title)
+            Button("Tap me") { withAnimation(.bouncy) { count += 1 } }
+                .buttonStyle(.borderedProminent)
+        }
+        .padding()
+    }
+}
+```
+
+This file is the same on every platform: no `#if`, no other `import`. On Android it keeps the look of iOS, not that of Material Design.
+
+> [!WARNING]
+> Salangane is an experiment, not ready for production. A good part of SwiftUI is still missing: read [what does not work yet](#what-does-not-work-yet) before you start. Its names and settings can still change.
+
+- [Configure your project](#configure-your-project)
+- [What works](#what-works)
+- [One interface for all platforms](#one-interface-for-all-platforms-experimental) (experimental)
+- [Java and Kotlin from Swift](#java-and-kotlin-from-swift-experimental) (experimental)
+- [Android's API from Swift](#androids-api-from-swift-experimental) (experimental)
+- [What does not work yet](#what-does-not-work-yet)
+- [How it works](#how-it-works)
+- [Work on Salangane](#work-on-salangane)
+
+## Configure your project
+
+### 1. Install the tools, with the example
+
+You need an Apple silicon Mac and Xcode 27 or later. `setup` looks for everything else (Swift from swift.org, its Android SDK, the NDK, Java, the Android SDK) and offers to install what is missing.
+
+```bash
+git clone https://github.com/frankois944/salangane.git
+```
+
+```bash
+cd salangane/Example
+```
+
+```bash
+swift package --disable-sandbox setup
+```
+
+```bash
+swift package --disable-sandbox android --emulator
+```
+
+The last one builds the app, starts an emulator if no device is ready, installs the app and opens it. The emulator has to exist already: create one in Android Studio, with an arm64 image.
+
+For Apple's platforms, open `Example/Example.xcodeproj` and run the `Example` scheme, or `ExampleWatch` for the watch. The `Android` scheme builds, installs and debugs the Android app from Xcode.
+
+### 2. Lay out the sources
+
+```
+MyApp/
+├── Package.swift          the Android app, described for SwiftPM
+├── MyApp.xcodeproj        the apps for Apple's platforms
+├── Sources/
+│   ├── Common/            the screens, the texts, the images, the fonts: everywhere
+│   ├── Android/           Swift for Android only
+│   └── Apple/             Swift for Apple's platforms only
+└── AndroidApp/            the Android project, created by the first build, then yours
+    └── src/main/
+        ├── kotlin/bridge/  your Kotlin, which Swift can call
+        └── java/bridge/    your Java, if you have any
+```
+
+`Sources/Android` must exist, even empty. In the Xcode project, `Sources/Android` must not be compiled: [the example's](Example/Example.xcodeproj) shows how.
+
+### 3. Write `Package.swift`
+
+Clone Salangane next to your app, and depend on that folder:
+
+```swift
+// swift-tools-version: 6.1
+import PackageDescription
+
+let package = Package(
+    name: "MyApp",
+    products: [.library(name: "MyApp", type: .dynamic, targets: ["MyApp"])],
+    dependencies: [.package(name: "Salangane", path: "../salangane")],
+    targets: [
+        .target(
+            name: "MyApp",
+            dependencies: [.product(name: "Salangane", package: "Salangane")],
+            androidSettings: .init(id: "com.example.myapp", name: "My app", version: "1.0", build: 1)
+        )
+    ]
+)
+```
+
+Use `path:`, not the address of the repository: its commits are in SHA-256, which SwiftPM 6.4 cannot read.
+
+`androidSettings` comes from a block of extensions at the end of the file. Add it once; `android` then keeps it up to date:
+
+```bash
+{ echo; echo "// salangane:start"; cat ../salangane/Plugin/DeployAndroid/Template/Extensions.swift; echo "// salangane:end"; } >> Package.swift
+```
+
+Android permissions go in `androidSettings` too: `permissions: ["INTERNET"]`.
+
+### 4. Build
+
+```bash
+swift package --disable-sandbox android
+```
+
+| Option | What it does |
+| --- | --- |
+| `--build-only` | builds without installing |
+| `--release` | builds the release app, signed with your key if `AndroidApp/keystore.properties` gives one |
+| `--debug` | installs a version Xcode can debug |
+| `--device [name]` | chooses the device |
+| `--emulator [name]` | chooses the emulator, and starts it if needed |
+| `-- …` | passes what follows to Gradle |
+
+`--disable-sandbox` is always needed: Gradle does not work inside SwiftPM's sandbox.
+
+## What works
+
+This is what Android has. On Apple's platforms, everything is Apple's. Each line was compiled for Android, and the [example](Example/Sources/Common) shows a good part of it:
+
+| Screen of the example | What it shows |
+| --- | --- |
+| [`Drawing`](Example/Sources/Common/Drawing.swift) | `Canvas` |
+| [`Motion`](Example/Sources/Common/Motion.swift), [`Scrolling`](Example/Sources/Common/Scrolling.swift) | a spring, a long page |
+| [`Home`](Example/Sources/Common/Home.swift) | images, fonts, plurals, light and dark, navigation |
+| [`SoundDemo`](Example/Sources/Common/SoundDemo.swift), [`FirestoreDemo`](Example/Sources/Common/FirestoreDemo.swift) | what each platform does in its own way |
+
+### Views
+
+| | |
+| --- | --- |
+| Texts and images | `Text` (styles, several joined with `+`, `format:`, `style: .timer`), `Image`, `Label` |
+| Controls | `Button`, `Toggle`, `Picker`, `Menu`, `Slider`, `Stepper`, `TextField` on one line, `ProgressView` that spins, `LabeledContent` |
+| Stacks and grids | `HStack`, `VStack`, `ZStack`, `Spacer`, `Divider`, `Grid`, `GridRow`, `LazyVGrid`, `Group`, `ForEach` |
+| Lists and scrolling | `List`, `Form`, `Section`, `ScrollView` in one direction, `ScrollViewReader` |
+| Adapting to the space | `ViewThatFits`, `GeometryReader`, your own `Layout`, `AnyLayout` with stacks |
+| Navigation | `NavigationStack` with a path, `NavigationLink(value:)`, `navigationDestination(for:)`, `toolbar`, `ToolbarItem`, Android's back button |
+| Windows | `sheet`, `fullScreenCover`, `popover`, `alert`, `presentationSizing`, `presentationBackground`, `interactiveDismissDisabled` |
+| Drawing | `Canvas`, `TimelineView`, `Path`, your own `Shape`, `Rectangle`, `RoundedRectangle`, `UnevenRoundedRectangle`, `Circle`, `Ellipse`, `Capsule` |
+| Charts | `Chart` with `LineMark`, `RuleMark(x:)`, `PointMark` if you give it a `symbol`, axes, annotations, `chartXSelection` |
+| App | `App`, `WindowGroup`, `scenePhase` |
+
+`LazyVStack` and `LazyHStack` work, but build all their rows at once, as `List` and `LazyVGrid` do: a list of thousands of rows is slow.
+
+### Styles of the controls
+
+| | |
+| --- | --- |
+| `buttonStyle` | `.automatic`, `.plain`, `.borderless`, `.bordered`, `.borderedProminent`, your own `ButtonStyle` |
+| `labelStyle` | `.titleAndIcon`, `.titleOnly`, `.iconOnly`, your own `LabelStyle` |
+| `toggleStyle` | `.switch`, your own `ToggleStyle` |
+| `pickerStyle` | `.menu`, `.segmented` |
+
+`controlSize`, `tint`, `disabled`, `labelsHidden` and the roles of a button are followed.
+
+### State and data
+
+- `@State`, `@Binding`, `@Bindable`, `@Observable`: only the views that read a value are built again.
+- `@Environment`, with your own keys, `@Entry`, and `@Observable` objects.
+- `@AppStorage` for enumerations stored as text, `@FocusState` for a `Bool`, `@GestureState`, `@ScaledMetric`.
+- `PreferenceKey`, only with `anchorPreference` and `overlayPreferenceValue`.
+- `onAppear`, `onDisappear`, `task`, `task(id:)`, `onChange`, `onSubmit`, `onGeometryChange`.
+
+### Layout
+
+- `frame`, `padding`, `fixedSize`, `aspectRatio`, `scaledToFit`, `scaledToFill`, `position`, `offset`, `layoutPriority`.
+- `alignmentGuide`, and alignment on the first or last line of a text.
+- `safeAreaInset` at the top and the bottom, `ignoresSafeArea`, `contentMargins`.
+- `background`, `overlay`.
+
+### Look
+
+- Text: `font`, `fontWeight`, `bold`, `italic` on a `Text`, `monospacedDigit`, `lineLimit`, `minimumScaleFactor`, `multilineTextAlignment`, `dynamicTypeSize`.
+- Colors: the system's (`red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`, `brown`, `gray`…) in light and dark, `primary` to `quaternary`, `opacity`, `mix`, `resolve`, `LinearGradient`, `RadialGradient`.
+- Effects: `opacity`, `scaleEffect`, `rotationEffect`, `clipped`, `clipShape`, `hidden`, `blendMode(.multiply)`.
+- Light and dark, from the device or with `preferredColorScheme`, while the app runs.
+- A page that scrolls goes up to the edges of the screen, blurred under the title bar and the clock (Android 12 and later).
+- The colors of iOS 18 instead of those of Liquid Glass, if you choose them: `liquidGlass` in `SwiftUIPage`.
+
+### Movement and touch
+
+- `withAnimation`, `animation(_:value:)`, `Binding.animation`, `Animatable` (a `Shape` has to say it too). Curves `linear`, `easeIn`, `easeOut`, `easeInOut`, springs `spring`, `smooth`, `snappy`, `bouncy`, and `delay`.
+- `transition` when a view arrives: `opacity`, `scale`, `move`, `combined`.
+- `symbolEffect`: an approximate `.pulse` and `.bounce`.
+- `onTapGesture`, `SpatialTapGesture`, `DragGesture`, `simultaneousGesture` with a tap, several fingers at once, `contentShape`, `allowsHitTesting`.
+- Scrolling with a throw, `scrollTo`, animated or not.
+
+### Texts, images and fonts
+
+Taken from `Sources/Common`, with nothing to declare.
+
+- **Translations** from string catalogs (`.xcstrings`): languages, plurals in every language, arguments, several tables, typed keys (`Text(.sheetHint)`), `String(localized:)`, `LocalizedStringResource`, `NSLocalizedString`.
+- **Images** from asset catalogs: PNG and JPEG copied as they are, SVG turned into Android's vector images, 1x to 3x, dark and iPad versions, typed names (`Image(.logo)`), `resizable`, `renderingMode`. What Android cannot show gives a warning at the right line of the build.
+- **Fonts** `.ttf` and `.otf`, variable ones included, with `Font.custom`.
+- **Symbols**: 115 of the SF Symbols, redrawn because Apple's may not leave its devices. The names are in [`Symbols.swift`](Plugin/Sources/SwiftUI/Symbols.swift); any other shows a dotted circle.
+
+### Beside SwiftUI
+
+- **Foundation**: Swift's own, with `UserDefaults`, `Bundle`, dates and numbers in the language of the app, and `URLSession.data(from:)` or `data(for:)`, to read an address (permission `INTERNET`).
+- **System**: `openURL`, the page of the app in the settings, sharing files with `UIActivityViewController`, keeping the screen on with `isIdleTimerDisabled`.
+- **UIKit**: a tiny part, for a `UIViewRepresentable` that follows several fingers and draws with `CAShapeLayer`.
+- **`os`**: `Logger`, in the separate product `SalanganeOS`.
+- `#Preview` is accepted, and left to Xcode.
+
+### Tools
+
+- `android` builds, installs and opens the app; `setup` finds or installs what it needs.
+- Debugging the Swift of the Android app in Xcode: breakpoints, variables, console. `po` does not work.
+- Completion and quick help for `Sources/Android` in Xcode, after a first build.
+- The version, build number and name of the Xcode target, when the build starts from Xcode.
+- An Android project of your own, in `AndroidApp`, which the tool creates and never changes afterwards.
+
+## One interface for all platforms (experimental)
+
+The screens of `Sources/Common` hold no `#if`. What a system does in its own way is behind one interface, written once and provided by each side, like `expect` and `actual` in Kotlin Multiplatform.
+
+**A function** goes in a protocol. If one side forgets it, that side does not build:
+
+```swift
+// Sources/Common/Platform.swift
+@MainActor protocol Platform {
+    var system: String { get }
+}
+@MainActor let platform: any Platform = CurrentPlatform()
+```
+
+```swift
+// Sources/Apple/CurrentPlatform.swift
+import Foundation
+
+struct CurrentPlatform: Platform {
+    var system: String { ProcessInfo.processInfo.operatingSystemVersionString }
+}
+```
+
+```swift
+// Sources/Android/CurrentPlatform.swift
+import AndroidSDK
+import SalanganeKotlin
+
+struct CurrentPlatform: Platform {
+    var system: String { "Android \((try? JavaClass<Build.VERSION>().RELEASE) ?? "")" }
+}
+```
+
+**A view** needs no protocol: write it twice, with the same name and the same `init`, in `Sources/Apple` and in `Sources/Android`. The screens then use it as any other view:
+
+```swift
+// Sources/Android/PlatformBadge.swift
+import SwiftUI
+
+struct PlatformBadge: View {
+    let name: String
+    var body: some View { Text(verbatim: name).padding(8).background(.green, in: .capsule) }
+}
+```
+
+In the example: [`Platform.swift`](Example/Sources/Common/Platform.swift), and `PlatformBadge.swift` for [Apple](Example/Sources/Apple/PlatformBadge.swift) and for [Android](Example/Sources/Android/PlatformBadge.swift).
+
+## Java and Kotlin from Swift (experimental)
+
+Your Kotlin, your Java and the libraries of Android become Swift modules, with no JNI to write. Declare them among the targets of `Package.swift`:
+
+```swift
+.kotlin("KotlinImporter"),                                             // your Kotlin and your Java
+.kotlin("Firestore", "com.google.firebase:firebase-firestore:27.3.0"), // a library, as in Gradle
+```
+
+Then add their names to the dependencies of your app's target, with `.product(name: "SalanganeKotlin", package: "Salangane")`.
+
+```kotlin
+// AndroidApp/src/main/kotlin/bridge/Greeter.kt
+package bridge
+
+class Greeter(private val name: String) {
+    val greeting: String get() = "Hello, $name"
+    fun listen(onChange: (String) -> Unit) = onChange(greeting)
+}
+```
+
+```java
+// AndroidApp/src/main/java/bridge/Dice.java
+package bridge;
+
+public class Dice {
+    private final int sides;
+    public Dice(int sides) { this.sides = sides; }
+    public int highest() { return sides; }
+}
+```
+
+```swift
+// Sources/Android/Greeting.swift
+import KotlinImporter
+import SalanganeKotlin
+
+func greet() -> String {
+    let greeter = Greeter("Swift")
+    // A lambda of Kotlin, answered by a Swift function.
+    greeter.listen(callback { values in print(values.first??.toString() ?? "") })
+    return greeter.getGreeting()
+}
+
+func highest() -> Int32 { Dice(6).highest() }
+```
+
+What works:
+
+- constructors, properties, functions, static ones, optional values, lists, arrays, exceptions (`@Throws`), `suspend` functions (`awaitResult`);
+- interfaces and lambdas answered in Swift, with `callback`;
+- the collections of Java, with `import JavaUtil`: `ArrayList<JavaString>()`, `HashMap`;
+- a library with everything it depends on.
+
+What does not: the enums of Kotlin, and a function that mentions a class nobody imported. It is left out, and the build writes it in its journal. A Kotlin function that can fail needs `@Throws`, otherwise its error closes the app. Java files go in `src/main/java`: next to the Kotlin ones, they are ignored.
+
+In the example: [`Device.kt`](Example/AndroidApp/src/main/kotlin/bridge/Device.kt), and [Firestore](Example/Sources/Android/FirestoreNotes.swift) written in Swift alone.
+
+## Android's API from Swift (experimental)
+
+Swift can call Android's own classes without a line of Kotlin. Ask for them by subject, by package or by class:
+
+```swift
+.kotlin("AndroidSDK", .bluetooth, .audio, "android.nfc", "android.os.Build"),
+```
+
+The ready-made subjects are `.bluetooth`, `.wifi`, `.audio` and `.video`, and you can add yours. Their permissions remain yours to declare, in `androidSettings`.
+
+```swift
+// Sources/Android/Sound.swift
+import AndroidSDK
+import KotlinImporter
+import SalanganeKotlin
+
+@MainActor final class Sound {
+    private let audio = try? JavaClass<Salangane>().getContext()?.getSystemService("audio")?.as(AudioManager.self)
+    private var watcher: AudioDeviceCallback?
+
+    var volume: Int32 { (try? audio?.getStreamVolume(JavaClass<AudioManager>().STREAM_MUSIC)) ?? 0 }
+
+    /// Called when headphones are plugged in or removed.
+    func watch(_ onChange: @escaping @Sendable () -> Void) {
+        // An abstract class of Android, answered in Swift.
+        let watcher: AudioDeviceCallback = callback { _ in onChange() }
+        audio?.registerAudioDeviceCallback(watcher, nil)
+        self.watcher = watcher
+    }
+}
+```
+
+Two things to know: nothing checks that a function exists on an older Android (test `Build.VERSION.SDK_INT` first), and a missing permission closes the app.
+
+In the example: [`Speaker.swift`](Example/Sources/Android/Speaker.swift), which plays and follows the sound.
+
+## What does not work yet
+
+### Accepted, but without effect
+
+These build on Android and do nothing, or not all they should:
+
+- every `accessibility…` modifier: **TalkBack cannot read the screens**;
+- `shadow`, `contentTransition`, `toolbarBackground`, `presentationCompactAdaptation`;
+- `navigationBarTitleDisplayMode`: titles are always small;
+- `submitLabel`, `autocorrectionDisabled`, `textInputAutocapitalization`, `scrollDismissesKeyboard`, `scrollBounceBehavior`, `TextField(axis:)`;
+- `onTapGesture(count:)`: the first tap counts;
+- `pickerStyle(.inline)`: opens a menu;
+- `simultaneousGesture` with a `DragGesture`, `SpatialTapGesture(count:)`, and the `coordinateSpace:` of a gesture;
+- `PointMark` without a `symbol`, and the texts of the axes of a chart, white unless you give them a color;
+- `.rounded` and `.monospaced` fonts, the second style of `foregroundStyle`, `lineLimit(_:reservesSpace:)`.
+
+### Different from the iPhone
+
+These work, but do not look as they should yet:
+
+- a `popover` on a phone is a small bubble, where an iPhone shows a sheet;
+- an `alert` has centered texts, and its buttons one below the other;
+- an open menu has no shadow, and the page behind a sheet or an alert is too dark;
+- the buttons of the title bar are not made of glass.
+
+### Missing
+
+The most expected ones. A screen that uses them does not build on Android:
+
+- `TabView`, `NavigationSplitView`, `NavigationPath`, `NavigationLink` with a direct destination, `confirmationDialog`, `presentationDetents`;
+- `SecureField`, `TextEditor`, `DatePicker`, `ProgressView(value:)`, `AsyncImage`, `Link`, `ShareLink`;
+- `searchable`, `refreshable`, `swipeActions`, `onDelete`, `onMove`, `listStyle`, `ForEach($items)`;
+- `ObservableObject`, `@Published`, `@StateObject`, `@EnvironmentObject`: use `@Observable`;
+- `@AppStorage` for a `Bool`, a number or a text;
+- long press, pinch and rotation gestures, `matchedGeometryEffect`, `repeatForever`;
+- `preference(key:)`, `coordinateSpace(_:)`, `zIndex`;
+- `foregroundColor`, `NavigationView` and the other old names;
+- `blur`, `mask`, `cornerRadius`, materials, `glassEffect`;
+- colors of the asset catalogs, Markdown in a `Text`;
+- an Android view inside a SwiftUI screen.
+
+Right-to-left languages are laid out from left to right, and the page does not move above the keyboard.
+
+The goal is every view and modifier SwiftUI has on the iPhone and the iPad. What is planned, with its priorities, is in [`Plugin/PLAN.md`](Plugin/PLAN.md).
+
+### Requirements
+
+| | |
+| --- | --- |
+| To build | Apple silicon Mac, Xcode 27, Swift 6.4.4 from swift.org, NDK r30, Java 17 or later |
+| Android | 7 (API 24) and later, `arm64-v8a` only |
+| Apple | iOS, iPadOS and tvOS 16, macOS 13, watchOS 9, visionOS 1 |
+
+## How it works
+
+- On Apple's platforms, Salangane is not there: Xcode compiles your screens against Apple's SwiftUI.
+- On Android, a Swift module also named `SwiftUI` takes its place. Swift holds the state, computes the place of every view and writes a list of drawings.
+- A small Kotlin library replays that list on an Android view, and sends back the fingers, the keyboard and the theme.
+- Kotlin and Java come into Swift through [swift-java](https://github.com/swiftlang/swift-java).
+
+Sizes and colors were measured on an iPhone. The same tests run against Apple's SwiftUI and against this one, and pictures of the screens are compared between iOS and Android.
+
+## Work on Salangane
+
+```bash
+swift package --disable-sandbox test-salangane
+```
+
+This runs every test, at the root of the repository, on an Android emulator and in the iPhone simulator. [`CLAUDE.md`](CLAUDE.md) holds the rules of the project, how each part works and how to test a change; [`Plugin/PLAN.md`](Plugin/PLAN.md), what is left to do.
+
+## License
+
+[MIT](LICENSE)
