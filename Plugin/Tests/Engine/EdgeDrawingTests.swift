@@ -115,7 +115,7 @@ import Testing
         // Its corners are round: there is more room above the title.
         #expect(bench.place("Title")!.midY == 88 && bench.shapes(Color.red, in: .dark) == [CGRect(x: 0, y: 120, width: 400, height: 100)])
         scroll(bench)
-        #expect(bench.glasses.map(\.place) == [CGRect(x: 0, y: 50, width: 400, height: 70)] && bench.glasses[0].page == Color(red: 0.11, green: 0.11, blue: 0.13).argb)
+        #expect(bench.glasses.map(\.place) == [CGRect(x: 0, y: 50, width: 400, height: 70)] && bench.glasses[0].page == Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255).argb)
         let colored = open(.purple)
         scroll(colored)
         var env = EnvironmentValues(); env.colorScheme = .dark

@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.EditText
+import io.github.frankois944.salangane.SwiftUIPage
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -55,7 +56,7 @@ class AppTests : Instrumentation() {
         val only: List<Pair<String, () -> Unit>> = listOf(
             "launch" to ::launch, "what the app declares" to ::declared, "size and phase" to ::sizeAndPhase, "button" to ::button, "two fingers" to ::twoFingers, "drag" to ::drag, "taken back by the system" to ::cancelled,
             "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "blur of the bars" to ::blur, "empty page" to ::emptyPage, "texts" to ::texts, "lines of texts" to ::lines, "images" to ::images, "fonts of the app" to ::fonts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
-            "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "forced theme" to ::forcedTheme, "rotation" to ::rotation,
+            "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "forced theme" to ::forcedTheme, "design before Liquid Glass" to ::oldDesign, "rotation" to ::rotation,
             "back with nothing to close" to ::backToHome, "fonts before Android 9" to ::oldFonts, "background" to ::background, "recreated page" to ::recreated, "another language" to ::language)
         var failed = 0
         for ((name, test) in only) {
@@ -574,6 +575,31 @@ class AppTests : Instrumentation() {
         returnToPage()
     }
 
+    /** Another page of the app asks for the design of iOS 18: the same Swift app, already open, takes its colors. */
+    private fun oldDesign() {
+        // The second button, which is orange.
+        fun shows(color: Int, what: String) = picture().at(250f, 125f).let { check(looksLike(it, color, 2)) { "$what is ${name(it)}, not ${name(color)}" } }
+        order("page controls"); order("theme light")
+        shows(0xFFFF8D28.toInt(), "the orange of Liquid Glass")
+        val main = page
+        try {
+            page = startActivitySync(Intent().setClassName(targetContext, OldPage::class.java.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            until("the page of the old design") { screen.width > 0 }
+            settle()
+            shows(0xFFFF9500.toInt(), "the orange of iOS 18")
+            order("theme dark")
+            shows(0xFFFF9F0A.toInt(), "the dark orange of iOS 18")
+        } finally {
+            order("theme light")
+            runOnMainSync { page.finish() }
+            page = main
+            settle()
+            replaced { runOnMainSync { page.recreate() } }
+        }
+        shows(0xFFFF8D28.toInt(), "the orange of the first page")
+        order("theme device")
+    }
+
     /** What Android does when it lacks memory: a new page, the same Swift app. */
     private fun replaced(cause: () -> Unit) {
         val old = page
@@ -617,3 +643,6 @@ class AppTests : Instrumentation() {
         } finally { replaced { runOnMainSync { manager.applicationLocales = LocaleList.getEmptyLocaleList() } } }
     }
 }
+
+/** The same app, in the design from before Liquid Glass. */
+class OldPage : SwiftUIPage("TestApp") { override val liquidGlass get() = false }

@@ -61,6 +61,9 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 - A box remembers its guides as it does its sizes: `measuresHold` compares both, because a guide can change without the size.
 - In a `List` or a `Form` (`isInList`), a control does not make its row higher, and a menu shows its label. `isInForm` is there for the only difference known between them: the height of a slider.
 - A symbol is our own drawing, fitted in the place Apple's takes: `sizes`, in `Symbols.swift`, holds that place, its baseline and the limits of its ink, in a font of 100 points, and nothing of the drawing. A new symbol needs its line there, otherwise a test fails.
+- How the switch, the slider and the buttons of an iPhone move, their glass, and the design from before it, are measured in `Plugin/MEASUREMENTS.md`. Ours do not follow it yet: see 4.10 in `Plugin/PLAN.md`.
+- Two designs, and no other: Liquid Glass (iOS 26 and later, compared with the newest iOS) and the one from before it (compared with iOS 18). `SwiftUIPage.liquidGlass` chooses, once per page; it arrives with `Bridge.resize` (`SystemLook`), like the theme, then in the environment (`hasLiquidGlass`). It is always on unless the app says otherwise: nothing chooses by the version of Android yet.
+- A color of the system holds both designs, each in light and dark (`Color.system(…, old:)`), and `resolved(in:)` takes the right one. A new color of a control is read on both iPhones; when only its shape changed, it has no `old`.
 - What still differs is written in `Plugin/PLAN.md`: corners that are plain arcs, letters of the system's font, a few symbols, the glass of the buttons of a bar.
 
 ## The edges of the screen
@@ -166,7 +169,7 @@ swift package --disable-sandbox test-salangane --apple       # the common tests,
 swift package --disable-sandbox test-salangane --android     # the engine, the app that tests itself and the builds
 swift package --disable-sandbox test-salangane --app         # only the app that tests itself
 swift package --disable-sandbox test-salangane --build       # only the builds
-swift package --disable-sandbox test-salangane --pictures    # only the screens, iOS against Android. The report: Plugin/Tests/.build/gallery/index.html
+swift package --disable-sandbox test-salangane --pictures    # only the screens, iOS against Android, with and without Liquid Glass. The report: Plugin/Tests/.build/gallery/index.html
 swift package --disable-sandbox test-salangane --record      # keeps the pictures of today as Android's reference: only after having looked at them
 swift package --disable-sandbox test-salangane --coverage    # everything, with the lines covered in Swift, in Kotlin and in the commands
 ```
@@ -188,6 +191,9 @@ swift package --disable-sandbox test-salangane --coverage    # everything, with 
 - A second run on the same device, from another copy of the repository for example, waits for its turn and says so (`Turn`, a lock in `~/Library/Caches/Salangane`).
 - `Plugin/Tests/.build/times.txt` says when each program of the last run started and how long it took: read it first when the tests become slow.
 - `References` holds Android's pictures: they only fit that device. A picture is compared with iOS (places, then colors), and with its reference, almost without tolerance.
+- The pictures are compared with two iPhones, found by `Simulators.swift`: one with the newest iOS, for Liquid Glass, and one with iOS 18, for the design from before it, which an Android too old or too slow for the glass must follow. iOS 18 has to be installed (`xcodebuild -downloadPlatform iOS -buildVersion 18.6`, about 9 GB): without it, `--pictures` and the whole run stop before building. iOS 27 cannot replace it: `UIDesignRequiresCompatibility` does nothing there.
+- Android is photographed in both designs too: the pages of the old one are opened with `--ez liquidGlass false`, which the example's `MainActivity` reads. It only has the colors of iOS 18 today, not its shapes nor its sizes: the limits of `oldLimits` say how far it still is, and go down with each part that is drawn. Only the screens Liquid Glass changed are there, those with the colors of the system included.
+- iOS 18 shows a blank screen for longer when an app opens, and forgets where a page was scrolled when the app changes its theme at once: a picture of a single color is taken again, and the simulator itself changes its theme before a dark page. It is closed at the end, unless it was open.
 - How two pictures are compared (`Picture.compared`): two dots per point; a flat color must be the same; on an edge or a letter, which each system smooths in its own way, half a point around is allowed. The share that differs is counted on what is drawn, not on the whole page: an empty background would hide a mistake. The limits (`limits`) are just above what is measured, and the same in light and dark.
 - `--record` runs every test too, unless `--pictures` is given with it.
 - When a test fails on Apple's side, the values it saw follow it, after "↳".

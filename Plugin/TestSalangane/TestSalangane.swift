@@ -15,11 +15,11 @@ struct TestSalangane: CommandPlugin {
           --app                 only the app that tests itself, on Android
           --build               only the builds: what the android command writes, builds and says
           --apple               only on Apple's side
-          --pictures            only the screens of the example, compared between an iPhone and Android
+          --pictures            only the screens of the example, compared between an iPhone and Android, with and without Liquid Glass
           --record              keeps the pictures of today as the reference for Android
           --coverage            also says how many lines of our Swift, Kotlin and Gradle code the Android tests go through
           --device <name>       the Android device, as "adb devices" names it; otherwise the emulator of the tests, started if needed
-          --simulator <name>    the iPhone simulator; otherwise an open one, or the last of the list
+          --simulator <name>    the iPhone simulator; otherwise one with the newest iOS: an open one, or the last of the list
         """
 
     func performCommand(context: PluginContext, arguments: [String]) async throws {
@@ -46,9 +46,10 @@ struct TestSalangane: CommandPlugin {
         let deviceUse = DispatchGroup()
         let app = android.map { AndroidApp(root: root, settings: $0.settings, device: $0.device, coverage: coverage) }
         let build = app.map { BuildScenarios(root: root, settings: $0.settings, device: $0.device, measured: coverage ? $0.measured : nil) { deviceUse.wait() } }, tool = ToolTests(root: root)
-        let apple = onlyAndroid || onlyEngine || onlyBuild || onlyApp ? nil : try Apple(tests: tests, simulator: simulator)
+        let simulators = onlyAndroid || onlyEngine || onlyBuild || onlyApp ? nil : try Simulators(json: Data(start(URL(filePath: "/usr/bin/xcrun"), ["simctl", "list", "devices", "available", "--json"], forXcode: true, errors: false).text.utf8))
+        let phone = try simulators?.newest(simulator), apple = phone.map { Apple(tests: tests, simulator: $0.id) }
 
-        let pictures = apple.flatMap { apple in app.map { Pictures(root: root, settings: $0.settings, device: $0.device, simulator: apple.simulator, records: records) } }
+        let pictures: Pictures? = if let app, let phone, let simulators { Pictures(root: root, settings: app.settings, device: app.device, phone: phone, oldPhone: try simulators.withoutGlass(), records: records) } else { nil }
 
         async let first = report("Android", onlyBuild || onlyPictures || onlyApp ? nil : android)
         async let second = report("Apple", onlyPictures ? nil : apple)
@@ -268,15 +269,6 @@ struct Coverage: Decodable {
 struct Apple: Side {
     let tests: URL, simulator: String
 
-    init(tests: URL, simulator wanted: String?) throws {
-        self.tests = tests
-        let list = try start(URL(filePath: "/usr/bin/xcrun"), ["simctl", "list", "devices", "available", "--json"], forXcode: true, errors: false)
-        let phones = try JSONDecoder().decode(List.self, from: Data(list.text.utf8)).devices.filter { $0.key.contains(".iOS-") }.sorted { $0.key.compare($1.key, options: .numeric) == .orderedAscending }.flatMap(\.value)
-            .filter { wanted == nil ? $0.name.hasPrefix("iPhone") : $0.name == wanted }
-        guard let phone = phones.last(where: { $0.state == "Booted" }) ?? phones.last else { throw Failure(wanted.map { "No simulator named \($0)" } ?? "No iPhone simulator: add one in Xcode, or choose another with --simulator") }
-        simulator = phone.udid
-    }
-
     func run() throws -> (text: String, passed: Bool) {
         let result = try start(URL(filePath: "/usr/bin/xcodebuild"), ["test", "-scheme", "SalanganeTests-Package", "-destination", "platform=iOS Simulator,id=\(simulator)", "-derivedDataPath", ".build/apple"], in: tests, forXcode: true)
         let lines = result.text.split(separator: "\n").map(String.init)
@@ -285,8 +277,6 @@ struct Apple: Side {
         if text.isEmpty { text = Array(lines.suffix(8)) }
         return (text.joined(separator: "\n"), result.status == 0)
     }
-
-    private struct List: Decodable { struct Device: Decodable { let name: String, udid: String, state: String }; let devices: [String: [Device]] }
 }
 
 /// What the program wrote, without colors.

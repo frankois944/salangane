@@ -168,7 +168,7 @@ private struct SwitchView: View {
             if !hidesLabels { configuration.label; Spacer(minLength: 8) }
             // Apple draws it two points wider than the place it takes. On a row of a list, only the label gives the height.
             Button { withAnimation(.smooth(duration: 0.2)) { configuration.isOn.toggle() } } label: {
-                Capsule().fill(configuration.isOn ? tint ?? .green : .tertiaryText).frame(width: 63, height: 28)
+                Capsule().fill(configuration.isOn ? tint ?? .green : .switchOff).frame(width: 63, height: 28)
                     .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: 37, height: 24).offset(x: configuration.isOn ? 24 : 2) }
                     .frame(width: 61, height: isInList ? 0 : nil, alignment: .leading)
             }.buttonStyle(.plain).boxed(ControlBox.self) { _ in }
@@ -370,24 +370,27 @@ public struct Stepper<Label: View>: View {
     @Environment(\.hidesLabels) private var hidesLabels
     @Environment(\.isInList) private var isInList
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.hasLiquidGlass) private var hasLiquidGlass
     public init(value: Binding<Int>, in range: ClosedRange<Int>, step: Int = 1, @ViewBuilder label: () -> Label) { (self.value, self.range, self.step, self.label) = (value, range, step, label()) }
     public var body: some View {
         HStack(spacing: 0) {
             if !hidesLabels { label; Spacer(minLength: 8) }
             HStack(spacing: 0) {
                 part("minus", -step)
-                (isEnabled ? Color.tertiaryText : .quaternaryText).frame(width: 1, height: 24)
+                (isBright ? Color.stepperDivider : .quaternaryText).frame(width: 1, height: 24)
                 part("plus", step)
             }
-            .background(Color.stepperFill, in: .capsule)
+            .background(Color.stepperFill, in: .capsule).opacity(isEnabled || hasLiquidGlass ? 1 : 0.5)
             // On a row of a list, only the label gives the height.
             .frame(height: isInList ? 0 : nil).boxed(ControlBox.self) { _ in }
         }
     }
+    /// Off, its signs turn gray one by one. Before Liquid Glass, the whole control fades instead.
+    private var isBright: Bool { isEnabled || !hasLiquidGlass }
     private func part(_ symbol: String, _ change: Int) -> some View {
         let canChange = range.contains(value.wrappedValue + change)
         return Button { value.wrappedValue = min(max(value.wrappedValue + change, range.lowerBound), range.upperBound) } label: {
-            Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(isEnabled && canChange ? Color.primary : .tertiaryText).frame(width: 46, height: 32)
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(isBright && canChange ? Color.primary : .stepperOff).frame(width: 46, height: 32)
         }
         .buttonStyle(StillButtonStyle()).disabled(!canChange)
     }

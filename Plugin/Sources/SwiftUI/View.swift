@@ -492,6 +492,8 @@ public struct EnvironmentValues: @unchecked Sendable {
     var textScale: CGFloat = 1
     var hasFixedDigits = false
     public var colorScheme = ColorScheme.dark
+    /// Apple's design since iOS 26, or the one from before it.
+    var hasLiquidGlass = true
     public var isEnabled = true
     public var accessibilityReduceMotion = false
     public var scenePhase = ScenePhase.active

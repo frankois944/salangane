@@ -11,6 +11,9 @@ public struct Color: Hashable, Sendable {
         var alpha = 1.0
         func isSameTint(as other: Shade) -> Bool { (red, green, blue) == (other.red, other.green, other.blue) }
     }
+    /// What it was before Liquid Glass, for the colors that changed with it.
+    private var old: Old?
+    private struct Old: Hashable, Sendable { var light, dark: Shade }
     private init(_ shade: Shade) { self.init(red: shade.red, green: shade.green, blue: shade.blue, opacity: shade.alpha) }
     /// `.accentColor`: it depends on where it is.
     private var isAccent = false
@@ -24,34 +27,44 @@ public struct Color: Hashable, Sendable {
         self.init(red: r, green: g, blue: b, opacity: opacity)
     }
 
-    /// Apple's since iOS 26, in light mode then in dark mode.
-    private nonisolated static func system(_ light: (Double, Double, Double), _ alpha: Double = 1, dark: (Double, Double, Double), _ darkAlpha: Double = 1) -> Color {
+    /// Apple's since iOS 26, in light mode then in dark mode. `old`: those of iOS 18, when they are not the same.
+    private nonisolated static func system(_ light: (Double, Double, Double), _ alpha: Double = 1, dark: (Double, Double, Double), _ darkAlpha: Double = 1, old: Color? = nil) -> Color {
         var color = Color(red: light.0 / 255, green: light.1 / 255, blue: light.2 / 255, opacity: alpha)
         color.dark = Shade(red: dark.0 / 255, green: dark.1 / 255, blue: dark.2 / 255, alpha: darkAlpha)
+        color.old = old.map { Old(light: $0.shade(.light), dark: $0.shade(.dark)) }
         return color
     }
     public static let clear = Color(white: 0, opacity: 0), black = Color(white: 0), white = Color(white: 1), gray = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
-    public static let red = system((255, 56, 60), dark: (255, 66, 69)), orange = system((255, 141, 40), dark: (255, 146, 48)), yellow = system((255, 204, 0), dark: (255, 214, 0))
-    public static let green = system((52, 199, 89), dark: (48, 209, 88)), blue = system((0, 136, 255), dark: (0, 145, 255)), purple = system((203, 48, 224), dark: (219, 52, 242))
-    public static let brown = system((172, 127, 94), dark: (183, 138, 102)), pink = system((255, 45, 85), dark: (255, 55, 95))
+    public static let red = system((255, 56, 60), dark: (255, 66, 69), old: system((255, 59, 48), dark: (255, 69, 58)))
+    public static let orange = system((255, 141, 40), dark: (255, 146, 48), old: system((255, 149, 0), dark: (255, 159, 10)))
+    public static let yellow = system((255, 204, 0), dark: (255, 214, 0), old: system((255, 204, 0), dark: (255, 214, 10)))
+    public static let green = system((52, 199, 89), dark: (48, 209, 88))
+    public static let blue = system((0, 136, 255), dark: (0, 145, 255), old: system((0, 122, 255), dark: (10, 132, 255)))
+    public static let purple = system((203, 48, 224), dark: (219, 52, 242), old: system((175, 82, 222), dark: (191, 90, 242)))
+    public static let brown = system((172, 127, 94), dark: (183, 138, 102), old: system((162, 132, 94), dark: (172, 142, 104))), pink = system((255, 45, 85), dark: (255, 55, 95))
     public static let primary = system((0, 0, 0), dark: (255, 255, 255)), secondary = system((60, 60, 67), 0.6, dark: (235, 235, 245), 0.6)
     // The grays of Apple's controls, read on an iPhone. The first ones are texts, from the most to the least visible.
     static let tertiaryText = system((60, 60, 67), 0.298, dark: (235, 235, 245), 0.298), quaternaryText = system((60, 60, 67), 0.176, dark: (235, 235, 245), 0.157)
     /// On the background of a button that is off.
     static let textOff = system((60, 60, 67), 0.225, dark: (235, 235, 245), 0.225)
     static let buttonFill = system((120, 120, 128), 0.16, dark: (120, 120, 128), 0.32), segmentsFill = system((118, 118, 128), 0.12, dark: (118, 118, 128), 0.24)
-    static let stepperFill = system((118, 118, 128), 0.12, dark: (120, 120, 128), 0.15), segment = system((255, 255, 255), dark: (235, 235, 245), 0.298), track = system((0, 0, 0), 0.1, dark: (255, 255, 255), 0.1)
+    static let segment = system((255, 255, 255), dark: (235, 235, 245), 0.298), stepperFill = system((118, 118, 128), 0.12, dark: (120, 120, 128), 0.15, old: segmentsFill)
+    private static let oldBar = system((120, 120, 128), 0.2, dark: (120, 120, 128), 0.36)
+    /// The bar of a slider, then what is behind a switch that is off.
+    static let track = system((0, 0, 0), 0.1, dark: (255, 255, 255), 0.1, old: oldBar), switchOff = system((60, 60, 67), 0.298, dark: (235, 235, 245), 0.298, old: buttonFill)
+    /// Between the two signs of a stepper, and a sign that cannot be used.
+    static let stepperDivider = system((60, 60, 67), 0.298, dark: (235, 235, 245), 0.298, old: oldBar), stepperOff = system((60, 60, 67), 0.298, dark: (235, 235, 245), 0.298, old: primary.opacity(0.5))
     static let divider = system((60, 60, 67), 0.29, dark: (84, 84, 88), 0.6), rowDivider = system((60, 60, 67), 0.12, dark: (84, 84, 88), 0.5)
     static let listBackground = system((242, 242, 247), dark: (0, 0, 0)), card = system((255, 255, 255), dark: (28, 28, 30))
     /// Under a page: white or black, as on iPad. What opens on top of it is a little lighter in the dark.
-    static func standardPage(_ env: EnvironmentValues, isLayer: Bool) -> Color { env.colorScheme != .dark ? .white : isLayer ? Color(red: 0.11, green: 0.11, blue: 0.13) : .black }
+    static func standardPage(_ env: EnvironmentValues, isLayer: Bool) -> Color { env.colorScheme != .dark ? .white : isLayer ? card.resolved(in: env) : .black }
     /// The same, or the color chosen for this window.
     @MainActor static func page(_ env: EnvironmentValues, in layer: Layer?) -> Color { (layer?.background as? Color)?.resolved(in: env) ?? standardPage(env, isLayer: layer != nil) }
     /// Behind the letters of a button with a tint. Apple lightens some of its colors in another way.
     func tintFill(_ scheme: ColorScheme) -> Color { opacity(scheme == .dark ? (self == .red || self == .pink ? 0.2 : 0.25) : self == .yellow ? 0.2 : 0.18) }
     public static let accentColor = { var color = blue; color.isAccent = true; return color }()
 
-    public func opacity(_ opacity: Double) -> Color { var color = self; color.alpha *= opacity; color.dark?.alpha *= opacity; return color }
+    public func opacity(_ opacity: Double) -> Color { var color = self; color.alpha *= opacity; color.dark?.alpha *= opacity; color.old?.light.alpha *= opacity; color.old?.dark.alpha *= opacity; return color }
     public func mix(with other: Color, by fraction: Double, in colorSpace: Gradient.ColorSpace = .perceptual) -> Color {
         /// Past 0 or 1, Apple goes on in the same direction.
         func between(_ a: Shade, _ b: Shade) -> Shade {
@@ -66,6 +79,7 @@ public struct Color: Hashable, Sendable {
         }
         var color = Color(between(shade(.light), other.shade(.light)))
         if dark != nil || other.dark != nil { color.dark = between(shade(.dark), other.shade(.dark)) }
+        if old != nil || other.old != nil { color.old = Old(light: between(shade(.light, isOld: true), other.shade(.light, isOld: true)), dark: between(shade(.dark, isOld: true), other.shade(.dark, isOld: true))) }
         return color
     }
     /// A color as the eye sees it: its lightness, then from green to red and from blue to yellow. It is Oklab, by Björn Ottosson, which Apple mixes colors in.
@@ -92,11 +106,14 @@ public struct Color: Hashable, Sendable {
     }
     /// Mixed with it, only the opacity changes: Android does that by itself.
     func isSameTint(as other: Color) -> Bool { alpha == 0 || other.alpha == 0 || (red, green, blue) == (other.red, other.green, other.blue) }
-    private func shade(_ scheme: ColorScheme) -> Shade { scheme == .dark ? dark ?? shade(.light) : Shade(red: red, green: green, blue: blue, alpha: alpha) }
-    /// The color to draw, in the theme of the place it is in.
+    private func shade(_ scheme: ColorScheme, isOld: Bool = false) -> Shade {
+        if isOld, let old { return scheme == .dark ? old.dark : old.light }
+        return scheme == .dark ? dark ?? shade(.light) : Shade(red: red, green: green, blue: blue, alpha: alpha)
+    }
+    /// The color to draw, in the theme and the design of the place it is in.
     func resolved(in env: EnvironmentValues) -> Color {
         if isAccent, let tint = env.tint, !tint.isAccent { return tint.opacity(alpha).resolved(in: env) }
-        return Color(shade(env.colorScheme))
+        return Color(shade(env.colorScheme, isOld: !env.hasLiquidGlass))
     }
     public func resolve(in environment: EnvironmentValues) -> Resolved {
         let color = resolved(in: environment)

@@ -21,7 +21,7 @@ import android.widget.FrameLayout
 
 /** The whole app: a single surface, where the drawings prepared by Swift are replayed, and a text field when one is needed. */
 @SuppressLint("ViewConstructor")
-internal class Screen(context: Context, private val minimum: SizeF?) : FrameLayout(context), Choreographer.FrameCallback {
+internal class Screen(context: Context, private val minimum: SizeF?, private val isGlass: Boolean) : FrameLayout(context), Choreographer.FrameCallback {
     val texts = texts(context)
     val images = images(context)
     private val drawings = Drawings(texts, images)
@@ -74,7 +74,7 @@ internal class Screen(context: Context, private val minimum: SizeF?) : FrameLayo
         } else @Suppress("DEPRECATION") listOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
         val isStill = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val isDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        Bridge.resize(width / scale, height / scale, left / scale, top / scale, right / scale, bottom / scale, isStill, isDark, resources.configuration.fontScale)
+        Bridge.resize(width / scale, height / scale, left / scale, top / scale, right / scale, bottom / scale, isStill, isDark, isGlass, resources.configuration.fontScale)
     }
 
     // Fingers. They all arrive here: there can be several at once.

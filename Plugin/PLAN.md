@@ -90,6 +90,7 @@ Variants, on a chosen set of screens and not on all of them:
 - [ ] phone and tablet, portrait and landscape;
 - [ ] a long language (German), a right-to-left one (Arabic), one without spaces (Japanese);
 - [ ] Android 7, the oldest supported, and the latest.
+- [x] with and without Liquid Glass: the newest iOS, and iOS 18, the last one before it. Android is asked for the same design (`liquidGlass`).
 
 ### 1.4 Speed
 
@@ -273,7 +274,7 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 - [ ] **P2** `brightness`, `contrast`, `saturation`, `grayscale`, `hueRotation`, `colorInvert`, `colorMultiply`.
 - [ ] **P2** `rotation3DEffect`, `projectionEffect`, `transformEffect`, `visualEffect`.
 - [ ] **P2** `ContainerRelativeShape`, `Shape` operations (`intersection`, `offset`, `scale`), `Path` from a text.
-- [ ] **P2** `glassEffect`: an approximation, to be decided from the screenshots.
+- [ ] **P2** `glassEffect`: an approximation, to be decided from the screenshots. See 4.10.
 - [ ] **P3** `colorEffect`, `distortionEffect`, `layerEffect`: Metal has no equivalent, only Android 13 has shaders, written in another language.
 
 ### 4.7 Charts
@@ -336,6 +337,35 @@ What will remain different: a view drawn on its own surface (`SurfaceView`, used
 - [x] **P1** Follow the theme of the device, while the app runs: colors of the system, gradients, the text being typed. A part of the page with its own theme (`environment(\.colorScheme, …)`) keeps it.
 - [x] **P1** `preferredColorScheme`: for the whole window, given back to the device with `nil`, with the system bars. Not copied from iOS: there, a sheet that is already open stays dark when its page stops asking for it.
 - [ ] **P2** An app forced from the Xcode project (`INFOPLIST_KEY_UIUserInterfaceStyle`), from its opening screen on. Today this screen, which Android draws before Swift starts, follows the device.
+
+### 4.10 Controls that move, and Liquid Glass
+
+On an iPhone, a switch, a slider and a button move under the finger, and turn into glass. Ours change at once, or fade. What Apple does was measured: `MEASUREMENTS.md`.
+
+**Liquid Glass on Android.** Decided: it will be done, as close to Apple's as Android allows, but later. The steps marked "Glass" below are that work.
+
+**When the glass is not there.** Decided: under some version of Android, or on a device too slow for it, Liquid Glass stays off, and the controls take Apple's design from before it (iOS 18), not a glass that is only see-through.
+
+- Proposed: Liquid Glass from Android 13 (API 33). It is the first version with everything the glass needs: `RuntimeShader` bends what is behind, and `RenderEffect.createRuntimeShaderEffect` puts it on a drawing. Android 12 only blurs (`createBlurEffect`).
+- No later version adds anything the glass needs, read in the list of functions of Android 17. Android 16 mixes colors with a shader (`RuntimeXfermode`), of use for the light on the edge only; the blurred regions of Android 17 (`BlurRegion`) are for a `SurfaceView`, which we do not use. How fast each version is cannot be read there: it has to be measured.
+- A recent device can be slow too: the version alone does not decide. The limit comes from measurements on real phones, never from an emulator.
+- The springs cost almost nothing: they stay everywhere.
+- The old design has other sizes and other colors, not only another look: lower rows, wider margins, a lower title bar, another blue, red, orange, purple and brown. Advice: take them all, as they are in iOS 18. A screen then has another layout without the glass, as on two iPhones, and an iPhone can still say what is right.
+
+In this order:
+
+- [ ] **P1** A spring stopped in the middle of its way keeps its speed: `Motion` (`Host.swift`) starts again from zero today. Everything below needs it.
+- [ ] **P1** The buttons pressed: the opacities of iOS, and the way back with its spring. Ours are 0.7 and 0.5; an iPhone has 0.75, and 0.2 for `.borderless`.
+- [ ] **P1** The slider: a tap on its bar must change nothing (the thumb jumps to the finger today), the first 10 points do not count, and it goes on when the finger leaves with some speed.
+- [ ] **P1** The switch follows the finger: only a tap works today.
+- [ ] **P1** The thumb of both grows, stretches and shrinks, white for now.
+- [x] A setting chooses the design (`liquidGlass`, in `SwiftUIPage`), and the colors of the system follow it, those of the switch, the slider and the stepper included.
+- [ ] **P2** The rest of the old design, for the devices without glass: switch, slider, stepper, segments, buttons, lists (the line between two rows included: thinner and darker), forms and title bar. Each part that is drawn lowers its limits (`oldLimits`, in `Pictures.swift`).
+- [ ] **P2** Compare movements, not only pictures: the same finger on both sides, and the place of the thumb at each frame. The fixed clock of 1.2 comes first.
+- [ ] **P2** Glass: the thumb of the switch and of the slider as a lens, from Android 13. It does not blur: the cheapest glass, and the one to measure first on real phones.
+- [ ] **P2** Glass: the title bar and its buttons, the back button first. Only the blur under the bar is there today.
+- [ ] **P2** Glass: `.buttonStyle(.glass)`, `.glassProminent` and `glassEffect`, with blur, then two pieces of glass that join.
+- [ ] **P2** Glass: what chooses between it and the old design: the version of Android, then how smooth the device really is.
 
 ## 5. Everything around the components
 

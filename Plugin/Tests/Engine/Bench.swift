@@ -11,17 +11,17 @@ import Testing
     private(set) var goesOn = false
     private static var hosts: [SwiftUI.Host] = []
 
-    init<V: View>(_ size: CGSize = CGSize(width: 400, height: 800), safeArea: EdgeInsets = EdgeInsets(), isDark: Bool = false, textScale: CGFloat = 1, @ViewBuilder _ view: () -> V) {
+    init<V: View>(_ size: CGSize = CGSize(width: 400, height: 800), safeArea: EdgeInsets = EdgeInsets(), isDark: Bool = false, textScale: CGFloat = 1, hasLiquidGlass: Bool = true, @ViewBuilder _ view: () -> V) {
         FakeAndroid.install()
-        host = SwiftUI.Host(view(), size: size, safeArea: safeArea, look: SystemLook(isDark: isDark, reducesMotion: false, textScale: textScale)) { _ in }
+        host = SwiftUI.Host(view(), size: size, safeArea: safeArea, look: SystemLook(isDark: isDark, reducesMotion: false, textScale: textScale, hasLiquidGlass: hasLiquidGlass)) { _ in }
         // In an app, the host is never released, and the nodes count on it.
         Self.hosts.append(host)
         frame()
         rest()
     }
 
-    /// The theme chosen in the settings of the device.
-    func setDevice(_ scheme: ColorScheme) { host.follow(SystemLook(isDark: scheme == .dark, reducesMotion: false, textScale: 1)); rest() }
+    /// The theme chosen in the settings of the device, and the design of the page.
+    func setDevice(_ scheme: ColorScheme, hasLiquidGlass: Bool = true) { host.follow(SystemLook(isDark: scheme == .dark, reducesMotion: false, textScale: 1, hasLiquidGlass: hasLiquidGlass)); rest() }
     /// The next frame.
     func frame(after delay: Double = 1.0 / 60) {
         time += delay

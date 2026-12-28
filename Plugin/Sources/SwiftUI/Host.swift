@@ -51,8 +51,9 @@ import CoreGraphics
 
 /// What the device imposes on the whole app.
 public struct SystemLook: Equatable, Sendable {
-    let isDark: Bool, reducesMotion: Bool, textScale: CGFloat
-    public init(isDark: Bool, reducesMotion: Bool, textScale: CGFloat) { (self.isDark, self.reducesMotion, self.textScale) = (isDark, reducesMotion, textScale) }
+    let isDark: Bool, reducesMotion: Bool, textScale: CGFloat, hasLiquidGlass: Bool
+    /// `hasLiquidGlass`: without it, the page follows the design of iOS 18.
+    public init(isDark: Bool, reducesMotion: Bool, textScale: CGFloat, hasLiquidGlass: Bool = true) { (self.isDark, self.reducesMotion, self.textScale, self.hasLiquidGlass) = (isDark, reducesMotion, textScale, hasLiquidGlass) }
 }
 
 /// The app found at launch (`App.main()`).
@@ -109,6 +110,7 @@ public struct SystemLook: Equatable, Sendable {
     private struct RootView {}
     private func apply(_ look: SystemLook, to env: inout EnvironmentValues) {
         env.colorScheme = scheme ?? deviceScheme
+        env.hasLiquidGlass = look.hasLiquidGlass
         env.accessibilityReduceMotion = look.reducesMotion
         env.textScale = look.textScale
         env.dynamicTypeSize = DynamicTypeSize.allCases.last { $0.scale <= look.textScale + 0.01 } ?? .xSmall

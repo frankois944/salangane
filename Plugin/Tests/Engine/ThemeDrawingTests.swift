@@ -110,7 +110,7 @@ import Testing
         let choice = Choice(nil), bench = Bench { Color.red.sheet(isPresented: .constant(true)) { Forced(choice: choice) } }
         #expect(ink(of: "ink", bench) == Color.black.argb)
         choice.scheme = .dark; await bench.settle()
-        #expect(ink(of: "ink", bench) == Color.white.argb && bench.shapes(Color(red: 0.11, green: 0.11, blue: 0.13)).count == 1 && bench.shapes(.red).count == 1)
+        #expect(ink(of: "ink", bench) == Color.white.argb && bench.shapes(.card, in: .dark).count == 1 && bench.shapes(.red).count == 1)
         choice.scheme = nil; await bench.settle()
         #expect(ink(of: "ink", bench) == Color.black.argb)
     }

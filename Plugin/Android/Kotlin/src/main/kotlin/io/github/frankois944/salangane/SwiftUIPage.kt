@@ -22,6 +22,12 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
 
     /** For an app made for large screens: below this size, in points, everything shrinks instead of being squeezed. */
     protected open val minimumSize: SizeF? get() = null
+    /**
+     * The design of the page: Apple's Liquid Glass (iOS 26 and later), or with `false` the one from before it (iOS 18). Read once, when the page is created.
+     *
+     * Only the colors of the system follow it today: the shapes and the sizes stay those of Liquid Glass.
+     */
+    protected open val liquidGlass: Boolean get() = true
     /** The theme imposed by the app (`preferredColorScheme`): 0 for none, 1 light, 2 dark. */
     private var forcedTheme = 0
     /** The clock and the battery. They follow the theme of the page; an app with an always dark background uses `SystemBarStyle.dark`. */
@@ -42,7 +48,7 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
         enableEdgeToEdge(bars, bars)
         Salangane.context = applicationContext
         System.loadLibrary(library)
-        screen = Screen(this, minimumSize)
+        screen = Screen(this, minimumSize, liquidGlass)
         // In the order the user chose. The list in `resources` puts first a language the Android libraries are translated into, not ours.
         val languages = LocaleList.getDefault()
         Bridge.prepare(AndroidSystem(this, screen), library, filesDir.path, cacheDir.path, extractFiles().path, (0 until languages.size()).joinToString(",") { languages[it].toLanguageTag() })

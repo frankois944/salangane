@@ -172,13 +172,13 @@ public func prepare(_ env: Env, _: jobject, _ system: jobject, _ library: jstrin
     }
 }
 
-/// `textScale`: the text size chosen in the system settings.
+/// `textScale`: the text size chosen in the system settings. `isGlass`: the design the page asks for.
 @_cdecl("Java_io_github_frankois944_salangane_Bridge_resize")
-public func resize(_: Env, _: jobject, _ width: jfloat, _ height: jfloat, _ left: jfloat, _ top: jfloat, _ right: jfloat, _ bottom: jfloat, _ isStill: jboolean, _ isDark: jboolean, _ textScale: jfloat) {
+public func resize(_: Env, _: jobject, _ width: jfloat, _ height: jfloat, _ left: jfloat, _ top: jfloat, _ right: jfloat, _ bottom: jfloat, _ isStill: jboolean, _ isDark: jboolean, _ isGlass: jboolean, _ textScale: jfloat) {
     let size = CGSize(width: CGFloat(width), height: CGFloat(height))
     let safe = EdgeInsets(top: CGFloat(top), leading: CGFloat(left), bottom: CGFloat(bottom), trailing: CGFloat(right))
     onMain {
-        let look = SystemLook(isDark: isDark != 0, reducesMotion: isStill != 0, textScale: CGFloat(textScale))
+        let look = SystemLook(isDark: isDark != 0, reducesMotion: isStill != 0, textScale: CGFloat(textScale), hasLiquidGlass: isGlass != 0)
         if let host { host.resize(size, safeArea: safe); host.follow(look) } else {
             guard let root = Launch.root else { fatalError("No app: `App.main()` was not called") }
             Machine.host = SwiftUI.Host(root, size: size, safeArea: safe, look: look) { $0.locale = Catalog.locale }
