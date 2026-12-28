@@ -272,6 +272,12 @@ struct BuildScenarios: Side {
         let both = try deploy(copy, ["--build-only", "--release"] + gradle + [":assembleDebug"], settings), after = try build()
         check("debug and release together", both.status == 0 && isUpToDate("buildSwiftRelease", both) && after.status == 0 && isUpToDate("buildSwift", after) && isUpToDate("importKotlin", after), both.status == 0 ? tasks(after) : both.text)
 
+        // The Swift of Android in another folder, even outside `Sources`, for all that follows. Nothing next to it may be built, nor complained about.
+        try FileManager.default.moveItem(at: copy.appending(path: "Sources/Android"), to: copy.appending(path: "AndroidApp/src/main/swift"))
+        try replace("Package.swift", "exclude: [\"Common/Localizable.xcstrings\"],", "path: \".\", exclude: [\"Sources/Common/Localizable.xcstrings\"], sources: [\"Sources/Common\", \"AndroidApp/src/main/swift\"],")
+        let elsewhere = try build()
+        check("the Swift of Android in another folder", elsewhere.status == 0 && !isUpToDate("buildSwift", elsewhere) && !elsewhere.text.contains("unhandled") && !elsewhere.text.contains("Invalid Source"), elsewhere.text)
+
         // From Xcode, whose values win over Package.swift. What it chose for Apple's platforms goes no further than the command.
         let sdk = try start(URL(filePath: "/usr/bin/xcrun"), ["--sdk", "macosx", "--show-sdk-path"], forXcode: true, errors: false).text.trimmingCharacters(in: .whitespacesAndNewlines)
         func xcode(_ configuration: String, _ arguments: [String], _ others: [String: String] = [:]) throws -> (text: String, status: Int32) {
