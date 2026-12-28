@@ -11,7 +11,8 @@ struct AddOverrides: BuildToolPlugin {
         let files = try FileManager.default.contentsOfDirectory(at: salangane.appending(path: "Plugin/Android/Overrides"), includingPropertiesForKeys: nil)
         let overrides: [Command] = files.filter { $0.pathExtension == "swift" }.map { file in
             let copy = context.pluginWorkDirectoryURL.appending(path: file.lastPathComponent)
-            return .buildCommand(displayName: "Overrides: \(file.lastPathComponent)", executable: URL(filePath: "/bin/cp"), arguments: [file.path, copy.path], inputFiles: [file], outputFiles: [copy])
+            // `-f`: in an app that depends on Salangane by its address, these files are read-only, and so is their copy, which could not be written again.
+            return .buildCommand(displayName: "Overrides: \(file.lastPathComponent)", executable: URL(filePath: "/bin/cp"), arguments: ["-f", file.path, copy.path], inputFiles: [file], outputFiles: [copy])
         }
         // Xcode's own tools: the names are the same on both sides.
         // Swift from swift.org points `DEVELOPER_DIR` at itself, where they are not.

@@ -91,6 +91,16 @@ struct BuildScenarios: Side {
         checks.add("setup by address", setup.status == 0 && setup.text.contains("Everything needed to build is there")) { setup.text }
         let built = try deploy(copy, ["--build-only", "--", "--console=plain", "-Psalangane.cache=\(AndroidApp.cache("address", in: root).path)"], settings)
         checks.add("build by address", built.status == 0 && built.text.contains("App built: ")) { built.text }
+        // A newer Salangane, at the same address. What the build copied from the old one is read-only too, and has to be replaced.
+        let newer = copy.appending(path: "newer"), changed = "Plugin/Android/Overrides/Foundation.swift"
+        try FileManager.default.createDirectory(at: newer.appending(path: changed).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try (String(contentsOf: root.appending(path: changed), encoding: .utf8) + "// Newer\n").write(to: newer.appending(path: changed), atomically: true, encoding: .utf8)
+        try git(["--work-tree", newer.path, "add", "--", newer.appending(path: changed).path])
+        try git(["commit", "--quiet", "--message", "Newer"])
+        let updated = try deploy(copy, [], settings, command: "update")
+        let again = try deploy(copy, ["--build-only", "--", "--console=plain", "-Psalangane.cache=\(AndroidApp.cache("address", in: root).path)"], settings)
+        let received = try? String(contentsOf: copy.appending(path: ".build/checkouts/salangane/\(changed)"), encoding: .utf8)
+        checks.add("a newer Salangane by address", updated.status == 0 && received?.hasSuffix("// Newer\n") == true && again.status == 0 && again.text.contains("App built: ")) { updated.text + again.text }
         let properties = (try? String(contentsOf: copy.appending(path: "AndroidApp/local.properties"), encoding: .utf8)) ?? ""
         checks.add("Salangane in the checkouts", properties.contains("/.build/checkouts/salangane")) { properties }
         checks.add("a project that can be changed", FileManager.default.isWritableFile(atPath: copy.appending(path: "AndroidApp/gradlew").path)) { "" }
@@ -207,8 +217,8 @@ struct BuildScenarios: Side {
         check("the place of the declarations", FileManager.default.fileExists(atPath: modules.appending(path: "KotlinImporter.swiftsourceinfo").path))
 
         // A mistake is shown where it is, in a form Xcode can open.
-        try write("Sources/Common/Added.swift", "func added() -> Int { \"a\" }\n")
-        // Xcode is told not to name the images: the app must not find their names here either.
+        // Xcode is told not to name the images: the app must not find their names here either. In the same file: a debug build stops at the first one that is wrong.
+        try write("Sources/Common/Added.swift", "func added() -> Int { \"a\" }\nimport SwiftUI\nfunc named() -> ImageResource { .flag }\n")
         try replace(Self.xcode, "\"SWIFT_VERSION\"", "\"ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS\": \"NO\",\n    \"SWIFT_VERSION\"")
         let broken = try build()
         check("mistake in Swift", broken.status != 0 && broken.text.contains(copy.appending(path: "Sources/Common/Added.swift").path + ":1:23: error:") && !broken.text.contains("\u{1B}["), broken.text)
