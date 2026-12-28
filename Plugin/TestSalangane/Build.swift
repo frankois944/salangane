@@ -175,6 +175,8 @@ struct BuildScenarios: Side {
         try write("Sources/Common/more.txt", "more")
         let third = try build()
         check("Swift changed", third.status == 0 && !isUpToDate("buildSwift", third) && isUpToDate("importKotlin", third), third.status == 0 ? tasks(third) : third.text)
+        // Unless `Package.swift` is read again, SwiftPM finds a file it was not told to leave out.
+        check("a file added is seen by Package.swift", !third.text.contains("unhandled"), third.text)
         check("a file added", try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk.path]).text.contains("assets/app/more.txt"))
         try write("Sources/Android/Kotlin/Added.kt", """
             package io.github.frankois944.salangane.tests

@@ -4,6 +4,7 @@ import groovy.json.JsonSlurper
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
+import java.security.MessageDigest
 import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -59,6 +60,8 @@ abstract class SwiftTask @Inject constructor(@get:Internal protected val process
 
     private fun start(command: Array<out String>, output: OutputStream?, errors: OutputStream?) = processes.exec {
         commandLine(*command)
+        // SwiftPM notes what it read in `Package.swift` under its text and its variables: with this one, it reads it again when files come or go, and only then.
+        fileNames()?.let { environment("SALANGANE_FILES", it) }
         // SwiftPM reads the second one first: a wrong one, left by the developer, would win.
         environment("ANDROID_NDK_HOME", places.ndk.path)
         environment("ANDROID_NDK_ROOT", places.ndk.path)
@@ -105,6 +108,15 @@ abstract class SwiftTask @Inject constructor(@get:Internal protected val process
         }
     }
 
+    /** All that a `Package.swift` looks at besides its own text: the names of the files of its folder, to leave resources out. */
+    @Transient private var listed: String? = null
+    private fun fileNames(): String? = listed ?: swiftPackage.orNull?.asFile?.let { root ->
+        val names = root.walk().onEnter { it == root || it.name !in setOf(".build", ".git", ".gradle", ".swiftpm") }.map { it.relativeTo(root).path }
+        sha256(names.sorted().joinToString("\n"))
+    }?.also { listed = it }
+
+    private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
     // Functions, not properties: Gradle reads those while preparing the build, too early to download anything.
     /** 64-bit ARM, Android 7 at least. The same options everywhere, or SwiftPM would start all over again. */
     protected fun android() = arrayOf("--swift-sdks-path", places.swiftSDKs.path, "--swift-sdk", "swift-${toolVersion("swiftSDK")}-RELEASE_android", "--triple", "aarch64-unknown-linux-android24",
@@ -118,10 +130,20 @@ abstract class SwiftTask @Inject constructor(@get:Internal protected val process
     @Transient private var binaries: Map<String, File>? = null
     private fun binary(name: String): File {
         val found = binaries ?: run {
-            run(places.swift.path, "package", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "resolve")
-            // Their folder depends on the name of Salangane's own: SwiftPM writes it here.
-            val state = (JsonSlurper().parse(scratch.resolve("workspace-state.json")) as Map<*, *>)["object"] as Map<*, *>
-            (state["artifacts"] as List<*>).associate { artifact -> (artifact as Map<*, *>).let { it["targetName"] as String to File(it["path"] as String) } }
+            // Where they are is written here, by the last app built with this cache, which may use another Salangane. SwiftPM takes a moment to resolve:
+            // it is asked only when the files noted are not the ones Salangane's `Package.swift` asks for.
+            val asked = SalanganeSettings.root.resolve("Package.swift").readText()
+            fun noted(): List<Pair<Map<*, *>, File>> {
+                val state = scratch.resolve("workspace-state.json").takeIf { it.isFile } ?: return emptyList()
+                val artifacts = ((JsonSlurper().parse(state) as Map<*, *>)["object"] as Map<*, *>)["artifacts"] as List<*>
+                return artifacts.map { artifact -> (artifact as Map<*, *>).let { it to File(it["path"] as String) } }
+            }
+            fun isAskedFor(artifact: Map<*, *>) = (artifact["source"] as Map<*, *>)["checksum"].let { it != null && "$it" in asked }
+            val current = noted().takeIf { found -> found.isNotEmpty() && found.all { (artifact, file) -> isAskedFor(artifact) && file.exists() } } ?: run {
+                run(places.swift.path, "package", "--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "resolve")
+                noted()
+            }
+            current.associate { (artifact, file) -> artifact["targetName"] as String to file }
         }
         binaries = found
         return found[name] ?: throw GradleException("SwiftPM did not download $name")
@@ -134,10 +156,12 @@ abstract class SwiftTask @Inject constructor(@get:Internal protected val process
     /** Builds, and returns the folder where SwiftPM put the result. */
     protected fun build(vararg others: String): File {
         val options = arrayOf("--package-path", swiftPackage.get().asFile.path, "--scratch-path", scratch.path, "-c", configuration.get(), *others)
-        // Read again every time: `Package.swift` looks at the files that are there, and SwiftPM only sees its text. It would miss a resource that was just added.
-        swiftBuild("--manifest-cache", "none", *options)
+        swiftBuild(*options)
+        // Asked once for each set of options: to answer, SwiftPM loads the whole package again.
+        val noted = scratch.resolve("salangane-products-${sha256(options.joinToString("\n"))}")
+        noted.takeIf { it.isFile }?.let { File(it.readText()) }?.takeIf { it.isDirectory }?.let { return it }
         val folder = ByteArrayOutputStream()
         swiftBuild(*options, "--show-bin-path", output = folder)
-        return File(folder.toString().trim())
+        return File(folder.toString().trim()).also { noted.writeText(it.path) }
     }
 }
