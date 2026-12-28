@@ -43,6 +43,8 @@ struct Home: View {
                     Button("Open a sheet") { showsSheet = true }
                 }
                 Section("Specific to each platform") {
+                    // Not the same view on Apple's side and on Android: see `PlatformBadge.swift` in both folders.
+                    PlatformBadge(name: platform.system)
                     HStack { Text("System"); Spacer(); Text(verbatim: platform.system).foregroundStyle(.secondary) }
                     HStack { Text("Model"); Spacer(); Text(verbatim: platform.model).foregroundStyle(.secondary) }
                     if let battery {
