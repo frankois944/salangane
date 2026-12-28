@@ -152,6 +152,12 @@ struct BuildScenarios: Side {
         let fourth = try build()
         check("Kotlin changed", try fourth.status == 0 && !isUpToDate("importKotlin", fourth) && exists("Added.swift") && exists("Child.swift"), fourth.text)
         try checkResources(fourth, check)
+        // What the editor of Xcode reads: its own compiler has to accept these modules, and to know where each declaration is.
+        let modules = copy.appending(path: ".build/xcode")
+        try write(".build/editor.swift", "import AndroidSDK\nimport JavaUtil\nimport KotlinImporter\nimport SalanganeKotlin\nfunc added() -> Int32 { Added().value() }\nfunc map() -> HashMap<JavaString, JavaString> { HashMap() }\nfunc adapter(_ some: BluetoothAdapter) -> Bool { some.isEnabled() }\nlet heard: Shapes.Listener = callback { _ in }\n")
+        let read = try start(URL(filePath: "/usr/bin/xcrun"), ["--sdk", "macosx", "swiftc", "-typecheck", "-target", "arm64-apple-macos15", "-I", modules.path, "-load-plugin-executable", "\(modules.appending(path: "SwiftJavaMacros").path)#SwiftJavaMacros", copy.appending(path: ".build/editor.swift").path], forXcode: true)
+        check("modules for the editor of Xcode", read.status == 0 && !fourth.text.contains("Xcode will not complete"), read.text + fourth.text)
+        check("the place of the declarations", FileManager.default.fileExists(atPath: modules.appending(path: "KotlinImporter.swiftsourceinfo").path))
 
         // A mistake is shown where it is, in a form Xcode can open.
         try write("Sources/Common/Added.swift", "func added() -> Int { \"a\" }\n")
@@ -167,6 +173,11 @@ struct BuildScenarios: Side {
         check("mistake in Kotlin", wrong.status != 0 && wrong.text.contains("Added.kt:2:29"), wrong.text)
         try FileManager.default.removeItem(at: copy.appending(path: "Sources/Android/AddedInKotlin.swift"))
         try FileManager.default.removeItem(at: copy.appending(path: "Sources/Android/Kotlin/Added.kt"))
+        // Its Kotlin in the Android project, where it goes when `Package.swift` says nothing: imported once, and with the manifest next to it.
+        try replace("Package.swift", "permissions: [\"INTERNET\"],\n                // Among the Swift: `AndroidApp` is created again by every test.\n                kotlin: \"Sources/Android/Kotlin\"", "permissions: [\"INTERNET\"]")
+        let forgotten = try build()
+        check("Kotlin left where it was", forgotten.status != 0 && forgotten.text.contains("AndroidApp/src/main/kotlin/bridge") && !forgotten.text.contains("> Task"), forgotten.text)
+        try FileManager.default.moveItem(at: copy.appending(path: "Sources/Android/Kotlin"), to: copy.appending(path: "AndroidApp/src/main/kotlin/bridge"))
         // A library, by its name only. This one is small, and its `Task` is what Google's others answer with.
         try replace("Package.swift", ".kotlin(\"KotlinImporter\"),", ".kotlin(\"KotlinImporter\"), .kotlin(\"Waiting\", \"com.google.android.gms:play-services-tasks:18.4.1\"),")
         try replace("Package.swift", "\"KotlinImporter\", \"AndroidSDK\", .product(", "\"KotlinImporter\", \"AndroidSDK\", \"Waiting\", .product(")
@@ -176,6 +187,7 @@ struct BuildScenarios: Side {
         try write(Self.xcode, "{ " + readable)
         let library = try build(), imported = copy.appending(path: ".build/Generated/Waiting")
         check("a library", library.status == 0 && FileManager.default.fileExists(atPath: imported.appending(path: "AwaitResult.swift").path), library.text)
+        check("Kotlin in the Android project", try exists("Shapes.swift") && !exists("Added.swift"), library.text)
         check("an Xcode project that cannot be read", library.text.contains(copy.appending(path: Self.xcode).path + ":1: warning: this project cannot be read"), library.text)
         try write(Self.xcode, readable)
         // Only what was named comes from Android: neither the packages inside, nor the classes next to the one asked for.
@@ -206,24 +218,39 @@ struct BuildScenarios: Side {
         let script = try String(contentsOf: copy.appending(path: "AndroidApp/build.gradle.kts"), encoding: .utf8)
         let changed = try deploy(copy, ["--build-only"] + gradle + [":signingReport"], settings), mine = try describe()
         check("a project changed by its developer", try changed.status == 0 && String(contentsOf: copy.appending(path: "AndroidApp/build.gradle.kts"), encoding: .utf8) == script, changed.text)
+        check("modules for Xcode that did not change", isUpToDate("prepareXcode", changed), changed.text)
         check("the project wins", mine.contains("package: name='\(AndroidApp.id).mine' versionCode='34' versionName='9.9'") && mine.contains("application-isGame"), mine)
         // aapt2 writes "\" twice when it shows it.
         check("a name that needs care", mine.contains("application-label:'@a\\\\b'"), mine)
         check("permissions", mine.contains("name='android.permission.INTERNET'") && mine.contains("name='com.other.PERMISSION'"), mine)
         check("the key of the store", changed.text.contains("Store: \(copy.appending(path: "AndroidApp/mine.jks").path)") && changed.text.contains("Alias: me"), changed.text)
         let kept = try project()
-        check("nothing built in the project", kept == created.union(["keystore.properties"]), "\(kept.sorted())")
+        let bridge = ["", "/AndroidManifest.xml", "/AppTests.kt", "/Shapes.kt"].map { "src/main/kotlin/bridge" + $0 }
+        check("nothing built in the project", kept == created.union(["keystore.properties"] + bridge), "\(kept.sorted())")
+        // What only the editor of Xcode needs never stops a build, and is tried again as long as it fails.
+        try write(".build/Generated/AndroidSDK/Broken.swift", "let broken: Int = nothing\n")
+        for time in ["once", "again"] {
+            let broken = try start(root.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", copy.appending(path: "AndroidApp").path, "--project-cache-dir", copy.appending(path: ".build/gradle/cache").path] + gradle.dropFirst() + ["prepareXcode", "-x", "importKotlin"], settings.environment)
+            check("modules for Xcode that do not build, \(time)", broken.status == 0 && broken.text.contains("warning: Xcode will not complete the Swift of the Android folder: AndroidSDK") && broken.text.contains("Broken.swift:1:19: error:"), broken.text)
+        }
+        try FileManager.default.removeItem(at: copy.appending(path: ".build/Generated/AndroidSDK/Broken.swift"))
         // Opened on another machine, before the command was ever run there.
         try FileManager.default.removeItem(at: copy.appending(path: "AndroidApp/local.properties"))
         let unknown = try start(root.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", copy.appending(path: "AndroidApp").path, "--project-cache-dir", copy.appending(path: ".build/gradle/cache").path, "help"], settings.environment)
         check("opened before android", unknown.status != 0 && unknown.text.contains("android --build-only"), unknown.text)
-        // Deleted, it comes back as it was at first.
+        // Deleted, it comes back as it was at first, around the Kotlin that is already there.
+        let ours = copy.appending(path: "AndroidApp/src/main/kotlin/bridge"), aside = copy.appending(path: ".build/bridge")
+        try FileManager.default.moveItem(at: ours, to: aside)
         try FileManager.default.removeItem(at: copy.appending(path: "AndroidApp"))
+        try FileManager.default.createDirectory(at: ours.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: aside, to: ours)
 
         // A new version of Salangane brings new extensions.
         let current = try String(contentsOf: manifest, encoding: .utf8)
         try replace("Package.swift", "// salangane:end", "extension String { static let extra = \"TestApp\" }\n// salangane:end")
         let updated = try deploy(copy, ["--device", "nobody"], settings)
+        let again = try project()
+        check("a project around its Kotlin", again == created.union(bridge), "\(again.sorted())")
         check("extensions put back", try updated.text.contains("its content was replaced") && String(contentsOf: manifest, encoding: .utf8) == current, updated.text)
         try replace("Package.swift", "// salangane:end", "extension String { static let extra = \"TestApp\" }\n// salangane:end")
         try replace("Package.swift", "name: \"SalanganeTestApp\"", "name: .extra")

@@ -1,4 +1,4 @@
-package io.github.frankois944.salangane.example
+package bridge
 
 import android.content.BroadcastReceiver
 import android.content.Context

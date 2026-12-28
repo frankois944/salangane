@@ -9,7 +9,7 @@ import org.gradle.api.provider.ProviderFactory
 class KotlinModule(val name: String, val libraries: List<String>, val dependencies: List<String>)
 
 /** The `androidSettings` of `Package.swift`. */
-class AndroidSettings(val id: String, val name: String, val version: String, val build: Int, val permissions: List<String>)
+class AndroidSettings(val id: String, val name: String, val version: String, val build: Int, val permissions: List<String>, /** The folder of its Kotlin, from the one of `Package.swift`. */ val kotlin: String)
 
 /** What `Package.swift` says about the app. SwiftPM reads it for us: nothing has to be repeated in Gradle. */
 class SwiftPackage(val library: String, /** The app's folder, and those of its folders that go to Android. */ val folder: String, val sources: List<String>, /** Where the Swift of its other modules is. */ val modules: List<String>, val kotlinModules: List<KotlinModule>, val settings: AndroidSettings) {
@@ -31,8 +31,11 @@ class SwiftPackage(val library: String, /** The app's folder, and those of its f
             val modules = content.list("targets").map { it as Map<*, *> }.filter { target -> target["name"] != app["name"] && kotlinModules.none { it.name == target["name"] } }
             fun values(key: String) = content.list("targets").flatMap { it.defines("ANDROID_$key") }
             val id = values("ID").firstOrNull() ?: throw GradleException("$folder/Package.swift does not describe the Android app: androidSettings is missing")
-            val settings = AndroidSettings(id, values("NAME").firstOrNull() ?: name, values("VERSION").firstOrNull() ?: "1.0", values("BUILD").firstOrNull()?.toInt() ?: 1, values("PERMISSION"))
-            return SwiftPackage(name, app["path"] as? String ?: "Sources/$name", (app["sources"] as? List<*>).orEmpty().map { it as String }, modules.map { it["path"] as? String ?: "Sources/${it["name"]}" }, kotlinModules, settings)
+            val sources = app["path"] as? String ?: "Sources/$name"
+            // An older `Package.swift`, which `android` has not updated yet, does not say it: this is where the Kotlin was.
+            val kotlin = values("KOTLIN").firstOrNull() ?: "$sources/Android/Kotlin"
+            val settings = AndroidSettings(id, values("NAME").firstOrNull() ?: name, values("VERSION").firstOrNull() ?: "1.0", values("BUILD").firstOrNull()?.toInt() ?: 1, values("PERMISSION"), kotlin)
+            return SwiftPackage(name, sources, (app["sources"] as? List<*>).orEmpty().map { it as String }, modules.map { it["path"] as? String ?: "Sources/${it["name"]}" }, kotlinModules, settings)
         }
 
         /** The free text `Package.swift` lets through, in C settings: "KEY=value". */

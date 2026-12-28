@@ -11,12 +11,14 @@
     ],
   },
   "files": [
-    { "kind": "folder", "path": "Sources", "target-membership": [ "Example", "ExampleWatch" ] },
+    { "kind": "folder", "path": "Sources", "target-membership": [ "AndroidCode", "Example", "ExampleWatch" ] },
+    { "kind": "folder", "path": "AndroidApp/src/main/kotlin/bridge" },
     {
       "kind": "group",
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Example.app", "id": "E447B8855E6AEFD843886217", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/libAndroidCode.a", "id": "5C1E0A7B93D24F6688AB1201", "type": "archive.ar", "index": false },
         { "path": "<PRODUCTS>/ExampleWatch.app", "id": "6E41695A032925D135AAEC78", "type": "wrapper.application", "index": false },
       ],
     },
@@ -69,6 +71,25 @@
         "TARGETED_DEVICE_FAMILY": "4",
       },
     }, {
+      "name": "AndroidCode",
+      "id": "5C1E0A7B93D24F6688AB1202",
+      "product": "Products/libAndroidCode.a",
+      "product-type": "library.static",
+      "build-phases": [
+        "compile-sources",
+        "resources",
+      ],
+      "build-settings": {
+        "ARCHS": "arm64",
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]": "$(FOLDER_APPLE)",
+        "MACOSX_DEPLOYMENT_TARGET": "15.0",
+        "OTHER_SWIFT_FLAGS": "-load-plugin-executable $(SRCROOT)/.build/xcode/SwiftJavaMacros#SwiftJavaMacros",
+        "PRODUCT_MODULE_NAME": "Example",
+        "SDKROOT": "macosx",
+        "SKIP_INSTALL": "YES",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/.build/xcode",
+      },
+    }, {
       "name": "Android",
       "id": "8AFBBA0FFA0A44293E956682",
       "kind": "external-build-system",
@@ -87,7 +108,6 @@
       "build-tool-path": "/usr/bin/xcrun",
       "build-tool-arguments": "swift package --disable-sandbox android --emulator",
       "build-tool-working-directory": ".",
-      "pass-build-settings-in-environment": true,
     },
   ],
   "build-settings": {
@@ -136,7 +156,6 @@
       "$(FOLDER_WATCHOS)",
       "$(FOLDER_VISIONOS)",
       "$(FOLDER_ANDROID)",
-      "$(FOLDER_KOTLIN)",
     ],
     "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": [
       "$(FOLDER_MACOS)",
@@ -145,7 +164,6 @@
       "$(FOLDER_VISIONOS)",
       "$(FOLDER_IOS_SIMULATOR)",
       "$(FOLDER_ANDROID)",
-      "$(FOLDER_KOTLIN)",
     ],
     "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]": [
       "$(FOLDER_MACOS)",
@@ -154,7 +172,6 @@
       "$(FOLDER_VISIONOS)",
       "$(FOLDER_IOS_DEVICE)",
       "$(FOLDER_ANDROID)",
-      "$(FOLDER_KOTLIN)",
     ],
     "EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]": [
       "$(FOLDER_IOS)",
@@ -162,7 +179,6 @@
       "$(FOLDER_WATCHOS)",
       "$(FOLDER_VISIONOS)",
       "$(FOLDER_ANDROID)",
-      "$(FOLDER_KOTLIN)",
     ],
     "EXCLUDED_SOURCE_FILE_NAMES[sdk=watch*]": [
       "$(FOLDER_IOS)",
@@ -170,7 +186,6 @@
       "$(FOLDER_TVOS)",
       "$(FOLDER_VISIONOS)",
       "$(FOLDER_ANDROID)",
-      "$(FOLDER_KOTLIN)",
     ],
     "EXCLUDED_SOURCE_FILE_NAMES[sdk=xr*]": [
       "$(FOLDER_IOS)",
@@ -178,13 +193,12 @@
       "$(FOLDER_TVOS)",
       "$(FOLDER_WATCHOS)",
       "$(FOLDER_ANDROID)",
-      "$(FOLDER_KOTLIN)",
     ],
     "FOLDER_ANDROID": "*/Sources/Android/* */Sources/Android/*/* */Sources/Android/*/*/* */Sources/Android/*/*/*/* */Sources/Android/*/*/*/*/*",
+    "FOLDER_APPLE": "*/Sources/Apple/* */Sources/Apple/*/* */Sources/Apple/*/*/* */Sources/Apple/*/*/*/* */Sources/Apple/*/*/*/*/*",
     "FOLDER_IOS": "*/Sources/Apple/iOS/* */Sources/Apple/iOS/*/* */Sources/Apple/iOS/*/*/* */Sources/Apple/iOS/*/*/*/* */Sources/Apple/iOS/*/*/*/*/*",
     "FOLDER_IOS_DEVICE": "*/Sources/Apple/iOS/iOSDevice/* */Sources/Apple/iOS/iOSDevice/*/* */Sources/Apple/iOS/iOSDevice/*/*/* */Sources/Apple/iOS/iOSDevice/*/*/*/* */Sources/Apple/iOS/iOSDevice/*/*/*/*/*",
     "FOLDER_IOS_SIMULATOR": "*/Sources/Apple/iOS/iOSSimulator/* */Sources/Apple/iOS/iOSSimulator/*/* */Sources/Apple/iOS/iOSSimulator/*/*/* */Sources/Apple/iOS/iOSSimulator/*/*/*/* */Sources/Apple/iOS/iOSSimulator/*/*/*/*/*",
-    "FOLDER_KOTLIN": "*/Sources/Android/Kotlin/* */Sources/Android/Kotlin/*/* */Sources/Android/Kotlin/*/*/* */Sources/Android/Kotlin/*/*/*/* */Sources/Android/Kotlin/*/*/*/*/*",
     "FOLDER_MACOS": "*/Sources/Apple/macOS/* */Sources/Apple/macOS/*/* */Sources/Apple/macOS/*/*/* */Sources/Apple/macOS/*/*/*/* */Sources/Apple/macOS/*/*/*/*/*",
     "FOLDER_TVOS": "*/Sources/Apple/tvOS/* */Sources/Apple/tvOS/*/* */Sources/Apple/tvOS/*/*/* */Sources/Apple/tvOS/*/*/*/* */Sources/Apple/tvOS/*/*/*/*/*",
     "FOLDER_VISIONOS": "*/Sources/Apple/visionOS/* */Sources/Apple/visionOS/*/* */Sources/Apple/visionOS/*/*/* */Sources/Apple/visionOS/*/*/*/* */Sources/Apple/visionOS/*/*/*/*/*",

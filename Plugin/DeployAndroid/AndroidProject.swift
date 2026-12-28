@@ -23,17 +23,30 @@ struct AndroidProject {
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(description.utf8))
         guard let product = manifest.products.first(where: { $0.type.library == ["dynamic"] }) else { throw Failure("Package.swift has no library of type .dynamic: it is the one Android opens") }
         let library = product.name, app = manifest.targets.first { product.targets.contains($0.name) }
-        let ids = manifest.targets.flatMap(\.settings).compactMap(\.kind.define?._0).filter { $0.hasPrefix("ANDROID_ID=") }
-        guard let id = ids.first?.dropFirst("ANDROID_ID=".count) else { throw Failure("Package.swift does not describe the Android app: add to the \"\(library)\" target\n\n    androidSettings: .init(id: \"com.example.app\", name: \"My app\", version: \"1.0\", build: 1)") }
+        let defines = manifest.targets.flatMap(\.settings).compactMap(\.kind.define?._0)
+        func value(_ key: String) -> String? { defines.first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } }
+        guard let id = value("ANDROID_ID") else { throw Failure("Package.swift does not describe the Android app: add to the \"\(library)\" target\n\n    androidSettings: .init(id: \"com.example.app\", name: \"My app\", version: \"1.0\", build: 1)") }
         // Android rejects the others, with an error that does not say where it comes from.
-        guard Self.isIdentifier(String(id)) else { throw Failure("\"\(id)\" is not an Android identifier: letters, digits and at least one dot, like com.example.app") }
-        (self.package, self.salangane, self.library, self.id) = (package, salangane, library, String(id))
+        guard Self.isIdentifier(id) else { throw Failure("\"\(id)\" is not an Android identifier: letters, digits and at least one dot, like com.example.app") }
+        (self.package, self.salangane, self.library, self.id) = (package, salangane, library, id)
         let sources = package.appending(path: app?.path ?? "Sources/\(library)")
-        kotlin = sources.appending(path: "Android/Kotlin")
-        // The former place of the Kotlin: without this message, it would be silently ignored.
-        if FileManager.default.fileExists(atPath: sources.appending(path: "Kotlin").path), !FileManager.default.fileExists(atPath: kotlin.path) {
-            throw Failure("The Kotlin of the app now goes in the Android folder: move \(sources.path)/Kotlin to \(sources.path)/Android")
+        let chosen = value("ANDROID_KOTLIN") ?? Self.usualKotlin
+        kotlin = package.appending(path: chosen).standardizedFileURL
+        // A mistake in the name, or a former place of the Kotlin: without these messages, it would be silently ignored.
+        if chosen != Self.usualKotlin, !FileManager.default.fileExists(atPath: kotlin.path) {
+            throw Failure("\(kotlin.path) does not exist: it is the folder of the Kotlin in Package.swift (kotlin:, in androidSettings)")
         }
+        for former in ["Kotlin", "Android/Kotlin"].map({ sources.appending(path: $0).standardizedFileURL }) where former.path != kotlin.path && Self.holdsKotlin(former) {
+            throw Failure("The Kotlin of the app now goes in the Android project: move what is in \(former.path) to \(kotlin.path), or give its folder to androidSettings in Package.swift, with kotlin:")
+        }
+    }
+
+    /// The same as in `Extensions.swift`. Gradle builds it by itself, as it is in the project.
+    private static let usualKotlin = "AndroidApp/src/main/kotlin/bridge"
+
+    private static func holdsKotlin(_ folder: URL) -> Bool {
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        return files.contains { ["kt", "java"].contains($0.pathExtension) }
     }
 
     static func isIdentifier(_ text: String) -> Bool { text.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) != nil }

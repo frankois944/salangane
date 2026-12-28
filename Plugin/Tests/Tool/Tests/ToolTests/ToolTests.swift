@@ -41,13 +41,29 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
         for id in ["a.b", "com.example.my_app2"] { #expect(message { _ = try trial.project(["ANDROID_ID=\(id)"]) } == "", "\(id)") }
     }
 
-    @Test func theFormerFolderOfTheKotlinIsRefused() throws {
+    /// Its Kotlin would be silently ignored.
+    @Test(arguments: ["Kotlin", "Android/Kotlin"]) func aFormerFolderOfTheKotlinIsRefused(_ former: String) throws {
         let trial = try Trial()
-        try trial.put("Sources/App/Kotlin/A.kt")
-        // The folder of the library is the one read when the target has no path.
-        #expect(message { _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]) }.contains("move \(trial.folder.appending(path: "Sources/App").path)/Kotlin"))
-        try trial.put("Sources/App/Android/Kotlin/A.kt")
+        // Without any Kotlin, it is only a name.
+        try trial.put("Sources/App/\(former)/notes.txt")
         #expect(message { _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]) } == "")
+        try trial.put("Sources/App/\(former)/deep/A.kt")
+        let said = message { _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]) }
+        #expect(said.contains("/Sources/App/\(former) to ") && said.contains("/AndroidApp/src/main/kotlin/bridge") && said.contains("kotlin:"), "\(said)")
+        // Even when there is some in the new one: the rest is still forgotten.
+        try trial.put("AndroidApp/src/main/kotlin/bridge/B.kt")
+        #expect(message { _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]) } != "")
+        // The app can choose to keep it there.
+        #expect(message { _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b", "ANDROID_KOTLIN=Sources/App/\(former)"]) } == "")
+    }
+
+    @Test func aFolderOfTheKotlinThatDoesNotExistIsRefused() throws {
+        let trial = try Trial(), chosen = ["ANDROID_ID=a.b", "ANDROID_KOTLIN=Shared/Code"]
+        #expect(message { _ = try trial.project(chosen) }.contains("/Shared/Code does not exist"))
+        try trial.put("Shared/Code/A.kt")
+        #expect(message { _ = try trial.project(chosen) } == "")
+        // The usual one can be missing: an app does not have to write Kotlin.
+        #expect(message { _ = try trial.project(["ANDROID_ID=a.b", "ANDROID_KOTLIN=AndroidApp/src/main/kotlin/bridge"]) } == "")
     }
 
     @Test func createsTheProjectOnce() throws {
@@ -72,10 +88,10 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
     }
 
     /// Two pages with the same name would not build.
-    @Test(arguments: ["pages/MainActivity.kt", "MainActivity.java"]) func theAppsOwnPage(_ path: String) throws {
+    @Test(arguments: ["pages/MainActivity.kt", "MainActivity.java"], ["AndroidApp/src/main/kotlin/bridge", "Sources/App/Android/Kotlin"]) func theAppsOwnPage(_ path: String, _ folder: String) throws {
         let trial = try Trial()
-        try trial.put("Sources/App/Android/Kotlin/\(path)")
-        _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b"]).prepare()
+        try trial.put("\(folder)/\(path)")
+        _ = try trial.project(path: "Sources/App", ["ANDROID_ID=a.b", "ANDROID_KOTLIN=\(folder)"]).prepare()
         #expect(!trial.exists("src/main/kotlin/MainActivity.kt") && trial.exists("src/main/AndroidManifest.xml"))
     }
 

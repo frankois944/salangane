@@ -63,10 +63,12 @@ class SalanganeApp : Plugin<Project> {
             buildTypes.getByName("release").isCrunchPngs = false
         }
         // What the developer writes for Android only: Kotlin, images, a manifest. All of it is optional.
-        val extras = screens.dir("${swift.folder}/Android/Kotlin")
+        val extras = screens.dir(swift.settings.kotlin)
+        // Gradle already builds what is in the project: the same file given twice would be a class written twice.
+        val isInProject = listOf("kotlin", "java").any { extras.asFile.canonicalFile.startsWith(layout.projectDirectory.dir("src/main/$it").asFile.canonicalFile) }
         extensions.configure<ApplicationExtension> {
             sourceSets.getByName("main") {
-                kotlin.directories += extras.asFile.path
+                if (!isInProject) kotlin.directories += extras.asFile.path
                 if (extras.dir("res").asFile.exists()) res.directories += extras.dir("res").asFile.path
             }
         }
@@ -78,12 +80,13 @@ class SalanganeApp : Plugin<Project> {
 
         // The Xcode project decides, as for Apple's platforms: what it leaves out everywhere does not come here either.
         val xcode = XcodeProject.read(screens, providers)
-        val resources = screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*", "Android/Kotlin/**"); exclude { !xcode.takes(it.file) } }
+        val resources = screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*"); exclude { it.file.startsWith(extras.asFile) || !xcode.takes(it.file) } }
         val copyResources = tasks.register<CopyResources>("copyResources") { files.from(resources.matching { exclude("**/*.xcassets/**") }); xcode.unread?.let(unreadProject::set) }
         val convertImages = tasks.register<ConvertImages>("convertImages") { files.from(resources.matching { include("**/*.xcassets/**") }) }
         // Two tasks for each version of the app. The debug one has the short names: it is the one built every day.
         val androidJar = android.sdkComponents.bootClasspath
-        val earlier = mutableListOf<TaskProvider<BuildSwift>>()
+        val earlier = mutableListOf<TaskProvider<out SwiftTask>>()
+        val hasXcode = screens.asFile.listFiles().orEmpty().any { it.extension == "xcodeproj" }
         android.onVariants { variant ->
             val suffix = if (variant.name == "debug") "" else variant.name.replaceFirstChar { it.uppercase() }
             // The debug app has a fast Swift too, unless Xcode has to follow it.
@@ -118,6 +121,22 @@ class SalanganeApp : Plugin<Project> {
                 )
             }
             earlier += buildSwift
+            if (hasXcode && swift.kotlinModules.isNotEmpty()) {
+                val prepareXcode = tasks.register<PrepareXcode>("prepareXcode$suffix") {
+                    mustRunAfter(before)
+                    swiftPackage.set(screens)
+                    configuration.set(chosen)
+                    coverage.set(measures)
+                    modules.set(swift.kotlinModules.sortedBy { it.libraries != listOf("app") }.map { it.name })
+                    sources.set(screens.dir(".build/Generated"))
+                    generated.from(importKotlin.map { it.output })
+                    salanganeKotlin.set(SalanganeSettings.root.resolve("Plugin/Sources/SalanganeKotlin"))
+                    salangane.from(salanganeKotlin, SalanganeSettings.root.resolve("Package.swift"))
+                    output.set(screens.dir(".build/xcode"))
+                }
+                importKotlin.configure { finalizedBy(prepareXcode) }
+                earlier += prepareXcode
+            }
 
             val writeCallbacks = tasks.register<WriteCallbacks>("writeCallbacks$suffix") {
                 names.set(swift.kotlinModules.flatMap { it.libraries }.filter { it != "app" && !ImportKotlin.isLibrary(it) })

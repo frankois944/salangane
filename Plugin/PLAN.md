@@ -420,10 +420,7 @@ In this order:
 
 - [ ] **P1** A list of what is supported, generated from the code and compared with Apple's SwiftUI.
 - [ ] **P1** A clear message when a function is missing, instead of the compiler's long error.
-- [ ] **P1** In Xcode, follow the imports of the `Android` folder: a click on `import JavaUtil` (then `Firestore`, `KotlinImporter`, `SalanganeKotlin`) opens the module, and a click on one of its types or functions opens what is behind it. SourceKit does not seem to work there.
-  - [ ] Check what works today, import by import: jump to definition, completion, quick help.
-  - [ ] Debug SourceKit: read its log, and the arguments it gets for a file of this folder. First lead: every Apple SDK excludes the folder (`EXCLUDED_SOURCE_FILE_NAMES`), and the `Android` target only calls `swift package`, so Xcode may have no build settings for these files. Second lead: `JavaUtil` comes already built (`binaryTarget`), written by the Swift of swift.org, whose modules Xcode's own tools may refuse.
-  - [ ] Fix it, or write here what prevents it. Done when a click leads to the Swift declaration for each of these imports, without changing how the Apple platforms build.
+- [x] **P1** In Xcode, follow the imports of the `Android` folder (`JavaUtil`, `Firestore`, `KotlinImporter`, `SalanganeKotlin`): completion, quick help, and jumps to the Swift behind a type or a function. How it works is in `CLAUDE.md`, "The Android folder in the editor of Xcode".
 - [ ] **P2** A shorter time between a change and the result on the device.
 - [ ] **P2** Swift crashes that can be read (symbols kept aside).
 - [ ] **P1** An Android app project that belongs to the app, next to its Swift (`Example/AndroidApp`), and is the base of the Android build. Done in debug; how it works is in `CLAUDE.md`, "The Android project".
@@ -431,7 +428,7 @@ In this order:
   - [x] Untouched, it builds: the logic stays in `Plugin/Android/Gradle/`, which the project only applies.
   - [x] `android` creates it from a template when it is missing, and never rewrites it afterwards.
   - [x] Decided: the Gradle plugin reads the values of `Package.swift` on every build and gives them as default values; the project wins. `AndroidProject.swift` checks the settings and creates the project.
-  - [x] Decided: the app's Kotlin stays in `Sources/Android/Kotlin`.
+  - [x] Decided: the app's Kotlin goes in the Android project, in `AndroidApp/src/main/kotlin/bridge`, unless `kotlin:` names another folder.
   - [x] What Gradle produces while building goes in `.build`, and existing apps build without a change.
   - [x] Keys and passwords stay outside the repository.
   - [x] Build it in release, signed.
@@ -477,7 +474,7 @@ In this order:
   - [ ] The compared pictures only fit the emulator they were taken on: left out, or with references of their own.
   - [ ] The coverage is sent to SonarQube Cloud, with `SONAR_TOKEN` in the secrets of the repository.
 - [ ] **P1** Explicit settings for the Android build, and the build settings of Xcode followed.
-  - [ ] New parameters of `androidSettings:`, relative to `path`, added without renaming anything: `kotlin:` (default `Android/Kotlin`), `resources:` (`<kotlin>/res`), `manifest:` (`<kotlin>/AndroidManifest.xml`). `path:` (`Sources`) and `sources:` (`Common`, `Android`) already exist. They replace the paths written in `Extensions.swift`, `AndroidProject.swift`, `SalanganeApp.kt` and `CopyResources`. The Xcode project stays next to `Package.swift`, and what is generated stays in `.build`.
+  - [ ] New parameters of `androidSettings:`, relative to `path`, added without renaming anything: `kotlin:` (done: from the folder of `Package.swift`, `AndroidApp/src/main/kotlin/bridge` by default), `resources:` (`<kotlin>/res`), `manifest:` (`<kotlin>/AndroidManifest.xml`). `path:` (`Sources`) and `sources:` (`Common`, `Android`) already exist. They replace the paths written in `Extensions.swift`, `AndroidProject.swift`, `SalanganeApp.kt` and `CopyResources`. The Xcode project stays next to `Package.swift`, and what is generated stays in `.build`.
   - [x] Turn on `pass-build-settings-in-environment` on the `Android` target. `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `INFOPLIST_KEY_CFBundleDisplayName` give the version, the build number and the name. The identifier stays the one of `Package.swift`, unless `PRODUCT_BUNDLE_IDENTIFIER` is set on the `Android` target.
   - [x] Decided: from Xcode, its values win over `Package.swift`, as the Xcode project is already the reference; from the terminal, `Package.swift` applies. The two ways of building can then give different versions.
   - [x] Clean the environment before starting SwiftPM, Gradle and `adb`: Xcode also passes `SDKROOT`, `TOOLCHAINS` and `DEVELOPER_DIR`, which mislead the build. Tried: `swift package` receives them before the plugin can clean, and works, even on a new app.

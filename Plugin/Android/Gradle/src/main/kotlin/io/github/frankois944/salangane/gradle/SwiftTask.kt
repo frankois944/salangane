@@ -24,7 +24,7 @@ internal const val SETUP_HINT = ". What this Mac needs: swift package --disable-
 internal fun toolVersion(name: String) = ((JsonSlurper().parseText(SalanganeSettings.root.resolve("Plugin/dependencies.json").readText()) as Map<*, *>)[name] as Map<*, *>)["version"] as String
 
 /** Calls SwiftPM: the one from swift.org, as Xcode's does not target Android. */
-abstract class SwiftTask @Inject constructor(private val processes: ExecOperations) : DefaultTask() {
+abstract class SwiftTask @Inject constructor(@get:Internal protected val processes: ExecOperations) : DefaultTask() {
     /** What `Places` needs to find the tools. */
     @get:Internal abstract val tools: Property<String>
     @get:Internal abstract val androidSDK: DirectoryProperty
@@ -126,6 +126,8 @@ abstract class SwiftTask @Inject constructor(private val processes: ExecOperatio
         binaries = found
         return found[name] ?: throw GradleException("SwiftPM did not download $name")
     }
+    /** Its Swift, its C headers and its macro. */
+    protected fun swiftJavaLibrary() = binary("SwiftJavaAndroid")
     /** The tool that writes the Swift, and what it can already translate. */
     protected fun swiftJavaTool() = binary("SwiftJavaTool")
 

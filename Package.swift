@@ -72,20 +72,20 @@ let package = Package(
         .binaryTarget(
             name: "SwiftJavaAndroid",
             url:
-                "https://github.com/frankois944/salangane/releases/download/swift-java-0.7.0-swift-6.4.4/SwiftJavaAndroid.artifactbundle.zip",
-            checksum: "b7c446e6f93ec2f24a82f13d3557a9cb57316a12ff84f28fc9c4a7e3afc46f5d"
+                "https://github.com/frankois944/salangane/releases/download/swift-java-0.7.0-swift-6.4.4-sources/SwiftJavaAndroid.artifactbundle.zip",
+            checksum: "02e566c2bd2f129be3809d3405b873fd57eac3c2f3f69996b81636bf89b00415"
         ),
         .binaryTarget(
             name: "SwiftJavaTool",
             url:
-                "https://github.com/frankois944/salangane/releases/download/swift-java-0.7.0-swift-6.4.4/SwiftJavaTool.artifactbundle.zip",
-            checksum: "252a926c23cdd5360bcbe48d60918ed91dcf2d4993cd82e17c7a1e5562776418"
+                "https://github.com/frankois944/salangane/releases/download/swift-java-0.7.0-swift-6.4.4-sources/SwiftJavaTool.artifactbundle.zip",
+            checksum: "42cc633c4c0775ad6c13c896d1b30d153e611c0ef10188ee16d4dd6b8c1e6e70"
         ),
         .binaryTarget(
             name: "SwiftSyntaxMac",
             url:
-                "https://github.com/frankois944/salangane/releases/download/swift-java-0.7.0-swift-6.4.4/SwiftSyntaxMac.artifactbundle.zip",
-            checksum: "8697b031960ac0fdc5f1a79784f4af7aa861dd50759b1c3f1ce89b80f39fa5a5"
+                "https://github.com/frankois944/salangane/releases/download/swift-java-0.7.0-swift-6.4.4-sources/SwiftSyntaxMac.artifactbundle.zip",
+            checksum: "494ebf4f751463466a943525129843c8845e3b637b96bd14d1038a8208529cca"
         ),
         .plugin(name: "SalanganeOverrides", capability: .buildTool(), path: "Plugin/AddOverrides"),
         // No permission requested: Gradle needs more than SwiftPM can grant, hence `--disable-sandbox`.

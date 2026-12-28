@@ -30,14 +30,17 @@ extension Target {
 }
 
 /// The app itself: its identifier in the Play Store, the name under its icon, its version and its permissions ("INTERNET").
+///
+/// `kotlin` is the folder of its Kotlin, from the one of `Package.swift`.
 struct AndroidSettings {
     var id: String, name: String, version: String, build: Int, permissions: [String] = []
+    var kotlin = "AndroidApp/src/main/kotlin/bridge"
 }
 
 extension Target {
     /// The app's target: like SwiftPM's, plus `androidSettings`.
     ///
-    /// `sources` says which folders of `path` go to Android; the others (`Apple`…) are for Xcode. The Kotlin is in `Android/Kotlin`.
+    /// `sources` says which folders of `path` go to Android; the others (`Apple`…) are for Xcode. The Kotlin is in `AndroidApp`, or in the `kotlin` of `androidSettings`.
     /// Texts, images, fonts and data go in them too, with nothing to declare: Gradle takes them.
     /// Salangane adds what takes precedence over Foundation on Android (`UserDefaults`, `Bundle`…).
     static func target(
@@ -50,14 +53,15 @@ extension Target {
     ) -> Target {
         // SwiftPM complains about every file it does not build, unless it is excluded: the folders left to Xcode, the Kotlin and the resources, left to Gradle.
         let root = "\(Context.packageDirectory)/\(path)"
-        let kotlin = "Android/Kotlin"
+        // Only when the app keeps its Kotlin among its Swift.
+        let kotlin = app.kotlin.hasPrefix("\(path)/") ? String(app.kotlin.dropFirst(path.count + 1)) : nil
         let folders = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
         var others = folders.filter { folder in
             !folder.hasPrefix(".") && !exclude.contains(folder)
                 && !sources.contains { $0 == folder || $0.hasPrefix("\(folder)/") }
         }.sorted()
-        if FileManager.default.fileExists(atPath: "\(root)/\(kotlin)"),
-            !(exclude + others).contains(where: { $0 == "Android" || $0 == kotlin })
+        if let kotlin, FileManager.default.fileExists(atPath: "\(root)/\(kotlin)"),
+            !(exclude + others).contains(where: { $0 == kotlin || kotlin.hasPrefix("\($0)/") })
         {
             others.append(kotlin)
         }
@@ -87,6 +91,7 @@ extension Target {
             cSettings: [
                 .android("ANDROID_ID", app.id), .android("ANDROID_NAME", app.name),
                 .android("ANDROID_VERSION", app.version), .android("ANDROID_BUILD", "\(app.build)"),
+                .android("ANDROID_KOTLIN", app.kotlin),
             ] + app.permissions.map { .android("ANDROID_PERMISSION", $0) },
             plugins: [.plugin(name: "SalanganeOverrides", package: "Salangane")]
         )

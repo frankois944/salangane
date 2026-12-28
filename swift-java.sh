@@ -159,6 +159,16 @@ EOF
     for name in "${modules[@]}" CSwiftJavaJNI; do "$llvm/llvm-objcopy" --strip-debug --localize-symbol=JNI_OnLoad "$android/$name.o" "$objects/$name.o"; done
     for name in "${modules[@]}"; do cp -R "$android/$name.swiftmodule" "$library/include"; done
     cp "$headers/CSwiftJavaJNI.h" "$headers/module.modulemap" "$library/include"
+    # Their Swift too: only the compiler of Xcode writes modules its editor can read, so every Mac builds those itself (PrepareXcode.kt).
+    for name in SwiftJavaJNICore SwiftJava JavaUtil; do
+        case $name in
+            SwiftJavaJNICore) from="$scratch/checkouts/swift-java-jni-core/Sources/$name" ;;
+            JavaUtil) from="$sources/Sources/JavaStdlib/$name" ;;
+            *) from="$sources/Sources/$name" ;;
+        esac
+        mkdir -p "$library/Sources/$name"
+        rsync -a --prune-empty-dirs --include='*/' --include='*.swift' --exclude='*' "$from/" "$library/Sources/$name/"
+    done
     "$llvm/llvm-ar" rcsD "$library/libSwiftJava.a" "$objects"/*.o
     copy_program "$mac/SwiftJavaMacros" "$library"
     cat > "$library/info.json" <<EOF
