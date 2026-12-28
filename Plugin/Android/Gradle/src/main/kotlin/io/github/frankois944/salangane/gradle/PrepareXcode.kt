@@ -19,7 +19,7 @@ import org.gradle.process.ExecOperations
  * What Xcode reads to complete the Swift of the `Android` folder, and to follow its imports: the modules made from Kotlin and Java, in `.build/xcode`.
  *
  * Its editor refuses those of the build, written by the Swift of swift.org. These are written by its own compiler, for the Mac: nothing runs them.
- * Without them the app is the same: a failure is said, and does not stop the build.
+ * Without them the app is the same: a failure is said, and does not stop the build. So they are only written when Xcode builds (`salangane.xcode`).
  */
 abstract class PrepareXcode @Inject constructor(processes: ExecOperations) : SwiftTask(processes) {
     /** The `.kotlin(…)` modules of `Package.swift`, the app's own first: the others can use it. */

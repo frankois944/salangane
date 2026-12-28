@@ -86,7 +86,8 @@ class SalanganeApp : Plugin<Project> {
         // Two tasks for each version of the app. The debug one has the short names: it is the one built every day.
         val androidJar = android.sdkComponents.bootClasspath
         val earlier = mutableListOf<TaskProvider<out SwiftTask>>()
-        val hasXcode = screens.asFile.listFiles().orEmpty().any { it.extension == "xcodeproj" }
+        // What the editor of Xcode reads takes almost half of a first build: it is only written when Xcode builds, which `android` says.
+        val forXcode = fromXcode("xcode") == "true" && screens.asFile.listFiles().orEmpty().any { it.extension == "xcodeproj" }
         android.onVariants { variant ->
             val suffix = if (variant.name == "debug") "" else variant.name.replaceFirstChar { it.uppercase() }
             // The debug app has a fast Swift too, unless Xcode has to follow it.
@@ -124,7 +125,7 @@ class SalanganeApp : Plugin<Project> {
                 )
             }
             earlier += buildSwift
-            if (hasXcode && swift.kotlinModules.isNotEmpty()) {
+            if (forXcode && swift.kotlinModules.isNotEmpty()) {
                 val prepareXcode = tasks.register<PrepareXcode>("prepareXcode$suffix") {
                     mustRunAfter(before)
                     swiftPackage.set(screens)

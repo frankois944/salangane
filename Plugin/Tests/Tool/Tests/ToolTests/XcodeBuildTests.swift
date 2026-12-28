@@ -21,10 +21,10 @@ private func message(_ body: () throws -> Void) -> String { do { try body(); ret
     }
 
     @Test func itsValuesGoToGradle() throws {
-        #expect(try properties(xcode()) == ["-Psalangane.version=2.0", "-Psalangane.build=35", "-Psalangane.name=My app"])
+        #expect(try properties(xcode()) == ["-Psalangane.xcode=true", "-Psalangane.version=2.0", "-Psalangane.build=35", "-Psalangane.name=My app"])
         #expect(try properties(xcode(["PRODUCT_BUNDLE_IDENTIFIER": "com.example.app"])).contains("-Psalangane.id=com.example.app"))
-        // What Xcode does not say stays the one of Package.swift.
-        #expect(try properties(["XCODE_VERSION_ACTUAL": "2730", "CONFIGURATION": "Debug", "MARKETING_VERSION": ""]) == [])
+        // What Xcode does not say stays the one of Package.swift. Gradle still learns that Xcode builds: its editor then gets its modules.
+        #expect(try properties(["XCODE_VERSION_ACTUAL": "2730", "CONFIGURATION": "Debug", "MARKETING_VERSION": ""]) == ["-Psalangane.xcode=true"])
     }
 
     @Test func aCleanBuildsNothing() {

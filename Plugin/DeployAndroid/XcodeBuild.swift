@@ -18,7 +18,7 @@ struct XcodeBuild {
     /// "Clean Build Folder" runs the target too.
     var isCleaning: Bool { settings["ACTION"] == "clean" }
 
-    /// For Salangane's Gradle plugin (`SalanganeApp.kt`), under the names it reads. What Xcode does not say is left out.
+    /// For Salangane's Gradle plugin (`SalanganeApp.kt`), under the names it reads: that Xcode builds, then its values. What Xcode does not say is left out.
     func properties() throws -> [String] {
         // Apple accepts "1.2.3" there, Android only a number, up to Google Play's limit.
         if let build = settings["CURRENT_PROJECT_VERSION"], !(1...2_100_000_000).contains(Int(build) ?? 0) {
@@ -27,7 +27,7 @@ struct XcodeBuild {
         if let id = settings["PRODUCT_BUNDLE_IDENTIFIER"], !AndroidProject.isIdentifier(id) {
             throw Failure("PRODUCT_BUNDLE_IDENTIFIER is \"\(id)\" in Xcode, which is not an Android identifier: letters, digits and at least one dot, like com.example.app. Without it on the Android target, the one of Package.swift is used")
         }
-        return [("version", "MARKETING_VERSION"), ("build", "CURRENT_PROJECT_VERSION"), ("name", "INFOPLIST_KEY_CFBundleDisplayName"), ("id", "PRODUCT_BUNDLE_IDENTIFIER")]
+        return ["-Psalangane.xcode=true"] + [("version", "MARKETING_VERSION"), ("build", "CURRENT_PROJECT_VERSION"), ("name", "INFOPLIST_KEY_CFBundleDisplayName"), ("id", "PRODUCT_BUNDLE_IDENTIFIER")]
             .compactMap { name, setting in settings[setting].map { "-Psalangane.\(name)=\($0)" } }
     }
 

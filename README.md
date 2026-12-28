@@ -445,7 +445,7 @@ Taken from `Sources/Common`, with nothing to declare.
 
 - `android` builds, installs and opens the app; `setup` finds or installs what it needs.
 - Debugging the Swift of the Android app in Xcode: breakpoints, variables, console. `po` does not work.
-- Completion and quick help for `Sources/Android` in Xcode, after a first build.
+- Completion and quick help for `Sources/Android` in Xcode, after a first build started from Xcode. From a terminal, `swift package --disable-sandbox android -- -Psalangane.xcode=true` writes what they need too.
 - The version, build number and name of the Xcode target, when the build starts from Xcode.
 - An Android project of your own, in `AndroidApp`, which the tool creates and never changes afterwards.
 

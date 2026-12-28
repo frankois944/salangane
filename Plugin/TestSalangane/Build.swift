@@ -190,11 +190,15 @@ struct BuildScenarios: Side {
         let fourth = try build()
         check("Kotlin changed", try fourth.status == 0 && !isUpToDate("importKotlin", fourth) && exists("Added.swift") && exists("Child.swift"), fourth.text)
         try checkResources(fourth, check)
-        // What the editor of Xcode reads: its own compiler has to accept these modules, and to know where each declaration is.
+        // What the editor of Xcode reads is only written when Xcode builds: from a terminal, nobody waits for it.
         let modules = copy.appending(path: ".build/xcode")
+        check("from a terminal, nothing for the editor of Xcode", !fourth.text.contains(":prepareXcode") && !FileManager.default.fileExists(atPath: modules.path), fourth.text)
+        // Its own compiler has to accept these modules, and to know where each declaration is.
+        let fromXcode = ["XCODE_VERSION_ACTUAL": "2730", "CONFIGURATION": "Debug"]
+        let prepared = try deploy(copy, ["--build-only"] + gradle, settings, adding: fromXcode)
         try write(".build/editor.swift", "import AndroidSDK\nimport JavaUtil\nimport KotlinImporter\nimport SalanganeKotlin\nfunc added() -> Int32 { Added().value() }\nfunc map() -> HashMap<JavaString, JavaString> { HashMap() }\nfunc adapter(_ some: BluetoothAdapter) -> Bool { some.isEnabled() }\nlet heard: Shapes.Listener = callback { _ in }\n")
         let read = try start(URL(filePath: "/usr/bin/xcrun"), ["--sdk", "macosx", "swiftc", "-typecheck", "-target", "arm64-apple-macos15", "-I", modules.path, "-load-plugin-executable", "\(modules.appending(path: "SwiftJavaMacros").path)#SwiftJavaMacros", copy.appending(path: ".build/editor.swift").path], forXcode: true)
-        check("modules for the editor of Xcode", read.status == 0 && !fourth.text.contains("Xcode will not complete"), read.text + fourth.text)
+        check("modules for the editor of Xcode", prepared.status == 0 && read.status == 0 && !prepared.text.contains("Xcode will not complete"), read.text + prepared.text)
         check("the place of the declarations", FileManager.default.fileExists(atPath: modules.appending(path: "KotlinImporter.swiftsourceinfo").path))
 
         // A mistake is shown where it is, in a form Xcode can open.
@@ -276,7 +280,9 @@ struct BuildScenarios: Side {
         let script = try String(contentsOf: copy.appending(path: "AndroidApp/build.gradle.kts"), encoding: .utf8)
         let changed = try deploy(copy, ["--build-only"] + gradle + [":signingReport"], settings), mine = try describe()
         check("a project changed by its developer", try changed.status == 0 && String(contentsOf: copy.appending(path: "AndroidApp/build.gradle.kts"), encoding: .utf8) == script, changed.text)
-        check("modules for Xcode that did not change", isUpToDate("prepareXcode", changed), changed.text)
+        _ = try deploy(copy, ["--build-only"] + gradle, settings, adding: fromXcode)
+        let same = try deploy(copy, ["--build-only"] + gradle, settings, adding: fromXcode)
+        check("modules for Xcode that did not change", isUpToDate("prepareXcode", same), same.text)
         check("the project wins", mine.contains("package: name='\(AndroidApp.id).mine' versionCode='34' versionName='9.9'") && mine.contains("application-isGame"), mine)
         // aapt2 writes "\" twice when it shows it.
         check("a name that needs care", mine.contains("application-label:'@a\\\\b'"), mine)
@@ -288,7 +294,7 @@ struct BuildScenarios: Side {
         // What only the editor of Xcode needs never stops a build, and is tried again as long as it fails.
         try write(".build/Generated/AndroidSDK/Broken.swift", "let broken: Int = nothing\n")
         for time in ["once", "again"] {
-            let broken = try start(root.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", copy.appending(path: "AndroidApp").path, "--project-cache-dir", copy.appending(path: ".build/gradle/cache").path] + gradle.dropFirst() + ["prepareXcode", "-x", "importKotlin"], settings.environment)
+            let broken = try start(root.appending(path: "Plugin/Android/Gradle/gradlew"), ["-p", copy.appending(path: "AndroidApp").path, "--project-cache-dir", copy.appending(path: ".build/gradle/cache").path] + gradle.dropFirst() + ["-Psalangane.xcode=true", "prepareXcode", "-x", "importKotlin"], settings.environment)
             check("modules for Xcode that do not build, \(time)", broken.status == 0 && broken.text.contains("warning: Xcode will not complete the Swift of the Android folder: AndroidSDK") && broken.text.contains("Broken.swift:1:19: error:"), broken.text)
         }
         try FileManager.default.removeItem(at: copy.appending(path: ".build/Generated/AndroidSDK/Broken.swift"))
