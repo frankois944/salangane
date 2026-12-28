@@ -21,14 +21,16 @@ struct Counter: View {
 
 This file is the same on every platform: no `#if`, no other `import`. On Android it keeps the look of iOS, not that of Material Design.
 
+What SwiftUI does not cover stays within reach: Swift calls [your Kotlin, your Java, the libraries of Android](#java-and-kotlin-from-swift-experimental) and [Android's own classes](#androids-api-from-swift-experimental), with no JNI to write.
+
 > [!WARNING]
 > Salangane is an experiment, not ready for production. A good part of SwiftUI is still missing: read [what does not work yet](#what-does-not-work-yet) before you start. Its names and settings can still change.
 
 - [Configure your project](#configure-your-project)
-- [What works](#what-works)
-- [One interface for all platforms](#one-interface-for-all-platforms-experimental) (experimental)
 - [Java and Kotlin from Swift](#java-and-kotlin-from-swift-experimental) (experimental)
 - [Android's API from Swift](#androids-api-from-swift-experimental) (experimental)
+- [One interface for all platforms](#one-interface-for-all-platforms-experimental) (experimental)
+- [What works](#what-works)
 - [What does not work yet](#what-does-not-work-yet)
 - [How it works](#how-it-works)
 - [Work on Salangane](#work-on-salangane)
@@ -125,6 +127,147 @@ swift package --disable-sandbox android
 | `-- …` | passes what follows to Gradle |
 
 `--disable-sandbox` is always needed: Gradle does not work inside SwiftPM's sandbox.
+
+## Java and Kotlin from Swift (experimental)
+
+Your Kotlin, your Java and the libraries of Android become Swift modules, with no JNI to write. Declare them among the targets of `Package.swift`:
+
+```swift
+.kotlin("KotlinImporter"),                                             // your Kotlin and your Java
+.kotlin("Firestore", "com.google.firebase:firebase-firestore:27.3.0"), // a library, as in Gradle
+```
+
+Then add their names to the dependencies of your app's target, with `.product(name: "SalanganeKotlin", package: "Salangane")`.
+
+```kotlin
+// AndroidApp/src/main/kotlin/bridge/Greeter.kt
+package bridge
+
+class Greeter(private val name: String) {
+    val greeting: String get() = "Hello, $name"
+    fun listen(onChange: (String) -> Unit) = onChange(greeting)
+}
+```
+
+```java
+// AndroidApp/src/main/java/bridge/Dice.java
+package bridge;
+
+public class Dice {
+    private final int sides;
+    public Dice(int sides) { this.sides = sides; }
+    public int highest() { return sides; }
+}
+```
+
+```swift
+// Sources/Android/Greeting.swift
+import KotlinImporter
+import SalanganeKotlin
+
+func greet() -> String {
+    let greeter = Greeter("Swift")
+    // A lambda of Kotlin, answered by a Swift function.
+    greeter.listen(callback { values in print(values.first??.toString() ?? "") })
+    return greeter.getGreeting()
+}
+
+func highest() -> Int32 { Dice(6).highest() }
+```
+
+What works:
+
+- constructors, properties, functions, static ones, optional values, lists, arrays, exceptions (`@Throws`), `suspend` functions (`awaitResult`);
+- interfaces and lambdas answered in Swift, with `callback`;
+- the collections of Java, with `import JavaUtil`: `ArrayList<JavaString>()`, `HashMap`;
+- a library with everything it depends on.
+
+What does not: the enums of Kotlin, and a function that mentions a class nobody imported. It is left out, and the build writes it in its journal. A Kotlin function that can fail needs `@Throws`, otherwise its error closes the app. Java files go in `src/main/java`: next to the Kotlin ones, they are ignored.
+
+In the example: [`Device.kt`](Example/AndroidApp/src/main/kotlin/bridge/Device.kt), and [Firestore](Example/Sources/Android/FirestoreNotes.swift) written in Swift alone.
+
+## Android's API from Swift (experimental)
+
+Swift can call Android's own classes without a line of Kotlin. Ask for them by subject, by package or by class:
+
+```swift
+.kotlin("AndroidSDK", .bluetooth, .audio, "android.nfc", "android.os.Build"),
+```
+
+The ready-made subjects are `.bluetooth`, `.wifi`, `.audio` and `.video`, and you can add yours. Their permissions remain yours to declare, in `androidSettings`.
+
+```swift
+// Sources/Android/Sound.swift
+import AndroidSDK
+import KotlinImporter
+import SalanganeKotlin
+
+@MainActor final class Sound {
+    private let audio = try? JavaClass<Salangane>().getContext()?.getSystemService("audio")?.as(AudioManager.self)
+    private var watcher: AudioDeviceCallback?
+
+    var volume: Int32 { (try? audio?.getStreamVolume(JavaClass<AudioManager>().STREAM_MUSIC)) ?? 0 }
+
+    /// Called when headphones are plugged in or removed.
+    func watch(_ onChange: @escaping @Sendable () -> Void) {
+        // An abstract class of Android, answered in Swift.
+        let watcher: AudioDeviceCallback = callback { _ in onChange() }
+        audio?.registerAudioDeviceCallback(watcher, nil)
+        self.watcher = watcher
+    }
+}
+```
+
+Two things to know: nothing checks that a function exists on an older Android (test `Build.VERSION.SDK_INT` first), and a missing permission closes the app.
+
+In the example: [`Speaker.swift`](Example/Sources/Android/Speaker.swift), which plays and follows the sound.
+
+## One interface for all platforms (experimental)
+
+The screens of `Sources/Common` hold no `#if`. What a system does in its own way is behind one interface, written once and provided by each side, like `expect` and `actual` in Kotlin Multiplatform.
+
+**A function** goes in a protocol. If one side forgets it, that side does not build:
+
+```swift
+// Sources/Common/Platform.swift
+@MainActor protocol Platform {
+    var system: String { get }
+}
+@MainActor let platform: any Platform = CurrentPlatform()
+```
+
+```swift
+// Sources/Apple/CurrentPlatform.swift
+import Foundation
+
+struct CurrentPlatform: Platform {
+    var system: String { ProcessInfo.processInfo.operatingSystemVersionString }
+}
+```
+
+```swift
+// Sources/Android/CurrentPlatform.swift
+import AndroidSDK
+import SalanganeKotlin
+
+struct CurrentPlatform: Platform {
+    var system: String { "Android \((try? JavaClass<Build.VERSION>().RELEASE) ?? "")" }
+}
+```
+
+**A view** needs no protocol: write it twice, with the same name and the same `init`, in `Sources/Apple` and in `Sources/Android`. The screens then use it as any other view:
+
+```swift
+// Sources/Android/PlatformBadge.swift
+import SwiftUI
+
+struct PlatformBadge: View {
+    let name: String
+    var body: some View { Text(verbatim: name).padding(8).background(.green, in: .capsule) }
+}
+```
+
+In the example: [`Platform.swift`](Example/Sources/Common/Platform.swift), and `PlatformBadge.swift` for [Apple](Example/Sources/Apple/PlatformBadge.swift) and for [Android](Example/Sources/Android/PlatformBadge.swift).
 
 ## What works
 
@@ -225,147 +368,6 @@ Taken from `Sources/Common`, with nothing to declare.
 - Completion and quick help for `Sources/Android` in Xcode, after a first build.
 - The version, build number and name of the Xcode target, when the build starts from Xcode.
 - An Android project of your own, in `AndroidApp`, which the tool creates and never changes afterwards.
-
-## One interface for all platforms (experimental)
-
-The screens of `Sources/Common` hold no `#if`. What a system does in its own way is behind one interface, written once and provided by each side, like `expect` and `actual` in Kotlin Multiplatform.
-
-**A function** goes in a protocol. If one side forgets it, that side does not build:
-
-```swift
-// Sources/Common/Platform.swift
-@MainActor protocol Platform {
-    var system: String { get }
-}
-@MainActor let platform: any Platform = CurrentPlatform()
-```
-
-```swift
-// Sources/Apple/CurrentPlatform.swift
-import Foundation
-
-struct CurrentPlatform: Platform {
-    var system: String { ProcessInfo.processInfo.operatingSystemVersionString }
-}
-```
-
-```swift
-// Sources/Android/CurrentPlatform.swift
-import AndroidSDK
-import SalanganeKotlin
-
-struct CurrentPlatform: Platform {
-    var system: String { "Android \((try? JavaClass<Build.VERSION>().RELEASE) ?? "")" }
-}
-```
-
-**A view** needs no protocol: write it twice, with the same name and the same `init`, in `Sources/Apple` and in `Sources/Android`. The screens then use it as any other view:
-
-```swift
-// Sources/Android/PlatformBadge.swift
-import SwiftUI
-
-struct PlatformBadge: View {
-    let name: String
-    var body: some View { Text(verbatim: name).padding(8).background(.green, in: .capsule) }
-}
-```
-
-In the example: [`Platform.swift`](Example/Sources/Common/Platform.swift), and `PlatformBadge.swift` for [Apple](Example/Sources/Apple/PlatformBadge.swift) and for [Android](Example/Sources/Android/PlatformBadge.swift).
-
-## Java and Kotlin from Swift (experimental)
-
-Your Kotlin, your Java and the libraries of Android become Swift modules, with no JNI to write. Declare them among the targets of `Package.swift`:
-
-```swift
-.kotlin("KotlinImporter"),                                             // your Kotlin and your Java
-.kotlin("Firestore", "com.google.firebase:firebase-firestore:27.3.0"), // a library, as in Gradle
-```
-
-Then add their names to the dependencies of your app's target, with `.product(name: "SalanganeKotlin", package: "Salangane")`.
-
-```kotlin
-// AndroidApp/src/main/kotlin/bridge/Greeter.kt
-package bridge
-
-class Greeter(private val name: String) {
-    val greeting: String get() = "Hello, $name"
-    fun listen(onChange: (String) -> Unit) = onChange(greeting)
-}
-```
-
-```java
-// AndroidApp/src/main/java/bridge/Dice.java
-package bridge;
-
-public class Dice {
-    private final int sides;
-    public Dice(int sides) { this.sides = sides; }
-    public int highest() { return sides; }
-}
-```
-
-```swift
-// Sources/Android/Greeting.swift
-import KotlinImporter
-import SalanganeKotlin
-
-func greet() -> String {
-    let greeter = Greeter("Swift")
-    // A lambda of Kotlin, answered by a Swift function.
-    greeter.listen(callback { values in print(values.first??.toString() ?? "") })
-    return greeter.getGreeting()
-}
-
-func highest() -> Int32 { Dice(6).highest() }
-```
-
-What works:
-
-- constructors, properties, functions, static ones, optional values, lists, arrays, exceptions (`@Throws`), `suspend` functions (`awaitResult`);
-- interfaces and lambdas answered in Swift, with `callback`;
-- the collections of Java, with `import JavaUtil`: `ArrayList<JavaString>()`, `HashMap`;
-- a library with everything it depends on.
-
-What does not: the enums of Kotlin, and a function that mentions a class nobody imported. It is left out, and the build writes it in its journal. A Kotlin function that can fail needs `@Throws`, otherwise its error closes the app. Java files go in `src/main/java`: next to the Kotlin ones, they are ignored.
-
-In the example: [`Device.kt`](Example/AndroidApp/src/main/kotlin/bridge/Device.kt), and [Firestore](Example/Sources/Android/FirestoreNotes.swift) written in Swift alone.
-
-## Android's API from Swift (experimental)
-
-Swift can call Android's own classes without a line of Kotlin. Ask for them by subject, by package or by class:
-
-```swift
-.kotlin("AndroidSDK", .bluetooth, .audio, "android.nfc", "android.os.Build"),
-```
-
-The ready-made subjects are `.bluetooth`, `.wifi`, `.audio` and `.video`, and you can add yours. Their permissions remain yours to declare, in `androidSettings`.
-
-```swift
-// Sources/Android/Sound.swift
-import AndroidSDK
-import KotlinImporter
-import SalanganeKotlin
-
-@MainActor final class Sound {
-    private let audio = try? JavaClass<Salangane>().getContext()?.getSystemService("audio")?.as(AudioManager.self)
-    private var watcher: AudioDeviceCallback?
-
-    var volume: Int32 { (try? audio?.getStreamVolume(JavaClass<AudioManager>().STREAM_MUSIC)) ?? 0 }
-
-    /// Called when headphones are plugged in or removed.
-    func watch(_ onChange: @escaping @Sendable () -> Void) {
-        // An abstract class of Android, answered in Swift.
-        let watcher: AudioDeviceCallback = callback { _ in onChange() }
-        audio?.registerAudioDeviceCallback(watcher, nil)
-        self.watcher = watcher
-    }
-}
-```
-
-Two things to know: nothing checks that a function exists on an older Android (test `Build.VERSION.SDK_INT` first), and a missing permission closes the app.
-
-In the example: [`Speaker.swift`](Example/Sources/Android/Speaker.swift), which plays and follows the sound.
 
 ## What does not work yet
 

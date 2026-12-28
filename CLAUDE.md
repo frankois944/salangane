@@ -1,6 +1,6 @@
 # Salangane
 
-SwiftUI screens written once: the real SwiftUI on every Apple platform (iPhone, iPad, Mac, Apple TV, Apple Watch, Vision Pro), a replacement in Swift on Android, drawn by Kotlin. `README.md` is for the developer of an app: how to configure a project, what works, one interface for all platforms, Java, Kotlin and Android's API from Swift, what does not work yet. Its lists are written by hand: a feature added, or a limit found, changes them in the same commit. Every piece of code in it has been built.
+SwiftUI screens written once: the real SwiftUI on every Apple platform (iPhone, iPad, Mac, Apple TV, Apple Watch, Vision Pro), a replacement in Swift on Android, drawn by Kotlin. `README.md` is for the developer of an app: how to configure a project, Java, Kotlin and Android's API from Swift, one interface for all platforms, what works, what does not work yet, in this order. Its lists are written by hand: a feature added, or a limit found, changes them in the same commit. Every piece of code in it has been built.
 
 ## Commands
 
