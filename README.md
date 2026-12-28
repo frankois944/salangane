@@ -21,15 +21,19 @@ struct Counter: View {
 
 This file is the same on every platform: no `#if`, no other `import`. On Android it keeps the look of iOS, not that of Material Design.
 
-What SwiftUI does not cover stays within reach: Swift calls [your Kotlin, your Java, the libraries of Android](#java-and-kotlin-from-swift-experimental) and [Android's own classes](#androids-api-from-swift-experimental), with no JNI to write.
+What SwiftUI does not cover stays within reach: Swift calls [your Kotlin, your Java](#your-kotlin-and-your-java), [the libraries of Android](#a-library-of-android) and [Android's own classes](#androids-own-classes), with no JNI to write.
 
 > [!WARNING]
 > Salangane is an experiment, not ready for production. A good part of SwiftUI is still missing: read [what does not work yet](#what-does-not-work-yet) before you start. Its names and settings can still change.
 
 - [Configure your project](#configure-your-project)
-- [Java and Kotlin from Swift](#java-and-kotlin-from-swift-experimental) (experimental)
-- [Android's API from Swift](#androids-api-from-swift-experimental) (experimental)
-- [One interface for all platforms](#one-interface-for-all-platforms-experimental) (experimental)
+- [Interoperability](#interoperability-experimental) (experimental)
+  - [Declare the modules](#declare-the-modules)
+  - [Your Kotlin and your Java](#your-kotlin-and-your-java)
+  - [A library of Android](#a-library-of-android)
+  - [Android's own classes](#androids-own-classes)
+  - [What goes through](#what-goes-through)
+  - [One interface for all platforms](#one-interface-for-all-platforms)
 - [What works](#what-works)
 - [What does not work yet](#what-does-not-work-yet)
 - [How it works](#how-it-works)
@@ -134,16 +138,32 @@ swift package --disable-sandbox android
 
 `--disable-sandbox` is always needed: Gradle does not work inside SwiftPM's sandbox.
 
-## Java and Kotlin from Swift (experimental)
+## Interoperability (experimental)
 
-Your Kotlin, your Java and the libraries of Android become Swift modules, with no JNI to write. Declare them among the targets of `Package.swift`:
+What SwiftUI does not cover is written for each platform. On Android, Swift calls Kotlin, Java and Android itself through modules made by the build: no JNI to write.
+
+| You want to use | Declare in `Package.swift` | Read |
+| --- | --- | --- |
+| your own Kotlin or Java | `.kotlin("KotlinImporter")` | [Your Kotlin and your Java](#your-kotlin-and-your-java) |
+| a library of Android | `.kotlin("Firestore", "group:name:version")` | [A library of Android](#a-library-of-android) |
+| Android's own classes | `.kotlin("AndroidSDK", .bluetooth)` | [Android's own classes](#androids-own-classes) |
+
+To use the result from the screens you share, read [one interface for all platforms](#one-interface-for-all-platforms).
+
+### Declare the modules
+
+Each `.kotlin(…)` is a target of `Package.swift`, and becomes a Swift module of that name:
 
 ```swift
 .kotlin("KotlinImporter"),                                             // your Kotlin and your Java
 .kotlin("Firestore", "com.google.firebase:firebase-firestore:27.3.0"), // a library, as in Gradle
 ```
 
-Then add their names to the dependencies of your app's target, with `.product(name: "SalanganeKotlin", package: "Salangane")`.
+Then add their names to the dependencies of your app's target, with `.product(name: "SalanganeKotlin", package: "Salangane")`. The Swift that imports them goes in `Sources/Android`.
+
+### Your Kotlin and your Java
+
+Kotlin goes in `AndroidApp/src/main/kotlin/bridge`, Java in `AndroidApp/src/main/java`: next to the Kotlin files, Java ones are ignored.
 
 ```kotlin
 // AndroidApp/src/main/kotlin/bridge/Greeter.kt
@@ -166,6 +186,8 @@ public class Dice {
 }
 ```
 
+Swift finds both in `KotlinImporter`:
+
 ```swift
 // Sources/Android/Greeting.swift
 import KotlinImporter
@@ -181,26 +203,23 @@ func greet() -> String {
 func highest() -> Int32 { Dice(6).highest() }
 ```
 
-What works:
+In the example: [`Device.kt`](Example/AndroidApp/src/main/kotlin/bridge/Device.kt).
 
-- constructors, properties, functions, static ones, optional values, lists, arrays, exceptions (`@Throws`), `suspend` functions (`awaitResult`);
-- interfaces and lambdas answered in Swift, with `callback`;
-- the collections of Java, with `import JavaUtil`: `ArrayList<JavaString>()`, `HashMap`;
-- a library with everything it depends on.
+### A library of Android
 
-What does not: the enums of Kotlin, and a function that mentions a class nobody imported. It is left out, and the build writes it in its journal. A Kotlin function that can fail needs `@Throws`, otherwise its error closes the app. Java files go in `src/main/java`: next to the Kotlin ones, they are ignored.
+Name it as in Gradle, `group:name:version`. It comes with everything it depends on. Kotlin is only needed for its abstract classes, which Swift cannot answer yet.
 
-In the example: [`Device.kt`](Example/AndroidApp/src/main/kotlin/bridge/Device.kt), and [Firestore](Example/Sources/Android/FirestoreNotes.swift) written in Swift alone.
+In the example: [Firestore](Example/Sources/Android/FirestoreNotes.swift), written in Swift alone.
 
-## Android's API from Swift (experimental)
+### Android's own classes
 
-Swift can call Android's own classes without a line of Kotlin. Ask for them by subject, by package or by class:
+Ask for them by subject, by package or by class:
 
 ```swift
 .kotlin("AndroidSDK", .bluetooth, .audio, "android.nfc", "android.os.Build"),
 ```
 
-The ready-made subjects are `.bluetooth`, `.wifi`, `.audio` and `.video`, and you can add yours. Their permissions remain yours to declare, in `androidSettings`.
+The ready-made subjects are `.bluetooth`, `.wifi`, `.audio` and `.video`, and you can add yours.
 
 ```swift
 // Sources/Android/Sound.swift
@@ -224,15 +243,35 @@ import SalanganeKotlin
 }
 ```
 
-Two things to know: nothing checks that a function exists on an older Android (test `Build.VERSION.SDK_INT` first), and a missing permission closes the app.
+Two things can close the app:
+
+- **a missing permission**: declare those you need in `androidSettings`, no subject brings them;
+- **a function that does not exist on an older Android**: nothing checks it, test `Build.VERSION.SDK_INT` first.
 
 In the example: [`Speaker.swift`](Example/Sources/Android/Speaker.swift), which plays and follows the sound.
 
-## One interface for all platforms (experimental)
+### What goes through
 
-The screens of `Sources/Common` hold no `#if`. What a system does in its own way is behind one interface, written once and provided by each side, like `expect` and `actual` in Kotlin Multiplatform.
+| From Kotlin or Java | In Swift |
+| --- | --- |
+| constructors, properties, functions, static ones | the same; a property of Kotlin is read with `getName()` |
+| optional values, lists, arrays | yes |
+| a lambda, an interface, most abstract classes of Android | answered by a Swift function, with `callback` |
+| a `suspend` function | `awaitResult` |
+| an exception | an error, if the Kotlin function has `@Throws`; without it, the app closes |
+| the collections of Java | `import JavaUtil`: `ArrayList<JavaString>()`, `HashMap` |
+| an enum of Kotlin | no |
+| a function that mentions a class nobody imported | no: it is left out, and the build writes it in its journal |
 
-**A function** goes in a protocol. If one side forgets it, that side does not build:
+A class imported by two modules is two different types for Swift, and the build warns about it. `uses: ["AndroidSDK"]`, in the second `.kotlin(…)`, takes the classes of the first one instead.
+
+### One interface for all platforms
+
+The screens of `Sources/Common` hold no `#if`. What a system does in its own way is behind one interface, written once and provided by each side, like `expect` and `actual` in Kotlin Multiplatform. If one side forgets it, that side does not build.
+
+#### For a function: a protocol
+
+The interface, shared:
 
 ```swift
 // Sources/Common/Platform.swift
@@ -242,6 +281,8 @@ The screens of `Sources/Common` hold no `#if`. What a system does in its own way
 @MainActor let platform: any Platform = CurrentPlatform()
 ```
 
+Apple's side:
+
 ```swift
 // Sources/Apple/CurrentPlatform.swift
 import Foundation
@@ -250,6 +291,8 @@ struct CurrentPlatform: Platform {
     var system: String { ProcessInfo.processInfo.operatingSystemVersionString }
 }
 ```
+
+Android's side:
 
 ```swift
 // Sources/Android/CurrentPlatform.swift
@@ -261,7 +304,11 @@ struct CurrentPlatform: Platform {
 }
 ```
 
-**A view** needs no protocol: write it twice, with the same name and the same `init`, in `Sources/Apple` and in `Sources/Android`. The screens then use it as any other view:
+In the example: [`Platform.swift`](Example/Sources/Common/Platform.swift).
+
+#### For a view: the same name on each side
+
+No protocol: write the view twice, with the same name and the same `init`, in `Sources/Apple` and in `Sources/Android`. The screens then use it as any other view:
 
 ```swift
 // Sources/Android/PlatformBadge.swift
@@ -273,7 +320,7 @@ struct PlatformBadge: View {
 }
 ```
 
-In the example: [`Platform.swift`](Example/Sources/Common/Platform.swift), and `PlatformBadge.swift` for [Apple](Example/Sources/Apple/PlatformBadge.swift) and for [Android](Example/Sources/Android/PlatformBadge.swift).
+In the example: `PlatformBadge.swift` for [Apple](Example/Sources/Apple/PlatformBadge.swift) and for [Android](Example/Sources/Android/PlatformBadge.swift).
 
 ## What works
 
