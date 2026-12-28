@@ -73,3 +73,57 @@ struct StepPicker<Title: View>: View {
         #endif
     }
 }
+
+/// Actions behind a button. The watch has no menu, nor does an older Apple TV: the actions are then shown one below the other.
+struct ActionMenu<Actions: View>: View {
+    private let title: LocalizedStringKey
+    private let actions: Actions
+
+    init(_ title: LocalizedStringKey, @ViewBuilder actions: () -> Actions) { (self.title, self.actions) = (title, actions()) }
+
+    var body: some View {
+        #if os(watchOS) || os(tvOS)
+        actions
+        #else
+        Menu { actions } label: { Text(title) }
+        #endif
+    }
+}
+
+extension View {
+    /// A window that covers everything. The Mac only has sheets.
+    func cover(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+        #if os(macOS)
+        sheet(isPresented: isPresented, content: content)
+        #else
+        fullScreenCover(isPresented: isPresented, content: content)
+        #endif
+    }
+    /// A small window next to a view. The watch and Apple TV show a sheet instead.
+    func bubble(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+        #if os(watchOS) || os(tvOS)
+        sheet(isPresented: isPresented, content: content)
+        #else
+        popover(isPresented: isPresented, content: content)
+        #endif
+    }
+}
+
+extension View {
+    /// Gives how far the finger went, then says that it left. Apple TV has no finger on the screen.
+    func onDragged(_ onMove: @escaping @MainActor (CGSize) -> Void, onEnd: @escaping @MainActor () -> Void) -> some View {
+        #if os(tvOS)
+        self
+        #else
+        gesture(DragGesture().onChanged { onMove($0.translation) }.onEnded { _ in onEnd() })
+        #endif
+    }
+    /// Gives the place that was touched, in this view.
+    func onTouched(_ action: @escaping @MainActor (CGPoint) -> Void) -> some View {
+        #if os(tvOS)
+        self
+        #else
+        gesture(SpatialTapGesture().onEnded { action($0.location) })
+        #endif
+    }
+}

@@ -2,7 +2,27 @@ import SwiftUI
 
 /// The screens the list leads to.
 enum Destination: Hashable, CaseIterable {
-    case drawing, animation, scrolling, sound, firestore
+    case controls, layout, drawing, chart, animation, gestures, scrolling, windows, state
+    case sound, firestore
+
+    /// Drawn by SwiftUI alone, then what goes through `Platform`.
+    static let screens = allCases.filter { !services.contains($0) }, services = [Destination.sound, .firestore]
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .controls: "Controls"
+        case .layout: "Layout"
+        case .drawing: "A drawing"
+        case .chart: "A chart"
+        case .animation: "An animation"
+        case .gestures: "Gestures"
+        case .scrolling: "Scrolling"
+        case .windows: "Windows"
+        case .state: "State"
+        case .sound: "Sound"
+        case .firestore: "Firestore"
+        }
+    }
 }
 
 struct Home: View {
@@ -35,14 +55,11 @@ struct Home: View {
                 }
                 Section("Theme") { ThemePicker(theme: $theme) }
                 Section("Screens") {
-                    NavigationLink("A drawing", value: Destination.drawing)
-                    NavigationLink("An animation", value: Destination.animation)
-                    NavigationLink("Scrolling", value: Destination.scrolling)
-                    NavigationLink("Sound", value: Destination.sound)
-                    NavigationLink("Firestore", value: Destination.firestore)
+                    ForEach(Destination.screens, id: \.self) { NavigationLink($0.title, value: $0) }
                     Button("Open a sheet") { showsSheet = true }
                 }
                 Section("Specific to each platform") {
+                    ForEach(Destination.services, id: \.self) { NavigationLink($0.title, value: $0) }
                     // Not the same view on Apple's side and on Android: see `PlatformBadge.swift` in both folders.
                     PlatformBadge(name: platform.system)
                     HStack { Text("System"); Spacer(); Text(verbatim: platform.system).foregroundStyle(.secondary) }
@@ -55,9 +72,15 @@ struct Home: View {
             .pageTitle("Example")
             .navigationDestination(for: Destination.self) { destination in
                 switch destination {
+                case .controls: ControlsDemo()
+                case .layout: LayoutDemo()
                 case .drawing: Drawing()
+                case .chart: ChartDemo()
                 case .animation: Motion()
+                case .gestures: GestureDemo()
                 case .scrolling: Scrolling()
+                case .windows: WindowsDemo()
+                case .state: if #available(iOS 17, macOS 14, tvOS 17, watchOS 10, *) { StateDemo() } else { Text("This screen needs a newer system") }
                 case .sound: SoundDemo()
                 case .firestore: FirestoreDemo()
                 }

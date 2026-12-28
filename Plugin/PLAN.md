@@ -174,6 +174,7 @@ These build and silently do nothing, or only part of it. The most misleading one
 - [x] **P1** A page that scrolls up to the edges of the screen, blurred behind the title bar and under the clock.
 - [ ] **P1** `navigationBarTitleDisplayMode`: large titles that shrink while scrolling.
 - [ ] **P2** The glass of the buttons of a bar: a light circle with a thin border and a shadow on an iPhone, a gray one here.
+- [ ] **P2** A button of the app in the title bar (`ToolbarItem`): black, in the same circle of glass, on an iPhone; blue and without any circle here. Seen in `WindowsDemo.swift`.
 - [ ] **P2** A tap on the empty part of the title bar brings the page back to its top.
 - [ ] **P3** The blur of a bar before Android 12: only its veil is there, and what is under it stays sharp.
 - [ ] **P1** `Font` designs `rounded` and `monospaced`: only `serif` is known.
@@ -186,9 +187,15 @@ These build and silently do nothing, or only part of it. The most misleading one
 - [ ] **P3** `RoundedCornerStyle.continuous`: corners are plain arcs, visible on large shapes.
 - [ ] **P3** `Color` spaces: `displayP3` and `sRGBLinear` are treated as `sRGB`.
 - [ ] **P1** Every `accessibility…` modifier: see section 6.
+- [ ] **P2** `simultaneousGesture` with a `DragGesture`: only a tap works.
+- [ ] **P2** `coordinateSpace:` of `DragGesture` and `SpatialTapGesture`, always local, and `SpatialTapGesture(count:)`.
+- [ ] **P2** A `Shape` with `animatableData` only moves if it also says `Animatable`: Apple's `Shape` already is.
+- [ ] **P2** `pickerStyle(.inline)`: opens a menu.
 - [ ] A test that lists these functions, so that a new one cannot be added without being written here.
 
 ## 4. Components
+
+Goal: every view and every modifier SwiftUI has on the iPhone and the iPad. What is common comes first, subject by subject (4.1 to 4.10); 4.11 holds everything else.
 
 Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picker`, `Menu`, `Slider`, `Stepper`, `ProgressView` (spinning), `TextField`, `LabeledContent`, `List`, `Section`, `Form`, stacks, `Grid`, `LazyVGrid`, `ScrollView`, `ViewThatFits`, `NavigationStack`, sheets, popovers, alerts, toolbars, shapes, `Canvas`, `TimelineView`, line charts.
 
@@ -233,6 +240,7 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 - [ ] **P2** `ControlGroup`, `GroupBox`, `DisclosureGroup`, `OutlineGroup`, and their styles.
 - [ ] **P2** `ContentUnavailableView`, `badge`, `redacted` (loading placeholders).
 - [ ] **P2** `Menu`: submenus, sections, a primary action. `contextMenu`, with its preview.
+- [ ] **P1** The look of an open `Menu`, or `Picker`: 250 points wide, rows of 42, glass and a shadow on an iPhone, where it covers what opened it. Ours is 219 points wide, with rows of 46, has no shadow, so its edge is lost on a white card, opens below, and sticks out of the card by 4 points. Seen in `ControlsDemo.swift`.
 - [ ] **P3** `MultiDatePicker`, `SignInWithAppleButton` (to be decided: no equivalent on Android).
 
 ### 4.4 Lists and scrolling
@@ -257,6 +265,10 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 - [ ] **P1** Animated page changes, and going back by swiping from the edge, together with Android's predictive back.
 - [ ] **P1** `NavigationSplitView`, for tablets and foldables.
 - [ ] **P1** `presentationDetents`, `presentationDragIndicator`, and dragging a sheet down to close it.
+- [ ] **P1** `popover` on a phone: an iPhone shows a sheet. Ours stays a small white bubble, without a shadow nor an arrow, hard to see on a white card. `presentationCompactAdaptation` then chooses (section 3).
+- [ ] **P1** `alert`: on an iPhone, 320 points wide, its texts are on the left, the message in gray, and two buttons are side by side, "Cancel" first and in black. Ours is 339 points wide, with centered texts, the message in black, and the buttons one below the other, "Cancel" last and in blue.
+- [ ] **P1** The page behind a sheet or an alert: 20 % darker on an iPhone, 42 % here.
+- [ ] **P2** The bottom of a sheet: it goes down to the edge of the screen on an iPhone. Ours has round corners there too, with the dark page showing behind them.
 - [ ] **P1** `confirmationDialog`.
 - [ ] **P2** `toolbar`: bottom bar, `ToolbarItemGroup`, buttons above the keyboard, title menu.
 - [ ] **P2** `inspector`, `TextField` inside an `alert`, `presentationCornerRadius`, `presentationBackgroundInteraction`.
@@ -279,6 +291,9 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 
 ### 4.7 Charts
 
+- [ ] **P1** `PointMark` without `symbol`: nothing is drawn, Apple draws a dot. Seen in `ChartDemo.swift`.
+- [ ] **P1** The texts of the axes: white unless the app gives them a color, so nobody sees them on a light page. Seen in `ChartDemo.swift`.
+- [ ] **P2** `RuleMark`: 2.4 points thick on an iPhone, 1.1 here. And 40 points stay empty on the right of the chart, kept for an axis that is not there: an iPhone uses the whole width.
 - [ ] **P2** `BarMark`, `AreaMark`, `RectangleMark`, `SectorMark`, `RuleMark` on both axes.
 - [ ] **P2** Dates and texts on the axes, colors by series, legends, scales, scrolling, selection.
 
@@ -367,6 +382,44 @@ In this order:
 - [ ] **P2** Glass: `.buttonStyle(.glass)`, `.glassProminent` and `glassEffect`, with blur, then two pieces of glass that join.
 - [ ] **P2** Glass: what chooses between it and the old design: the version of Android, then how smooth the device really is.
 
+### 4.11 The rest of SwiftUI
+
+Read in the interface of SwiftUI for iOS 27.3: about 420 modifiers of `View`, less than a hundred of which exist here. Below is what neither the code nor the rest of this plan had. Each line is to be cut into steps when its turn comes; those that make no sense on Android are then moved to "Not planned", with the reason.
+
+- [ ] **P1** The old names still found in most apps: `foregroundColor`, `accentColor`, `edgesIgnoringSafeArea`, `navigationBarTitle`, `navigationBarItems`, `navigationBarHidden`, `statusBarHidden`, `autocapitalization`, `disableAutocorrection`, `tabItem`, `actionSheet`, `NavigationView`.
+- [ ] **P1** Styles: `textFieldStyle`, `progressViewStyle`, `formStyle`, `labeledContentStyle`, `menuStyle`, `datePickerStyle`, `tabViewStyle`, `textEditorStyle`, `gaugeStyle`, `groupBoxStyle`, `controlGroupStyle`, `disclosureGroupStyle`, `indexViewStyle`, `tableStyle`, `navigationSplitViewStyle`.
+- [ ] **P1** Values that go up and down the tree: `preference`, `transformPreference`, `transformAnchorPreference`, `backgroundPreferenceValue`, `coordinateSpace`, `environmentObject`, `containerValue`.
+- [ ] **P1** Navigation bar: `navigationBarBackButtonHidden`, `toolbarBackgroundVisibility`, `toolbarColorScheme`, `toolbarTitleDisplayMode`, `toolbarTitleMenu`, `toolbarRole`, `navigationSubtitle`, `navigationDocument`, `navigationLinkIndicatorVisibility`, `navigationSplitViewColumnWidth`, `ToolbarSpacer`, `DefaultToolbarItem`.
+- [ ] **P1** Lists: `scrollContentBackground`, `deleteDisabled`, `moveDisabled`, `selectionDisabled`, `headerProminence`, `listItemTint`, `listRowSeparatorTint`, `listSectionSeparator`, `listSectionSeparatorTint`, `listSectionMargins`, `listSectionIndexVisibility`, `sectionIndexLabel`, `sectionActions`, `swipeActionsContainer`, `reorderContainer`.
+- [ ] **P2** Tabs: `Tab`, `TabSection`, `tabViewCustomization`, `tabViewBottomAccessory`, `tabBarMinimizeBehavior`, `defaultAdaptableTabBarPlacement`, `tabViewSearchActivation`, and the header, the footer and the bottom bar of the sidebar.
+- [ ] **P2** Texts: `fontDesign`, `fontWidth`, `textScale`, `allowsTightening`, `lineHeight`, `writingDirection`, `typesettingLanguage`, `textRenderer`, `attributedTextFormattingDefinition`.
+- [ ] **P2** Typing: `submitScope`, `textInputBorderShape`, `textInputFormattingControlVisibility`, `textSelectionAffinity`, `findNavigator`, `findDisabled`, `replaceDisabled`, `writingToolsBehavior`.
+- [ ] **P2** Buttons and menus: `buttonBorderShape`, `buttonSizing`, `buttonRepeatBehavior`, `menuOrder`, `menuIndicator`, `menuActionDismissBehavior`, `paletteSelectionEffect`, `labelsVisibility`, `labelIconToTitleSpacing`, `labelReservedIconWidth`, `sliderThumbVisibility`, `badgeProminence`, `renameAction`.
+- [ ] **P2** Scrolling: `defaultScrollAnchor`, `onScrollPhaseChange`, `onScrollVisibilityChange`, `onScrollTargetVisibilityChange`, `scrollIndicatorsFlash`, `scrollEdgeEffectStyle`, `scrollEdgeEffectHidden`, `scrollInputBehavior`, `scrollGestureAxisLock`, `safeAreaBar`.
+- [ ] **P2** Search: `searchFocused`, `searchCompletion`, `searchSelection`, `searchToolbarBehavior`, `searchPresentationToolbarBehavior`, `searchDictationBehavior`.
+- [ ] **P2** Layout: `ForEach(subviews:)`, `Group(subviews:)`, `gridCellAnchor`, `gridColumnAlignment`, `gridCellUnsizedAxes`, `scenePadding`, `geometryGroup`, `containerShape`, `containerBackground`, `containerCornerOffset`, `layoutDirectionBehavior`, `ArrangementView`, `onHingeChange`.
+- [ ] **P2** Animation: `phaseAnimator`, `keyframeAnimator`, `matchedTransitionSource`, `symbolEffectsRemoved`.
+- [ ] **P2** Look: `backgroundStyle`, `backgroundExtensionEffect`, `luminanceToAlpha`, `allowedDynamicRange`, `materialActiveAppearance`, `symbolColorRenderingMode`, `symbolVariableValueMode`, `privacySensitive`, `unredacted`, `invalidatableContent`, `GlassEffectContainer`, `glassEffectID`, `glassEffectUnion`, `glassEffectTransition`.
+- [ ] **P2** Windows: `dialogIcon`, `dialogSuppressionToggle`, `dismissalConfirmationDialog`, `presentationContentInteraction`, `inspectorColumnWidth`, `persistentSystemOverlays`, `defersSystemGestures`.
+- [ ] **P2** Focus: `focusable`, `focusedValue`, `focusedSceneValue`, `focusedObject`, `focusEffectDisabled`.
+- [ ] **P2** Accessibility, once 6.2 is done: `accessibilityActions`, `accessibilityFocused`, `accessibilityIdentifier`, `accessibilityHeading`, `accessibilityRepresentation`, `accessibilityChildren`, `accessibilityRotor`, `accessibilityInputLabels`, `accessibilityCustomContent`, `accessibilityScrollAction`, `accessibilityZoomAction`, `accessibilityShowsLargeContentViewer`, `accessibilityChartDescriptor`, the `speech…` ones.
+- [ ] **P3** Copy, paste, drag: `copyable`, `cuttable`, `pasteDestination`, `itemProvider`, `dragContainer`, `dragConfiguration`, `dropConfiguration`, `onDragSessionUpdated`, `onDropSessionUpdated`, `springLoadingBehavior`.
+- [ ] **P3** Files and documents: `fileMover`, the `fileDialog…` ones, `DocumentGroupLaunchScene`, `NewDocumentButton`, `userActivity`, `onContinueUserActivity`.
+- [ ] **P3** Pointer and pencil: `hoverEffect`, `defaultHoverEffect`, `onContinuousHover`, `onPencilDoubleTap`, `onPencilSqueeze`.
+- [ ] **P3** `Chart3D`, `UIHostingConfiguration`, `EquatableView`, `defaultAppStorage`, `asyncImageURLSession`, and the columns of `Table`.
+
+### 4.12 The screens of the example
+
+`Example/Sources/Common` shows what Salangane can do, one screen per subject. They are sketches: they build everywhere and open on Android.
+
+- [x] Sketches of the controls, the layouts, a chart, the gestures, the windows and the state.
+- [ ] A screen of texts: styles, formats, a counter, fonts, symbols. Its sketch was taken out: `foregroundStyle` on a `Text` that is joined to another needs iOS 17, and the example starts at iOS 16. Android built it: our `Text` does not say from which iOS its functions exist.
+- [ ] The chart, complete on Android: its points and the texts of its axes are missing (4.7).
+- [x] Compare each of them with an iPhone, in light: iPhone 18 Pro with iOS 27.3, against Android 17. The controls at rest, the layouts, the gestures and the state look the same. What differs is in section 3 (title bar), 4.3 (menus), 4.5 (windows) and 4.7 (chart).
+- [ ] The same comparison in dark, with the design from before Liquid Glass, and for the movements.
+- [ ] Look at them on a watch, a Mac and Apple TV.
+- [ ] A new component gets its place in one of these screens, as in `Gallery.swift`.
+
 ## 5. Everything around the components
 
 ### 5.1 State and data
@@ -374,6 +427,7 @@ In this order:
 - [ ] **P1** `@AppStorage` for `Bool`, `Int`, `Double`, `String`, `Data`, `URL` and optionals: only text enumerations work today.
 - [ ] **P1** `@FocusState` with several fields: only `Bool` works today. `focused(_:equals:)`, `defaultFocus`.
 - [ ] **P1** `ObservableObject`, `@Published`, `@StateObject`, `@ObservedObject`, `@EnvironmentObject`: still found in most apps. To be decided: they come from Combine, which Android does not have.
+- [ ] **P1** `ForEach($items)`, which gives a binding to each element.
 - [ ] **P2** `@SceneStorage`, `@Namespace`, `onPreferenceChange`, `onReceive`, `transformEnvironment`.
 - [ ] **P2** The missing environment values: size classes, `layoutDirection`, `displayScale`, `calendar`, `timeZone`, `isPresented`, `refresh`, `colorSchemeContrast`.
 - [ ] **P3** SwiftData (`@Query`): outside the plugin's scope for now.
@@ -414,13 +468,15 @@ In this order:
 - [x] Answer Android's abstract classes (`ScanCallback`, `BluetoothGattCallback`, `BroadcastReceiver`) in Swift, with `callback`: the build writes a subclass for each one asked for.
 - [ ] **P2** The same for the abstract classes of the libraries (`LocationCallback`), and for those made with a value (`ContentObserver`).
 - [ ] **P1** Deep links, permissions, and notifications: decide what belongs to the plugin and what stays in the app's Kotlin.
+- [ ] **P2** `URLSession`: anything but reading an address (`data(from:)`, `data(for:)`).
 - [ ] **P2** `Settings` of the system: bold text, high contrast, 12 or 24 hours.
 - [ ] **P2** Emulators and devices other than 64-bit ARM: only `arm64-v8a` is built.
 - [ ] **P3** Android widgets, Wear OS, Android TV, ChromeOS.
 
 ### 5.6 For the developer
 
-- [ ] **P1** A list of what is supported, generated from the code and compared with Apple's SwiftUI.
+- [ ] **P1** A list of what is supported, generated from the code and compared with Apple's SwiftUI. The one in `README.md` is written by hand.
+- [ ] **P1** An app that depends on Salangane by its address: the repository is in SHA-256, which SwiftPM 6.4.4 cannot read (`expected an object hash`). Until then, a clone and `path:`.
 - [ ] **P1** A clear message when a function is missing, instead of the compiler's long error.
 - [x] **P1** In Xcode, follow the imports of the `Android` folder (`JavaUtil`, `Firestore`, `KotlinImporter`, `SalanganeKotlin`): completion, quick help, and jumps to the Swift behind a type or a function. How it works is in `CLAUDE.md`, "The Android folder in the editor of Xcode".
 - [ ] **P2** A shorter time between a change and the result on the device.
@@ -453,7 +509,7 @@ In this order:
     - [x] enough free space on the disk.
   - [x] In a terminal, it asks for each thing before installing it (yes, no, or another folder); `--install` installs everything without asking. Without a terminal and without that option, it only checks.
   - [ ] It works from a new clone and on a Mac without anything installed: try it on a new user account.
-  - [ ] `README.md` or a page it points to says which command to run first.
+  - [x] `README.md` or a page it points to says which command to run first.
   - [x] `android` names this command when the tools are missing.
   - [x] Every command stops at once inside SwiftPM's sandbox, and says how to run it.
   - [x] Decided: it also installs Java and the Android SDK. The developer accepts the license, by answering or with `--accept-licenses`.

@@ -132,8 +132,12 @@ This is what Android has. On Apple's platforms, everything is Apple's. Each line
 
 | Screen of the example | What it shows |
 | --- | --- |
-| [`Drawing`](Example/Sources/Common/Drawing.swift) | `Canvas` |
-| [`Motion`](Example/Sources/Common/Motion.swift), [`Scrolling`](Example/Sources/Common/Scrolling.swift) | a spring, a long page |
+| [`ControlsDemo`](Example/Sources/Common/ControlsDemo.swift) | buttons and a style of your own, switch, slider, stepper, picker, menu, text field, focus |
+| [`LayoutDemo`](Example/Sources/Common/LayoutDemo.swift) | `Grid`, `LazyVGrid`, `ViewThatFits`, a `Layout` of your own |
+| [`Drawing`](Example/Sources/Common/Drawing.swift), [`ChartDemo`](Example/Sources/Common/ChartDemo.swift) | `Canvas`, Swift Charts |
+| [`Motion`](Example/Sources/Common/Motion.swift), [`GestureDemo`](Example/Sources/Common/GestureDemo.swift), [`Scrolling`](Example/Sources/Common/Scrolling.swift) | a spring, a finger that drags, a transition, a long page |
+| [`WindowsDemo`](Example/Sources/Common/WindowsDemo.swift) | sheet, whole screen, popover, alert |
+| [`StateDemo`](Example/Sources/Common/StateDemo.swift) | `@Observable`, `@Bindable`, `@Environment`, `@Entry`, `task`, `onChange` |
 | [`Home`](Example/Sources/Common/Home.swift) | images, fonts, plurals, light and dark, navigation |
 | [`SoundDemo`](Example/Sources/Common/SoundDemo.swift), [`FirestoreDemo`](Example/Sources/Common/FirestoreDemo.swift) | what each platform does in its own way |
 

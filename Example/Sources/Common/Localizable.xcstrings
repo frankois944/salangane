@@ -35,25 +35,79 @@
         }
       }
     },
+    "A chart" : {
+
+    },
     "A drawing" : {
+
+    },
+    "A grid" : {
+
+    },
+    "A layout of your own" : {
 
     },
     "A note" : {
 
     },
+    "A popover" : {
+
+    },
     "A sheet" : {
+
+    },
+    "A style of your own" : {
+
+    },
+    "A whole screen" : {
 
     },
     "Add" : {
 
     },
+    "An alert" : {
+
+    },
     "An animation" : {
+
+    },
+    "An observed object" : {
+
+    },
+    "Answer" : {
+
+    },
+    "Apples: %lld" : {
+
+    },
+    "As many columns as there is room for" : {
 
     },
     "Battery" : {
 
     },
+    "Bordered" : {
+
+    },
+    "Buttons" : {
+
+    },
     "Called back by the system" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Cancelled" : {
+
+    },
+    "Changes of the basket" : {
+
+    },
+    "Choices" : {
+
+    },
+    "Clear" : {
 
     },
     "Close" : {
@@ -62,7 +116,35 @@
     "Close up" : {
 
     },
+    "Controls" : {
+
+    },
     "Dark" : {
+
+    },
+    "Day" : {
+
+    },
+    "Day %lld: %lld °C" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Day %1$lld: %2$lld °C"
+          }
+        }
+      }
+    },
+    "Delete" : {
+
+    },
+    "Delete everything?" : {
+
+    },
+    "Deleted" : {
+
+    },
+    "Drag me" : {
 
     },
     "Drawn by Apple's SwiftUI" : {
@@ -77,10 +159,37 @@
     "Firestore" : {
 
     },
+    "Follows the page" : {
+
+    },
+    "Gestures" : {
+
+    },
     "Hello, %@!" : {
 
     },
     "Images and fonts" : {
+
+    },
+    "It is a gift" : {
+
+    },
+    "It points at what opened it" : {
+
+    },
+    "Large" : {
+
+    },
+    "Largest" : {
+
+    },
+    "Last one used" : {
+
+    },
+    "Layout" : {
+
+    },
+    "Less room" : {
 
     },
     "Light" : {
@@ -89,10 +198,34 @@
     "Listener" : {
 
     },
+    "Loading" : {
+
+    },
+    "Mars" : {
+
+    },
+    "Medium" : {
+
+    },
     "Model" : {
 
     },
+    "Moons" : {
+
+    },
+    "More" : {
+
+    },
+    "More room" : {
+
+    },
+    "Neptune" : {
+
+    },
     "Notes played to the end" : {
+
+    },
+    "Nothing yet" : {
 
     },
     "Open" : {
@@ -104,16 +237,28 @@
     "Outputs" : {
 
     },
+    "Pears: %lld" : {
+
+    },
+    "Planet" : {
+
+    },
     "Play a note" : {
 
     },
     "Playing" : {
 
     },
+    "Prominent" : {
+
+    },
     "Read" : {
 
     },
     "Read back from %@" : {
+
+    },
+    "Read elsewhere" : {
 
     },
     "Reset" : {
@@ -134,6 +279,9 @@
     "Scrolling" : {
 
     },
+    "Seconds, counted by a task" : {
+
+    },
     "sheet.hint" : {
       "comment" : "Under the title of the sheet.",
       "extractionState" : "manual",
@@ -146,6 +294,15 @@
         }
       }
     },
+    "Size" : {
+
+    },
+    "Small" : {
+
+    },
+    "Smallest" : {
+
+    },
     "Sound" : {
 
     },
@@ -155,7 +312,16 @@
     "State" : {
 
     },
+    "Steps: %lld" : {
+
+    },
+    "Stop typing" : {
+
+    },
     "System" : {
+
+    },
+    "Temperature" : {
 
     },
     "The button was used %@ times." : {
@@ -183,7 +349,49 @@
         }
       }
     },
+    "The first version that fits" : {
+
+    },
+    "The sheet was closed" : {
+
+    },
     "Theme" : {
+
+    },
+    "There is room for the whole text" : {
+
+    },
+    "This is only an example: nothing is lost." : {
+
+    },
+    "This screen needs a newer system" : {
+
+    },
+    "Title" : {
+
+    },
+    "Total" : {
+
+    },
+    "Touch here" : {
+
+    },
+    "Type" : {
+
+    },
+    "Typing" : {
+
+    },
+    "Values" : {
+
+    },
+    "Waiting" : {
+
+    },
+    "Windows" : {
+
+    },
+    "Wrapped" : {
 
     },
     "Your name" : {
