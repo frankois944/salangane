@@ -190,6 +190,8 @@ struct BuildScenarios: Side {
         try addResources()
         let fourth = try build()
         check("Kotlin changed", try fourth.status == 0 && !isUpToDate("importKotlin", fourth) && exists("Added.swift") && exists("Child.swift"), fourth.text)
+        // Written again, a module is built again, which is most of the time of a build: only what changed may be.
+        check("only what changed is imported", fourth.text.contains("KotlinImporter: ") && !fourth.text.contains("AndroidSDK: "), fourth.text)
         try checkResources(fourth, check)
         // What the editor of Xcode reads is only written when Xcode builds: from a terminal, nobody waits for it.
         let modules = copy.appending(path: ".build/xcode")
@@ -531,9 +533,12 @@ struct BuildScenarios: Side {
     }
 
     /// The same app, somewhere it can be changed. What was built last time goes away: the first build must be a real one.
+    /// But for the Swift made from Kotlin, which takes the longest to build: `importKotlin` sees by itself when it no longer holds.
     private func prepare(_ copy: URL) throws {
         let app = root.appending(path: "Plugin/Tests/App")
-        try? FileManager.default.removeItem(at: copy)
+        for (folder, kept) in [(copy, ".build"), (copy.appending(path: ".build"), "Generated")] {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name != kept { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
+        }
         try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
         for name in ["Package.swift", "Sources"] { try FileManager.default.copyItem(at: app.appending(path: name), to: copy.appending(path: name)) }
         try AndroidApp.addResources(to: copy, from: root)

@@ -5,6 +5,7 @@ import groovy.json.JsonParserType
 import groovy.json.JsonSlurper
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
 import java.lang.reflect.GenericArrayType
 import java.lang.reflect.Modifier
 import java.lang.reflect.ParameterizedType
@@ -60,10 +61,53 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
             val known = done.filterKeys { it in used(module) }
             val chosen = temporaryDir.resolve("$module.config")
             chosen.writeText(choose(coordinates.split(" "), known.values))
-            generate(swiftJava, module, chosen, known)
+            // Written again, the Swift of a module is built again, even when it says the same: it stays as long as what it comes from does.
+            val folder = sources.get().asFile.resolve(module)
+            val stamp = sources.get().asFile.resolve("$module.stamp")
+            val kept = sources.get().asFile.resolve("$module.config")
+            val from = madeFrom(module, chosen, known)
+            if (kept.isFile && stamp.isFile && stamp.readText() == "$from ${digest(listOf(folder))}") {
+                kept.copyTo(chosen, overwrite = true)
+            } else {
+                generate(swiftJava, module, chosen, known)
+                chosen.copyTo(kept, overwrite = true)
+                stamp.writeText("$from ${digest(listOf(folder))}")
+            }
             done[module] = chosen
         }
         warnings.get().asFile.writeText(duplicates(done).joinToString("") { "$it\n" })
+    }
+
+    /** All that the Swift of a module is made from: the classes asked for, where they are, and what writes them. */
+    private fun madeFrom(module: String, config: File, known: Map<String, File>): String {
+        val app = appFolders.get().map { it.asFile } + appJars.get().map { it.asFile }
+        // The other modules use the app's one, for `Context` and the like. What the app writes there is left out: neither Android nor a library mentions it, and it changes with every line of Kotlin.
+        val written = app.flatMap(::classNames).toSet()
+        val used = known.values.flatMap { (JsonSlurper().parse(it) as Map<*, *>).let { all -> (all["classes"] as Map<*, *>).entries } }.filter { it.key !in written }.map { "${it.key}=${it.value}" }.sorted()
+        val own = if ("app" in modules.get().getValue(module).split(" ")) app else emptyList()
+        val plugin = File(ImportKotlin::class.java.protectionDomain.codeSource.location.toURI())
+        return digest(listOf(config, plugin) + versions.files + libraries.files + own, "$swiftVersion $ndkVersion $used")
+    }
+
+    /** The classes in a folder or a jar, by their names. */
+    private fun classNames(root: File): List<String> {
+        val files = when {
+            root.isDirectory -> root.walk().filter { it.extension == "class" }.map { it.relativeTo(root).path }.toList()
+            root.isFile -> JarFile(root).use { jar -> jar.entries().asSequence().map { it.name }.toList() }
+            else -> emptyList()
+        }
+        return files.map { it.removeSuffix(".class").replace('/', '.') }
+    }
+
+    /** Changes with the name or the content of any of these files. */
+    private fun digest(roots: List<File>, more: String = ""): String {
+        val sum = MessageDigest.getInstance("SHA-256")
+        sum.update(more.toByteArray())
+        for (root in roots) for (file in root.walkTopDown().filter { it.isFile }.sortedBy { it.path }) {
+            sum.update(file.relativeTo(root).path.toByteArray())
+            sum.update(file.readBytes())
+        }
+        return sum.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** The modules this one uses, and those they use themselves. */

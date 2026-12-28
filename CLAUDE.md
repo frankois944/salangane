@@ -226,6 +226,7 @@ Say it when it grows. Today: the code for older versions of Android than the dev
 
 ## Pitfalls already met
 
+- SwiftPM builds a module again when its files are written again, even with the same text: `importKotlin` keeps the Swift of a module while what it comes from has not changed (the classes asked for, their libraries, the plugin; the app's classes only for the module that holds them), and notes it in `.build/Generated/<module>.stamp`. The tests keep that folder of their copies from one run to the next.
 - Content that SwiftUI calls later (`ForEach`, `GeometryReader`, a sheet) is read inside `node.tracking`, otherwise the screen is not rebuilt when a value changes.
 - The eventfd of Dispatch's main queue is drained on every wake-up (`CJNI.c`), otherwise the processor spins for nothing.
 - `UserDefaults` crashes on Android when writing some lists: `SavedDefaults` replaces it.
