@@ -30,7 +30,7 @@ abstract class SwiftTask @Inject constructor(@get:Internal protected val process
     @get:Internal abstract val androidSDK: DirectoryProperty
     @get:Internal abstract val variables: MapProperty<String, String>
     @get:Internal abstract val swiftPackage: DirectoryProperty
-    /** `release`, or `debug` to follow the Swift step by step from Xcode: slower, but every variable can be read. */
+    /** `debug` for the debug app: quicker to build, and Xcode can follow it step by step. `release`, optimised, for the release app. */
     @get:Input abstract val configuration: Property<String>
     /** Counts the lines the tests go through (`-Psalangane.coverage=true`). Only for Salangane's own tests. */
     @get:Input abstract val coverage: Property<Boolean>

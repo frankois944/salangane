@@ -109,6 +109,7 @@ struct BuildScenarios: Side {
         check("first build", first.status == 0 && first.text.contains("App built: "), first.text)
         guard first.status == 0 else { return checks }
         check("nothing built next to the library", FileManager.default.fileExists(atPath: copy.appending(path: ".build/gradle/salangane/intermediates").path))
+        check("a Swift that is quick to build in the debug app", swiftBuilt("debugger").contains("Products/Debug-android"), swiftBuilt("debugger"))
         let content = try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk.path]).text.split(separator: "\n").map(String.init)
         check("libraries of the app", Set(content.filter { $0.hasPrefix("lib/") }) == ["lib/arm64-v8a/libTestApp.so", "lib/arm64-v8a/libc++_shared.so"], "\(content.filter { $0.hasPrefix("lib/") })")
         check("files of the app", Set(content.filter { $0.hasPrefix("assets/app/") }) == ["assets/app/Localizable.xcstrings", "assets/app/data.txt", "assets/app/SalanganeTest-Regular.ttf", "assets/app/SalanganeTest-Bold.ttf", "assets/app/SalanganeTest-Italic.ttf", "assets/app/DancingScript.ttf"], "\(content.filter { $0.hasPrefix("assets/") })")
@@ -326,6 +327,7 @@ struct BuildScenarios: Side {
         let release = try deploy(copy, ["--build-only", "--release"] + gradle, settings), published = try describe("release")
         check("release", release.status == 0 && release.text.contains("App built: \(apk("release").path)") && !published.contains("application-debuggable") && published.contains("versionCode='34' versionName='1.2 beta'"), release.status == 0 ? published : release.text)
         guard release.status == 0 else { return checks }
+        check("an optimised Swift in the release app", swiftBuilt("debuggerRelease").contains("Products/Release-android"), swiftBuilt("debuggerRelease"))
         check("libraries of the release app", try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk("release").path]).text.contains("lib/arm64-v8a/libTestApp.so"))
         // Neither changed nor written again, even for the store.
         let opened = copy.appending(path: ".build/opened")
@@ -504,6 +506,11 @@ struct BuildScenarios: Side {
     private static var agent: String? {
         let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".gradle/caches/modules-2/files-2.1/org.jacoco/org.jacoco.agent/0.8.15")
         return (FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL])?.first { $0.lastPathComponent.hasSuffix("-runtime.jar") }?.path
+    }
+
+    /// Where SwiftPM put the library of the app, as written for the debugger: the folder says how it was built.
+    private func swiftBuilt(_ file: String) -> String {
+        ((try? String(contentsOf: copy.appending(path: ".build/gradle/build/\(file).json"), encoding: .utf8)) ?? "").replacing("\\/", with: "/")
     }
 
     /// What Android will read in the app: its name, its version, its permissions.

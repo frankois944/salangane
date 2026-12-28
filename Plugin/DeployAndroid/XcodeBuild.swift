@@ -46,9 +46,9 @@ struct XcodeBuild {
 
 /// What `android` builds.
 enum BuildKind {
-    /// The debug app, with a fast Swift.
+    /// The debug app, installed and opened.
     case normal
-    /// The debug app, with a Swift that Xcode can follow step by step.
+    /// The debug app, made ready for the debugger of Xcode, which opens it.
     case debug
     case release
 

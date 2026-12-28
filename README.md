@@ -165,6 +165,8 @@ swift package --disable-sandbox android
 
 `--disable-sandbox` is always needed: Gradle does not work inside SwiftPM's sandbox.
 
+The Swift of the debug app is not optimised: it builds much faster, and runs slower than in the release app. `-- -Psalangane.swift=release` optimises it.
+
 ## Interoperability (experimental)
 
 What SwiftUI does not cover is written for each platform. On Android, Swift calls Kotlin, Java and Android itself through modules made by the build: no JNI to write.

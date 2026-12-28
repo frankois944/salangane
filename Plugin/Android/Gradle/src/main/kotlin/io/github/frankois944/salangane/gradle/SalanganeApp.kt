@@ -25,7 +25,7 @@ class SalanganeApp : Plugin<Project> {
         // Specific to each machine, and only for the tools that are not in their usual folder: SWIFT_ANDROID_TOOLS, and `swift.tools` in local.properties, outside the repository.
         val swiftTools = providers.environmentVariable("SWIFT_ANDROID_TOOLS").orElse("").zip(
             providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text -> Properties().apply { load(text.reader()) }.getProperty("swift.tools").orEmpty() }.orElse("")) { variable, written -> "$variable:$written" }
-        val swiftConfiguration = providers.gradleProperty("salangane.swift").orElse("release")
+        val swiftConfiguration = providers.gradleProperty("salangane.swift").orElse("debug")
         val measures = providers.gradleProperty("salangane.coverage").map { it == "true" }.orElse(false)
         val ownCache = providers.gradleProperty("salangane.cache")
         val pause = providers.gradleProperty("salangane.pause").map { it.toLong() }.orElse(2_000L)
@@ -90,7 +90,7 @@ class SalanganeApp : Plugin<Project> {
         val forXcode = fromXcode("xcode") == "true" && screens.asFile.listFiles().orEmpty().any { it.extension == "xcodeproj" }
         android.onVariants { variant ->
             val suffix = if (variant.name == "debug") "" else variant.name.replaceFirstChar { it.uppercase() }
-            // The debug app has a fast Swift too, unless Xcode has to follow it.
+            // The Swift of the debug app is not optimised: building it takes much less time, which is what counts while writing an app.
             val chosen = if (variant.buildType == "debug") swiftConfiguration else provider { "release" }
             // They all write the imported Swift in the same place, where `Package.swift` expects it: one version is finished before the next one starts.
             val before = earlier.toList()
