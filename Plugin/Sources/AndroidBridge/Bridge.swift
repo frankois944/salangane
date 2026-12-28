@@ -47,7 +47,8 @@ extension Env {
         let type = env.jni.GetObjectClass!(env, object)!
         for (name, signature) in [("measure", "(Ljava/lang/String;[IFII)[F"), ("forget", "(I)V"), ("open", "(Ljava/lang/String;)V"), ("keepAwake", "(Z)V"),
                                   ("share", "(Ljava/lang/String;)V"), ("edit", "(Ljava/lang/String;Ljava/lang/String;FFFFFII)V"), ("stopEditing", "()V"),
-                                  ("requestFrame", "()V"), ("forceTheme", "(I)V"), ("nameFont", "(ILjava/lang/String;)V"), ("findImage", "(Ljava/lang/String;Z)[F"), ("fetch", "(JLjava/lang/String;D)V")] {
+                                  ("requestFrame", "()V"), ("forceTheme", "(I)V"), ("nameFont", "(ILjava/lang/String;)V"), ("findImage", "(Ljava/lang/String;Z)[F"), ("fetch", "(JLjava/lang/String;D)V"),
+                                  ("measureView", "(IFF)[F"), ("placeViews", "([I)V"), ("removeView", "(I)V"), ("giveFinger", "(II)Z"), ("takeFingers", "(I)V")] {
             methods[name] = env.jni.GetMethodID!(env, type, name, signature)
         }
         env.jni.DeleteLocalRef!(env, type)
@@ -102,6 +103,24 @@ extension Env {
         }
     }
 
+    /// A side Swift says nothing about is negative. One without end stays so, in both directions.
+    func measureView(_ id: Int32, _ proposal: ProposedViewSize) -> CGSize {
+        with([.int(id), .float(proposal.width ?? -1), .float(proposal.height ?? -1)]) { env, values in
+            guard let array = env.jni.CallObjectMethodA!(env, target, methods["measureView"]!, values) else { return .zero }
+            return withUnsafeTemporaryAllocation(of: Float.self, capacity: 2) { m in
+                env.jni.GetFloatArrayRegion!(env, array, 0, 2, m.baseAddress)
+                return CGSize(width: CGFloat(m[0]), height: CGFloat(m[1]))
+            }
+        }
+    }
+    func placeViews(_ views: [Platform.PlacedView]) {
+        call("placeViews", .ints(views.flatMap { view in
+            let m = view.matrix
+            return [view.id] + [m.a, m.b, m.c, m.d, m.tx, m.ty, view.size.width, view.size.height].map { Int32(bitPattern: Float($0).bitPattern) }
+        }))
+    }
+    func giveFinger(_ view: Int32, _ finger: Int) -> Bool { with([.int(view), .int(Int32(finger))]) { env, values in env.jni.CallBooleanMethodA!(env, target, methods["giveFinger"]!, values) != 0 } }
+
     func fillPlatform() {
         let platform = Platform.shared
         platform.measureText = measure
@@ -117,6 +136,11 @@ extension Env {
         platform.forceTheme = { self.call("forceTheme", .int($0 == .dark ? 2 : $0 == .light ? 1 : 0)) }
         platform.findImage = findImage
         platform.nameFont = { self.call("nameFont", .int($0), .text($1)) }
+        platform.measureView = measureView
+        platform.placeViews = placeViews
+        platform.removeView = { self.call("removeView", .int($0)) }
+        platform.giveFinger = giveFinger
+        platform.takeFingers = { self.call("takeFingers", .int($0)) }
         Network.fetch = { url, seconds, answer in
             Task { @MainActor in
                 Requests.last += 1
@@ -163,7 +187,7 @@ public func prepare(_ env: Env, _: jobject, _ system: jobject, _ library: jstrin
         }
         Catalog.install(catalogs, languages: languages)
         // A recreated page finds the app where it was, in the current language.
-        if let host { host.update { $0.locale = Catalog.locale }; host.redraw(); return }
+        if let host { host.update { $0.locale = Catalog.locale }; host.remakeViews(); host.redraw(); return }
         print_to_log()
         listen_to_main_queue()
         // `@main` generates a `main` function, as on iPad; here, it only says which app it is.
@@ -244,3 +268,13 @@ public func answer(_ env: Env, _: jobject, _ id: jlong, _ status: jint, _ body: 
     }
     onMain { Requests.waiting.removeValue(forKey: id)?(Int(status), data) }
 }
+
+/// Android closes the page: its views are released while it is still there.
+@_cdecl("Java_io_github_frankois944_salangane_Bridge_close")
+public func close(_: Env, _: jobject) { onMain { host?.releaseViews() } }
+/// An Android view wants another size.
+@_cdecl("Java_io_github_frankois944_salangane_Bridge_viewResized")
+public func viewResized(_: Env, _: jobject, _ id: jint) { onMain { host?.viewResized(id) } }
+/// An Android view asks to keep its fingers, or no longer does.
+@_cdecl("Java_io_github_frankois944_salangane_Bridge_keepFingers")
+public func keepFingers(_: Env, _: jobject, _ areKept: jboolean) { onMain { host?.fingers.keep(areKept != 0) } }

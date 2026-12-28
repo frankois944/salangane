@@ -21,6 +21,9 @@ func report(_ text: String) { Reports().add(text) }
         for file in files { try? "content".write(to: file, atomically: true, encoding: .utf8) }
         Anchor.view?.window?.rootViewController?.present(UIActivityViewController(activityItems: files, applicationActivities: nil), animated: true)
     case "fetch": Task { report("fetched \(await Overridden.fetch(value))") }
+    case "stone": checkViews()
+    case "rows": Changing.shared.rows = value
+    case "other": Changing.shared.isOther = value == "on"
     case "print": print("printed by Swift")
     case "checks": Task { await Checks.run(); report("checked") }
     case "coverage": writeCoverage(value)

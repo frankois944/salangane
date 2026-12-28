@@ -3,10 +3,10 @@ import SwiftUI
 /// The screens the list leads to.
 enum Destination: Hashable, CaseIterable {
     case controls, layout, drawing, chart, animation, gestures, scrolling, windows, state
-    case sound, firestore
+    case nativeView, map, sound, firestore
 
-    /// Drawn by SwiftUI alone, then what goes through `Platform`.
-    static let screens = allCases.filter { !services.contains($0) }, services = [Destination.sound, .firestore]
+    /// Drawn by SwiftUI alone, then what each platform does in its own way.
+    static let screens = allCases.filter { !services.contains($0) }, services = [Destination.nativeView, .map, .sound, .firestore]
 
     var title: LocalizedStringKey {
         switch self {
@@ -19,6 +19,8 @@ enum Destination: Hashable, CaseIterable {
         case .scrolling: "Scrolling"
         case .windows: "Windows"
         case .state: "State"
+        case .nativeView: "Views of the system"
+        case .map: "A map"
         case .sound: "Sound"
         case .firestore: "Firestore"
         }
@@ -81,6 +83,8 @@ struct Home: View {
                 case .scrolling: Scrolling()
                 case .windows: WindowsDemo()
                 case .state: if #available(iOS 17, macOS 14, tvOS 17, watchOS 10, *) { StateDemo() } else { Text("This screen needs a newer system") }
+                case .nativeView: NativeViewDemo()
+                case .map: MapDemo()
                 case .sound: SoundDemo()
                 case .firestore: FirestoreDemo()
                 }

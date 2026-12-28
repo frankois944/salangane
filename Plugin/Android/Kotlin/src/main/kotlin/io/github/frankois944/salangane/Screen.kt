@@ -24,15 +24,18 @@ import android.widget.FrameLayout
 internal class Screen(context: Context, private val minimum: SizeF?, private val isGlass: Boolean) : FrameLayout(context), Choreographer.FrameCallback {
     val texts = texts(context)
     val images = images(context)
-    private val drawings = Drawings(texts, images)
+    /** The views of Android in the page. Under the text field, and drawn by `drawings`. */
+    val views = HostedViews(context, ::requestFrame)
+    private val drawings = Drawings(texts, images, views)
     private var list = IntArray(1)
     private var isRequested = false
     /** How many pixels in one SwiftUI point. */
     private var scale = 1f
+        set(value) { field = value; views.scale = value }
     private var field: EditText? = null
     private var isFilledBySwift = false
 
-    init { setWillNotDraw(false); isMotionEventSplittingEnabled = true }
+    init { setWillNotDraw(false); isMotionEventSplittingEnabled = true; addView(views, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
 
     fun requestFrame() {
         if (isRequested) return
@@ -48,6 +51,9 @@ internal class Screen(context: Context, private val minimum: SizeF?, private val
 
     override fun doFrame(nanos: Long) {
         isRequested = false
+        // Not laid out yet: the views would be measured with a wrong scale. `measureSpace` asks again.
+        if (width == 0) return
+        views.sayResized()
         val answer = Bridge.image(nanos / 1e9) ?: return
         if (answer.size > 1) { list = answer; invalidate() }
         if (answer[0] == 1) requestFrame()
@@ -68,6 +74,7 @@ internal class Screen(context: Context, private val minimum: SizeF?, private val
         // An app made for a minimum size keeps its layout on anything smaller: everything shrinks a little.
         val shrink = if (minimum == null) 1f else minOf(minOf(width, height) / density / minOf(minimum.width, minimum.height), maxOf(width, height) / density / maxOf(minimum.width, minimum.height), 1f)
         scale = density * shrink
+        requestFrame()
         val insets = rootWindowInsets
         val (left, top, right, bottom) = if (insets == null) listOf(0, 0, 0, 0) else if (android.os.Build.VERSION.SDK_INT >= 30) {
             insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()).let { listOf(it.left, it.top, it.right, it.bottom) }
@@ -85,13 +92,13 @@ internal class Screen(context: Context, private val minimum: SizeF?, private val
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val time = event.eventTime / 1e3
         fun send(kind: Int, index: Int) = Bridge.finger(kind, event.getPointerId(index), event.getX(index) / scale, event.getY(index) / scale, time)
-        when (event.actionMasked) {
+        views.follow(event) { when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> { requestUnbufferedDispatch(event); send(0, 0) }
             MotionEvent.ACTION_POINTER_DOWN -> send(0, event.actionIndex)
             MotionEvent.ACTION_MOVE -> for (index in 0 until event.pointerCount) send(1, index)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> send(2, event.actionIndex)
             MotionEvent.ACTION_CANCEL -> send(3, 0)
-        }
+        } }
         return true
     }
 

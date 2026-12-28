@@ -155,6 +155,8 @@ struct Lineup {
 
     /// A point of the screen, in the coordinates of this box.
     final func local(_ p: CGPoint) -> CGPoint { ancestors.reversed().reduce(p) { $1.inside($0) } }
+    /// The other way round.
+    final func screen(_ p: CGPoint) -> CGPoint { ancestors.reduce(p) { $1.outside($0) } }
     /// The boxes around this one, the nearest first.
     private final var ancestors: [Box] {
         var chain: [Box] = [], node = self.node.parent

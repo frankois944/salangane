@@ -46,7 +46,7 @@ import KotlinImporter
 func highest() -> Int32 { Dice(6).highest() }
 ```
 
-It works the same way for [your Kotlin and your Java](#your-kotlin-and-your-java), [the libraries of Android](#a-library-of-android) and [Android's own classes](#androids-own-classes), Bluetooth or audio for example. Not everything goes through yet: [what does, and what does not](#what-goes-through).
+It works the same way for [your Kotlin and your Java](#your-kotlin-and-your-java), [the libraries of Android](#a-library-of-android) and [Android's own classes](#androids-own-classes), Bluetooth or audio for example. A component of Android, such as a map, goes [in the middle of a SwiftUI screen](#a-view-of-android-in-a-screen). Not everything goes through yet: [what does, and what does not](#what-goes-through).
 
 ## Before you start
 
@@ -61,6 +61,7 @@ It works the same way for [your Kotlin and your Java](#your-kotlin-and-your-java
   - [Android's own classes](#androids-own-classes)
   - [What goes through](#what-goes-through)
   - [One interface for all platforms](#one-interface-for-all-platforms)
+  - [A view of Android in a screen](#a-view-of-android-in-a-screen)
 - [What works](#what-works)
 - [What does not work yet](#what-does-not-work-yet)
 - [How it works](#how-it-works)
@@ -176,6 +177,7 @@ What SwiftUI does not cover is written for each platform. On Android, Swift call
 | your own Kotlin or Java | `.kotlin("KotlinImporter")` | [Your Kotlin and your Java](#your-kotlin-and-your-java) |
 | a library of Android | `.kotlin("Firestore", "group:name:version")` | [A library of Android](#a-library-of-android) |
 | Android's own classes | `.kotlin("AndroidSDK", .bluetooth)` | [Android's own classes](#androids-own-classes) |
+| a component of Android in a screen | the module it comes from | [A view of Android in a screen](#a-view-of-android-in-a-screen) |
 
 To use the result from the screens you share, read [one interface for all platforms](#one-interface-for-all-platforms).
 
@@ -238,7 +240,18 @@ In the example: [`Device.kt`](Example/AndroidApp/src/main/kotlin/bridge/Device.k
 
 Name it as in Gradle, `group:name:version`. It comes with everything it depends on. Kotlin is only needed for its abstract classes, which Swift cannot answer yet.
 
-In the example: [Firestore](Example/Sources/Android/FirestoreNotes.swift), written in Swift alone.
+Swift receives the main package of the library. When its classes are in several packages, name the others after it, or a single class:
+
+```swift
+.kotlin(
+    "MapLibreAndroid", "org.maplibre.gl:android-sdk:13.8.1",
+    "org.maplibre.android.maps", "org.maplibre.android.camera", "org.maplibre.android.geometry", "android.os.Bundle"
+),
+```
+
+A package comes without those inside it. A function that mentions a class nobody named is left out: that is why `Bundle`, a class of Android, is there too.
+
+In the example, written in Swift alone: [Firestore](Example/Sources/Android/FirestoreNotes.swift) and [MapLibre](Example/Sources/Android/CityMap.swift).
 
 ### Android's own classes
 
@@ -351,6 +364,73 @@ struct PlatformBadge: View {
 
 In the example: `PlatformBadge.swift` for [Apple](Example/Sources/Apple/PlatformBadge.swift) and for [Android](Example/Sources/Android/PlatformBadge.swift).
 
+### A view of Android in a screen
+
+Any `View` of Android, of a library or of your Kotlin goes in the middle of a SwiftUI screen, as `UIViewRepresentable` does for UIKit. Here, Android's own stars, asked for with `.kotlin("AndroidSDK", "android.widget.RatingBar")`:
+
+```swift
+// Sources/Android/RatingStars.swift
+import AndroidSDK
+import SalanganeKotlin
+import SwiftUI
+
+struct RatingStars: AndroidViewRepresentable {
+    @Binding var value: Int
+
+    @MainActor final class Coordinator {
+        var value: Binding<Int>
+        init(_ value: Binding<Int>) { self.value = value }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator($value) }
+
+    func makeView(context: ViewContext) -> RatingBar {
+        let bar = RatingBar(context.android())
+        bar.setNumStars(5)
+        bar.setStepSize(1)
+        let coordinator = context.coordinator
+        let listener: RatingBar.OnRatingBarChangeListener = callback { values in
+            let stars = Int(values.first??.as(RatingBar.self)?.getRating() ?? 0)
+            MainActor.assumeIsolated { if coordinator.value.wrappedValue != stars { coordinator.value.wrappedValue = stars } }
+        }
+        bar.setOnRatingBarChangeListener(listener)
+        return bar
+    }
+
+    func updateView(_ bar: RatingBar, context: ViewContext) {
+        context.coordinator.value = $value
+        bar.setRating(Float(value))
+    }
+}
+```
+
+Write a view with the same name in `Sources/Apple`, and the screens you share use `RatingStars(value: $stars)` on every platform.
+
+| | |
+| --- | --- |
+| `makeView` | makes the view, once. `context.android()` is the `Context` Android's views ask for |
+| `updateView` | called after it, then each time a value it reads changes |
+| `dismantleView` | the view has left the screen, or Android closes the page |
+| `makeCoordinator` | an object that lives as long as the view, for its listeners. Do not let a listener hold the view itself: use the one it receives, or neither would be released |
+| `sizeThatFits` | the size, when the one Android measures is not the right one |
+| `interaction` | who gets the fingers, see below |
+
+`ViewContext` is what Apple calls `Context`: here, that name is Android's.
+
+The view behaves as any other of the screen. `frame`, `padding`, stacks, `clipShape`, `opacity`, `rotationEffect`, `overlay`, sheets and transitions apply to it, in the same frame as the rest. In an `if` or a `ForEach`, it is made when it arrives, released when it goes, and stays the same when its row moves. When it changes size by itself, what is around it moves.
+
+**Fingers.** The view gets those put on it, and the page takes them back as soon as it scrolls. A view that keeps them, as a slider does, is listened to. For what moves in every direction, such as a map, write `var interaction: AndroidViewInteraction { .nonCooperative }`: the page then never scrolls from there.
+
+**Life.** When the phone turns or the page changes size, the view stays and is measured again. When Android makes a new page, the view is released and made again, and your `@State` stays. A component that has to know when the app leaves the screen reads `context.environment.scenePhase` in `updateView`, as the map of the example does.
+
+What to know:
+
+- a view drawn on a surface of its own (`SurfaceView`, for some videos and maps) cannot always be cut, turned or see-through: ask for its `TextureView` version, as `textureMode(true)` does for MapLibre;
+- a file that imports a module holding `android.view.View` has two types named `View`: write `SwiftUI.View` there;
+- the theme, the text size and the language of SwiftUI are not passed on to the view, and the keyboard does not go from a field of SwiftUI to one of Android;
+- a function of Compose has to be put in a `ComposeView` by your Kotlin: nothing does it for you yet.
+
+In the example: [`RatingStars`](Example/Sources/Android/RatingStars.swift) among the rows of a list, and [`CityMap`](Example/Sources/Android/CityMap.swift), a map of OpenStreetMap drawn by [MapLibre](https://maplibre.org), without a key, on Android as on the iPhone.
+
 ## What works
 
 This is what Android has. On Apple's platforms, everything is Apple's. Each line was compiled for Android, and the [example](Example/Sources/Common) shows a good part of it:
@@ -364,6 +444,7 @@ This is what Android has. On Apple's platforms, everything is Apple's. Each line
 | [`WindowsDemo`](Example/Sources/Common/WindowsDemo.swift) | sheet, whole screen, popover, alert |
 | [`StateDemo`](Example/Sources/Common/StateDemo.swift) | `@Observable`, `@Bindable`, `@Environment`, `@Entry`, `task`, `onChange` |
 | [`Home`](Example/Sources/Common/Home.swift) | images, fonts, plurals, light and dark, navigation |
+| [`NativeViewDemo`](Example/Sources/Common/NativeViewDemo.swift), [`MapDemo`](Example/Sources/Common/MapDemo.swift) | components of each system in a SwiftUI screen: stars in a list, a map |
 | [`SoundDemo`](Example/Sources/Common/SoundDemo.swift), [`FirestoreDemo`](Example/Sources/Common/FirestoreDemo.swift) | what each platform does in its own way |
 
 ### Views
@@ -380,6 +461,7 @@ This is what Android has. On Apple's platforms, everything is Apple's. Each line
 | Drawing | `Canvas`, `TimelineView`, `Path`, your own `Shape`, `Rectangle`, `RoundedRectangle`, `UnevenRoundedRectangle`, `Circle`, `Ellipse`, `Capsule` |
 | Charts | `Chart` with `LineMark`, `RuleMark(x:)`, `PointMark` if you give it a `symbol`, axes, annotations, `chartXSelection` |
 | App | `App`, `WindowGroup`, `scenePhase` |
+| Android's own | `AndroidViewRepresentable`, for any `View` of Android |
 
 `LazyVStack` and `LazyHStack` work, but build all their rows at once, as `List` and `LazyVGrid` do: a list of thousands of rows is slow.
 
@@ -489,8 +571,7 @@ The most expected ones. A screen that uses them does not build on Android:
 - `preference(key:)`, `coordinateSpace(_:)`, `zIndex`;
 - `foregroundColor`, `NavigationView` and the other old names;
 - `blur`, `mask`, `cornerRadius`, materials, `glassEffect`;
-- colors of the asset catalogs, Markdown in a `Text`;
-- an Android view inside a SwiftUI screen.
+- colors of the asset catalogs, Markdown in a `Text`.
 
 Right-to-left languages are laid out from left to right, and the page does not move above the keyboard.
 

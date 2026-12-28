@@ -42,6 +42,7 @@ struct Gallery: View {
         case "list": GalleryList().font(.shared(17))
         case "grid": GalleryGrid()
         case "scroll": GalleryScroll()
+        case "views": GalleryViews()
         case "images": GalleryImages()
         case "fonts": GalleryFonts()
         default: Text(verbatim: "?")
@@ -260,6 +261,30 @@ private struct GalleryScroll: View {
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { ForEach(0..<8) { item in RoundedRectangle(cornerRadius: 10).fill(.blue).frame(width: 90, height: 70).place("card.\(item)") } }.padding(.horizontal) }.place("cards")
             ScrollView(showsIndicators: false) { VStack(spacing: 4) { ForEach(0..<20) { row in (row % 2 == 0 ? Color.orange : .brown).frame(height: 44) } } }.place("rows")
         }
+    }
+}
+
+/// Views of each system, UIKit's and Android's, among those of SwiftUI: in a stack, cut, see-through, under a drawing, turned, and in a page that scrolls.
+private struct GalleryViews: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) { NativeColor(rgb: 0xFF3B30).frame(width: 50, height: 40).place("fixed"); NativeColor(rgb: 0x34C759).frame(height: 40).place("wide"); Color.orange.frame(width: 40, height: 40).place("after") }.place("row")
+            HStack(spacing: 14) {
+                NativeColor(rgb: 0x007AFF).clipShape(RoundedRectangle(cornerRadius: 20)).frame(width: 80, height: 80).place("cut")
+                NativeColor(rgb: 0x007AFF).overlay { Color.yellow.frame(width: 40, height: 40) }.frame(width: 80, height: 80).place("under")
+                ZStack { Color.red.frame(width: 80, height: 30); NativeColor(rgb: 0x007AFF).frame(width: 40, height: 80).opacity(0.5) }.place("faded")
+            }
+            NativeColor(rgb: 0xAF52DE).frame(width: 60, height: 30).rotationEffect(.degrees(30)).scaleEffect(1.5).frame(height: 90).place("turned")
+            // The first row on the screen is cut by the edge of the page.
+            ScrollViewReader { reader in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 6) { ForEach(0..<12) { row in NativeColor(rgb: row % 2 == 0 ? 0xFF9500 : 0x8E8E93).frame(height: 44).padding(.horizontal, 20).id(row) } }
+                }
+                .onAppear { reader.scrollTo(6, anchor: .bottom) }
+            }
+            .place("page")
+        }
+        .padding()
     }
 }
 

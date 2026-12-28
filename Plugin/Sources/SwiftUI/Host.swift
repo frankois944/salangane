@@ -39,6 +39,16 @@ import CoreGraphics
         images[key] = .some(found)
         return found
     }
+    /// A view of Android in the page. `matrix`: from its own points to those of the screen.
+    public struct PlacedView: Equatable { public let id: Int32, matrix: CGAffineTransform, size: CGSize }
+    public var measureView: (_ id: Int32, ProposedViewSize) -> CGSize = { _, _ in .zero }
+    /// Those that are on the screen: the others are hidden.
+    public var placeViews: ([PlacedView]) -> Void = { _ in }
+    public var removeView: (_ id: Int32) -> Void = { _ in }
+    /// Gives the finger that has just been put down to a view, which can refuse it.
+    public var giveFinger: (_ view: Int32, _ finger: Int) -> Bool = { _, _ in false }
+    /// Takes all its fingers back from a view.
+    public var takeFingers: (_ view: Int32) -> Void = { _ in }
     private var fonts: [String: Int32] = [:]
     func fontID(_ name: String) -> Int32 {
         if let id = fonts[name] { return id }
@@ -77,6 +87,13 @@ public struct SystemLook: Equatable, Sendable {
     struct Reader { weak var node: Node?; let isOutdated: @MainActor (Node) -> Bool }
     var readers: [Reader] = []
     var checksGeometry = false
+    /// The views of Android, by number, then those the last frame shows, and where Kotlin was told to put them.
+    var systemViews: [Int32: SystemViewBox] = [:], shownViews: [Platform.PlacedView] = [], placedViews: [Platform.PlacedView] = []
+    var placesViews = false
+    /// Without a page, no view can be made: these wait for the next one.
+    var hasPage = true, waitingViews: [Node] = []
+    /// Those that changed size by themselves.
+    var resized: [Node] = []
     private var needsPaint = true
     public private(set) var size = CGSize.zero
     public private(set) var safeArea = EdgeInsets()
@@ -146,7 +163,7 @@ public struct SystemLook: Equatable, Sendable {
     }
     func clean(_ node: Node) { dirty[ObjectIdentifier(node)] = nil }
     /// A new screen has not received anything yet, even if nothing changed.
-    public func redraw() { Platform.shared.forceTheme(barsScheme); repaint() }
+    public func redraw() { placesViews = true; Platform.shared.forceTheme(barsScheme); repaint() }
     func repaint() { needsPaint = true; wake() }
     /// After the current update: an action must not change what is being computed.
     func later(_ action: @escaping () -> Void) { actions.append(action); wake() }
@@ -182,11 +199,13 @@ public struct SystemLook: Equatable, Sendable {
         guard needsPaint else { return (nil, goesOn) }
         needsPaint = false
         renderer.begin()
+        shownViews = []
         TextCache.nextImage()
         // The window's background, white or black, as on iPad.
         renderer.fill(Path(CGRect(origin: .zero, size: size)), .color(Color.standardPage(root.env, isLayer: false)))
         root.box?.draw(renderer)
         layers.forEach { $0.draw(renderer) }
+        placeViews()
         return (renderer.words, goesOn)
     }
     /// Applies right away what is waiting for the next frame: in the background, there are none.
@@ -196,6 +215,9 @@ public struct SystemLook: Equatable, Sendable {
     private func update() {
         animation = pendingAnimation
         pendingAnimation = nil
+        let resized = resized
+        self.resized = []
+        for node in resized where !node.isGone { settle(node); needsPaint = true }
         var rounds = 0
         while !dirty.isEmpty, rounds < 40 {
             rounds += 1
@@ -407,7 +429,7 @@ public struct Animation: Equatable, Sendable {
     private(set) var words: [Int32] = []
     /// The texts of a kept drawing, not to be forgotten while it is in use.
     var texts: Set<TextCache.Key> = []
-    enum Order: Int32 { case save = 1, restore, matrix, clip, layer, fill, stroke, text, image, glass }
+    enum Order: Int32 { case save = 1, restore, matrix, clip, layer, fill, stroke, text, image, glass, view }
 
     func begin() { words.removeAll(keepingCapacity: true) }
     func put(_ value: CGFloat) { words.append(Int32(bitPattern: Float(value).bitPattern)) }
@@ -430,6 +452,8 @@ public struct Animation: Equatable, Sendable {
         put(.image); put(id); put(rect.minX); put(rect.minY); put(rect.maxX); put(rect.maxY); put(tint == nil ? Int32(0) : 1)
         if let tint { put(tint, 1) }
     }
+    /// A view of Android, which draws itself there.
+    func view(_ id: Int32, _ corner: CGPoint) { put(.view); put(id); put(corner.x); put(corner.y) }
     /// Behind a bar, on a light or a dark page: under a veil of the color of the page. Under the clock: no veil, and less and less blurred towards the bottom.
     enum Glass: Int32 { case light, dark, clock }
     /// What `content` draws, then the same thing blurred in this rectangle, as behind the bars of an iPhone. `page`: what is under the content.

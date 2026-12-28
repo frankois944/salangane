@@ -37,6 +37,14 @@ internal class AndroidSystem(private val activity: SwiftUIPage, private val scre
         if (isOn) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    // The views of Android in the page
+
+    fun measureView(id: Int, width: Float, height: Float) = screen.views.measure(id, width, height)
+    fun placeViews(places: IntArray) = screen.views.place(places)
+    fun removeView(id: Int) = HostedViews.remove(id)
+    fun giveFinger(view: Int, finger: Int) = screen.views.give(view, finger)
+    fun takeFingers(view: Int) = screen.views.take(view)
+
     // Other apps
 
     fun open(address: String) {

@@ -301,36 +301,35 @@ Already there: `Text`, `Image(systemName:)`, `Label`, `Button`, `Toggle`, `Picke
 
 Put a real Android component, a `View` or a Compose function, in the middle of a SwiftUI screen. Compose Multiplatform does the same on iOS with `UIKitView`; here it is the other way round. Maps, videos, web pages, the camera and advertising depend on it.
 
-Already there to build on: `Screen` is a `FrameLayout`, and places an `EditText` on top of the drawing while typing.
-
-**How it is written.** A protocol made like `UIViewRepresentable`, so that there is nothing new to learn. Names to be decided:
+**How it is written.** A protocol made like `UIViewRepresentable`, so that there is nothing new to learn. The chapter "A view of Android in a screen" of `README.md` explains it, and `CLAUDE.md` says how it works.
 
 ```swift
 struct MapView: AndroidViewRepresentable {
     let city: String
-    func makeView(context: Context) -> MapCard { MapCard(context.android) }   // The app's Kotlin, imported by swift-java.
-    func updateView(_ view: MapCard, context: Context) { view.show(city) }
+    func makeView(context: ViewContext) -> MapCard { MapCard(context.android()) }   // The app's Kotlin, imported by swift-java.
+    func updateView(_ view: MapCard, context: ViewContext) { view.show(city) }
 }
 ```
 
-It lives in the app's `Android` folder. A screen in `Common` reaches it through the `Platform` protocol, which gives a `UIViewRepresentable` on iOS: still no `#if` in the screens.
+It lives in the app's `Android` folder. A view with the same name and the same `init` in `Apple`, a `UIViewRepresentable` for example, lets the screens of `Common` use it: still no `#if` in them.
 
 First version:
 
-- [ ] **P1** The protocol: `makeView`, `updateView`, `dismantleView`, `sizeThatFits`, `Coordinator`. `updateView` is called when a value it reads changes.
-- [ ] **P1** Pass an Android view from Kotlin to Swift and back through swift-java, and give Swift the page's `Context`.
-- [ ] **P1** Size: Android measures the view, SwiftUI decides. `frame`, `padding` and stacks work as with any other view, and a view that changes size by itself asks for a new layout.
-- [ ] **P1** Place: the view follows its box in the same frame as the drawing, without lagging behind while scrolling.
-- [ ] **P1** Order: `Screen` draws everything, then its children on top, so a sheet or an `overlay` would go under the Android view. Cut the drawing into several layers, with the Android views between them.
-- [ ] **P1** Clipping: a view that leaves a `ScrollView`, or sits in a rounded shape, is cut like the rest.
-- [ ] **P1** Fingers: the view receives its own, and gives them back when the page has to scroll. A map keeps them, a button does not prevent scrolling. `disabled` and `allowsHitTesting` are respected.
-- [ ] **P1** Life: created when it appears, released when it goes away. When Android recreates the page, the views are created again with the new `Context`, while the Swift state stays.
-- [ ] **P1** Events from the view to Swift, through the existing callbacks (`SwiftCallback.kt`), and `@Binding` in both directions.
+- [x] **P1** The protocol: `makeView`, `updateView`, `dismantleView`, `sizeThatFits`, `Coordinator`. `updateView` is called when a value it reads changes.
+- [x] **P1** Pass an Android view from Kotlin to Swift and back through swift-java, and give Swift the page's `Context`.
+- [x] **P1** Size: Android measures the view, SwiftUI decides. `frame`, `padding` and stacks work as with any other view, and a view that changes size by itself asks for a new layout.
+- [x] **P1** Place: the view follows its box in the same frame as the drawing, without lagging behind while scrolling.
+- [x] **P1** Order: a sheet or an `overlay` goes over the Android view. No layers after all: the view is one more command in the list of drawings.
+- [x] **P1** Clipping: a view that leaves a `ScrollView`, or sits in a rounded shape, is cut like the rest.
+- [x] **P1** Fingers: the view receives its own, and gives them back when the page has to scroll. A map keeps them, a button does not prevent scrolling. `disabled` and `allowsHitTesting` are respected.
+- [x] **P1** Life: created when it appears, released when it goes away. When Android recreates the page, the views are created again with the new `Context`, while the Swift state stays.
+- [x] **P1** Events from the view to Swift, through the existing callbacks (`SwiftCallback.kt`), and `@Binding` in both directions.
 
 Then:
 
+- [ ] **P2** Abstract classes of the libraries answered from Swift, as those of Android are (`WriteCallbacks`).
 - [ ] **P2** Compose: a composable function used in the same way, placed in a `ComposeView`. Compose is only added to the apps that ask for it, and the app still writes nothing from Gradle.
-- [ ] **P2** `opacity`, `offset`, `scaleEffect`, `rotationEffect` and transitions applied to the Android view.
+- [x] **P2** `opacity`, `offset`, `scaleEffect`, `rotationEffect` and transitions applied to the Android view.
 - [ ] **P2** Theme, text size, language and direction of the SwiftUI environment passed on to the view.
 - [ ] **P2** Focus and keyboard, going from SwiftUI fields to Android ones and back.
 - [ ] **P2** Accessibility: the view's own elements appear at the right place in the tree of section 6.
@@ -341,8 +340,8 @@ Then:
 
 To try, on both sides:
 
-- [ ] A gallery screen with a native view in a stack, in a scrolling page, under a sheet, and in a rounded shape.
-- [ ] Unit tests: size, place, creation and release, a page recreated by Android.
+- [x] A gallery screen (`views`) with a native view in a stack, in a scrolling page and in a rounded shape. Under a sheet, in the app that tests itself.
+- [x] Unit tests: size, place, creation and release, a page recreated by Android, turned, of another size or density, in the background, closed.
 - [ ] Speed: a list with an Android view in each row, compared with the same one in Compose.
 
 What will remain different: a view drawn on its own surface (`SurfaceView`, used by some videos and maps) cannot always be clipped, rotated or made translucent. Use its `TextureView` version when there is one.

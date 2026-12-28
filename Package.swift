@@ -63,7 +63,8 @@ let package = Package(
         ),
         .target(
             name: "SalanganeKotlin",
-            dependencies: ["SwiftJavaAndroid"],
+            // SwiftUI, for the views of Android (`AndroidViewRepresentable`).
+            dependencies: ["SwiftJavaAndroid", "SwiftUI"],
             path: "Plugin/Sources/SalanganeKotlin",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

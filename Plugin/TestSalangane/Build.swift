@@ -235,15 +235,17 @@ struct BuildScenarios: Side {
         let forgotten = try build()
         check("Kotlin left where it was", forgotten.status != 0 && forgotten.text.contains("AndroidApp/src/main/kotlin/bridge") && !forgotten.text.contains("> Task"), forgotten.text)
         try FileManager.default.moveItem(at: copy.appending(path: "Sources/Android/Kotlin"), to: copy.appending(path: "AndroidApp/src/main/kotlin/bridge"))
-        // A library, by its name only. This one is small, and its `Task` is what Google's others answer with.
-        try replace("Package.swift", ".kotlin(\"KotlinImporter\"),", ".kotlin(\"KotlinImporter\"), .kotlin(\"Waiting\", \"com.google.android.gms:play-services-tasks:18.4.1\"),")
+        // A library, by its name, and another of its packages, here from what it depends on. This one is small, and its `Task` is what Google's others answer with.
+        try replace("Package.swift", ".kotlin(\"KotlinImporter\"),", ".kotlin(\"KotlinImporter\"), .kotlin(\"Waiting\", \"com.google.android.gms:play-services-tasks:18.4.1\", \"com.google.android.gms.common.api\"),")
         try replace("Package.swift", "\"KotlinImporter\", \"AndroidSDK\", .product(", "\"KotlinImporter\", \"AndroidSDK\", \"Waiting\", .product(")
-        try write("Sources/Android/UsesLibrary.swift", "import SalanganeKotlin\nimport Waiting\nfunc wait(for task: JavaTask<JavaObject>) async throws -> JavaObject? { try await task.awaitResult() }\n")
+        try write("Sources/Android/UsesLibrary.swift", "import SalanganeKotlin\nimport Waiting\nfunc wait(for task: JavaTask<JavaObject>) async throws -> JavaObject? { try await task.awaitResult() }\nfunc name(of code: Int32) -> String? { try? JavaClass<CommonStatusCodes>().getStatusCodeString(code) }\n")
         // With a project nobody can read: the app is built, and it is said.
         let readable = try String(contentsOf: copy.appending(path: Self.xcode), encoding: .utf8)
         try write(Self.xcode, "{ " + readable)
         let library = try build(), imported = copy.appending(path: ".build/Generated/Waiting")
         check("a library", library.status == 0 && FileManager.default.fileExists(atPath: imported.appending(path: "AwaitResult.swift").path), library.text)
+        func waiting(_ name: String) -> Bool { FileManager.default.fileExists(atPath: imported.appending(path: "\(name).swift").path) }
+        check("another package of a library, and only that one", waiting("CommonStatusCodes") && !waiting("ConnectionResult"), library.text)
         check("Kotlin in the Android project", try exists("Shapes.swift") && !exists("Added.swift"), library.text)
         check("an Xcode project that cannot be read", library.text.contains(copy.appending(path: Self.xcode).path + ":1: warning: this project cannot be read"), library.text)
         try write(Self.xcode, readable)
@@ -272,10 +274,10 @@ struct BuildScenarios: Side {
         try FileManager.default.removeItem(at: copy.appending(path: "Sources/Android/UsesNear.swift"))
         let restored = try build()
         check("a module that is removed", restored.status == 0 && !restored.text.contains("both import"), restored.text)
-        for name in ["android.blutooth", "java.util"] {
+        for name in ["android.blutooth", "java.util", "com.google.android.gms.nothing"] {
             try replace("Package.swift", "\"android.os.Build\"", "\"\(name)\"")
             let unknown = try build()
-            check("\(name) is not in Android", unknown.status != 0 && unknown.text.contains("\(name) is neither a package nor a class of Android"), unknown.text)
+            check("\(name) is nowhere", unknown.status != 0 && unknown.text.contains("\(name) is neither a package nor a class of Android"), unknown.text)
             try replace("Package.swift", "\"\(name)\"", "\"android.os.Build\"")
         }
         let tools = try deploy(copy, ["--build-only"], nil)
@@ -304,7 +306,7 @@ struct BuildScenarios: Side {
         check("permissions", mine.contains("name='android.permission.INTERNET'") && mine.contains("name='com.other.PERMISSION'"), mine)
         check("the key of the store", changed.text.contains("Store: \(copy.appending(path: "AndroidApp/mine.jks").path)") && changed.text.contains("Alias: me"), changed.text)
         let kept = try project()
-        let bridge = ["", "/AndroidManifest.xml", "/AppTests.kt", "/Shapes.kt"].map { "src/main/kotlin/bridge" + $0 }
+        let bridge = ["", "/AndroidManifest.xml", "/AppTests.kt", "/Card.kt", "/Shapes.kt", "/Strip.kt"].map { "src/main/kotlin/bridge" + $0 }
         check("nothing built in the project", kept == created.union(["keystore.properties"] + bridge), "\(kept.sorted())")
         // What only the editor of Xcode needs never stops a build, and is tried again as long as it fails.
         try write(".build/Generated/AndroidSDK/Broken.swift", "let broken: Int = nothing\n")

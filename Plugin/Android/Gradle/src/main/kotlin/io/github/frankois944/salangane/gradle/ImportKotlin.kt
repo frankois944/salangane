@@ -40,7 +40,7 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
     @get:Classpath abstract val libraries: ConfigurableFileCollection
     /** Salangane's `Package.swift`, which says which swift-java binaries to take. */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val versions: ConfigurableFileCollection
-    /** The `.kotlin(…)` modules of `Package.swift`: their libraries and the packages or classes of Android, separated by a space ("app": the app's own Kotlin), and the modules they depend on. */
+    /** The `.kotlin(…)` modules of `Package.swift`: their libraries and the packages or classes of Android or of a library, separated by a space ("app": the app's own Kotlin), and the modules they depend on. */
     @get:Input abstract val modules: MapProperty<String, String>
     @get:Input abstract val dependencies: MapProperty<String, List<String>>
     /** The file of each library, by "group:name". */
@@ -264,8 +264,8 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
 
     /**
      * The classes to import from a library, without listing them by hand: the public ones of its main package,
-     * then those their functions need from other libraries. The rest of its own code is for internal use.
-     * From Android, exactly the packages and the classes that are named: what their functions need from elsewhere must be named too.
+     * then those their functions need from other libraries. The rest of its own code is for internal use, unless its packages are named too.
+     * From Android and from the other packages of a library, exactly what is named: what their functions need from elsewhere must be named too.
      */
     private fun choose(coordinates: List<String>, known: Collection<File>): String {
         val jars = libraryJars.get()
@@ -281,6 +281,7 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
         // The system's class loader, not Gradle's, which has its own Kotlin.
         URLClassLoader((appFiles + libraries).filter { it.exists() }.map { it.toURI().toURL() }.toTypedArray(), ClassLoader.getPlatformClassLoader()).use { loader ->
             val own = mutableSetOf<File>()
+            val named = origin.filterValues { it !in appFiles }.keys
             for (coordinate in coordinates) {
                 if (coordinate == "app") {
                     own += appFiles
@@ -290,9 +291,12 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
                     continue
                 }
                 if (!isLibrary(coordinate)) {
-                    val named = WriteCallbacks.inAndroid(coordinate, origin.filterValues { it.name == "android.jar" }.keys).mapNotNull { load(loader, it) }.filter(::isOpen)
-                    if (named.isEmpty()) throw GradleException("$coordinate is neither a package nor a class of Android. A library is written \"group:name:version\"")
-                    named.forEach { chosen[it.name] = it; main += it.packageName }
+                    // In Android, or in the libraries of the app: a large one keeps its classes in several packages.
+                    val found = WriteCallbacks.matching(coordinate, named).mapNotNull { load(loader, it) }.filter(::isOpen)
+                    if (found.isEmpty()) throw GradleException("$coordinate is neither a package nor a class of Android, nor of a library of this app. A library is written \"group:name:version\"")
+                    found.forEach { chosen[it.name] = it; main += it.packageName }
+                    // The rest of that library is only there if it is named.
+                    own += found.mapNotNull { origin[it.name] }.filter { it.name != "android.jar" }
                     continue
                 }
                 val name = coordinate.split(":").take(2).joinToString(":")
@@ -342,7 +346,7 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
     private val swiftNames = setOf("Any", "Array", "Bool", "Character", "Dictionary", "Double", "Error", "Float", "Int", "Never", "Optional", "Range", "Result", "Sequence", "Set", "String", "Task", "TaskGroup", "Void", "Data", "Date", "Locale", "URL", "UUID")
 
     companion object {
-        /** "group:name:version", as opposed to "app" or to the name of a package or a class of Android. */
+        /** "group:name:version", as opposed to "app" or to the name of a package or a class. */
         fun isLibrary(name: String) = ':' in name
     }
 

@@ -11,5 +11,8 @@ internal object Bridge {
     external fun typed(text: String)
     external fun submitted()
     external fun phase(phase: Int)
+    external fun close()
+    external fun viewResized(view: Int)
+    external fun keepFingers(areKept: Boolean)
     external fun answer(id: Long, status: Int, body: ByteArray?)
 }

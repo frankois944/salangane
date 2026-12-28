@@ -47,6 +47,9 @@
     "A layout of your own" : {
 
     },
+    "A map" : {
+
+    },
     "A note" : {
 
     },
@@ -86,6 +89,9 @@
     "Battery" : {
 
     },
+    "Best first" : {
+
+    },
     "Bordered" : {
 
     },
@@ -101,10 +107,16 @@
     "Cancelled" : {
 
     },
+    "Change the list" : {
+
+    },
     "Changes of the basket" : {
 
     },
     "Choices" : {
+
+    },
+    "City" : {
 
     },
     "Clear" : {
@@ -252,6 +264,9 @@
     "Prominent" : {
 
     },
+    "Rate these birds" : {
+
+    },
     "Read" : {
 
     },
@@ -259,6 +274,9 @@
 
     },
     "Read elsewhere" : {
+
+    },
+    "Remove the first one" : {
 
     },
     "Reset" : {
@@ -352,6 +370,9 @@
     "The first version that fits" : {
 
     },
+    "The map keeps the fingers put on it: the page scrolls from everywhere else." : {
+
+    },
     "The sheet was closed" : {
 
     },
@@ -383,6 +404,9 @@
 
     },
     "Values" : {
+
+    },
+    "Views of the system" : {
 
     },
     "Waiting" : {

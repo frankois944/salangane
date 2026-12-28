@@ -85,6 +85,17 @@ import Testing
         Platform.shared.findImage = { name, isDark in askedImages.append(name); return images[isDark ? "\(name), dark" : name] ?? images[name] ?? others(name, isDark) }
     }()
 
+    /// The views of Android a page made. Each has the size of its content, or takes everything when it has none.
+    final class View { var size: CGSize?, takesFingers = true; init(_ size: CGSize?) { self.size = size } }
+    static var views: [Int32: View] = [:]
+    private(set) static var placed: [Platform.PlacedView] = []
+    /// How many times Kotlin was told where the views are.
+    static var placings = 0
+    /// What the views hear of the fingers.
+    static var touched: [String] = []
+    private static var lastView: Int32 = 0
+    static func add(_ view: View) -> Int32 { lastView += 1; views[lastView] = view; return lastView }
+
     static func install() {
         let platform = Platform.shared
         _ = addImages
@@ -109,12 +120,20 @@ import Testing
         platform.stopEditing = { _ in edited = nil }
         platform.forceTheme = { bars.append($0) }
         platform.openURL = { opened.append($0) }
+        platform.measureView = { id, p in
+            let own = views[id]?.size
+            return CGSize(width: min(own?.width ?? .infinity, p.width ?? own?.width ?? 0), height: min(own?.height ?? .infinity, p.height ?? own?.height ?? 0))
+        }
+        platform.placeViews = { placed = $0; placings += 1 }
+        platform.removeView = { views[$0] = nil }
+        platform.giveFinger = { view, finger in touched.append("give \(finger)"); return views[view]?.takesFingers ?? false }
+        platform.takeFingers = { _ in touched.append("take") }
     }
 }
 
 /// One command of the list Kotlin receives, read as `Drawings.kt` reads it: what this does not understand, Kotlin would not either.
 struct Drawing {
-    enum Kind { case fill(Int32), gradient, stroke(Int32, width: Float), text(Int32, x: CGFloat, y: CGFloat), image(Int32, tint: Tint), glass(Renderer.Glass, page: Int32) }
+    enum Kind { case fill(Int32), gradient, stroke(Int32, width: Float), text(Int32, x: CGFloat, y: CGFloat), image(Int32, tint: Tint), glass(Renderer.Glass, page: Int32), view(Int32) }
     enum Tint: Equatable { case none, color(Int32), gradient }
     let kind: Kind, bounds: CGRect, opacity: Float, clip: CGRect?
     /// In a layer whose colors are mixed without the page.
@@ -179,6 +198,9 @@ struct Drawing {
                 let place = box().applying(state.matrix), glass = Renderer.Glass(rawValue: int()), page = int(), count = Int(int())
                 guard let glass, count >= 0, at + count <= words.count else { Issue.record("unknown blur", sourceLocation: sourceLocation); return result }
                 result.append(Drawing(kind: .glass(glass, page: page), bounds: place, opacity: state.opacity, clip: state.clip))
+            case 11:
+                let id = int(), place = CGRect(origin: point(), size: FakeAndroid.placed.first { $0.id == id }?.size ?? .zero).applying(state.matrix)
+                result.append(Drawing(kind: .view(id), bounds: place, opacity: state.opacity, clip: state.clip))
             default: Issue.record("unknown drawing at word \(at - 1)", sourceLocation: sourceLocation); return result
             }
         }

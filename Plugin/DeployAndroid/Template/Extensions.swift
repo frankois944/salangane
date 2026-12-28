@@ -4,6 +4,7 @@ extension Target {
     /// A Swift module made from Kotlin or Java libraries: "group:name:version", as in Gradle. Without a library, from the app's own Kotlin.
     /// Also from Android itself: a subject (`.bluetooth`, see `AndroidAPI`), a package ("android.nfc", without those inside it) or a class ("android.os.Build").
     /// They can be mixed: `.kotlin("AndroidSDK", .bluetooth, .wifi, "android.nfc")`.
+    /// A library only gives its main package. Name the others after it, in the same way: `.kotlin("Maps", "org.maplibre.gl:android-sdk:13.8.1", "org.maplibre.android.maps")`.
     ///
     /// `uses` names other modules whose classes this one takes instead of importing them again: `.kotlin("Tags", "android.nfc.tech", uses: ["AndroidSDK"])`.
     /// Without it, a class in two modules is two different types for Swift.

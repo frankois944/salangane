@@ -55,7 +55,7 @@ class AppTests : Instrumentation() {
         super.onStart()
         val only: List<Pair<String, () -> Unit>> = listOf(
             "launch" to ::launch, "what the app declares" to ::declared, "size and phase" to ::sizeAndPhase, "button" to ::button, "two fingers" to ::twoFingers, "drag" to ::drag, "taken back by the system" to ::cancelled,
-            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "blur of the bars" to ::blur, "empty page" to ::emptyPage, "texts" to ::texts, "lines of texts" to ::lines, "images" to ::images, "fonts of the app" to ::fonts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
+            "scrolling" to ::scrolling, "typing" to ::typing, "drawings" to ::drawings, "blur of the bars" to ::blur, "empty page" to ::emptyPage, "texts" to ::texts, "lines of texts" to ::lines, "images" to ::images, "views of Android" to ::views, "fingers on the views of Android" to ::viewFingers, "changing views of Android" to ::changingViews, "gestures on a view of Android" to ::viewGestures, "views of Android in a page that turns" to ::viewRotation, "views of Android in a page of another size" to ::viewResizing, "views of Android in another density" to ::viewDensity, "views of Android in the background" to ::viewBackground, "views of Android in a closed page" to ::viewClosed, "fonts of the app" to ::fonts, "back" to ::back, "links" to ::links, "sharing" to ::sharing,
             "screen kept on" to ::keptOn, "internet" to ::internet, "print" to ::printed, "Swift and Kotlin" to ::checks, "dark theme" to ::darkTheme, "forced theme" to ::forcedTheme, "design before Liquid Glass" to ::oldDesign, "rotation" to ::rotation,
             "back with nothing to close" to ::backToHome, "fonts before Android 9" to ::oldFonts, "background" to ::background, "recreated page" to ::recreated, "another language" to ::language)
         var failed = 0
@@ -304,6 +304,281 @@ class AppTests : Instrumentation() {
         gray(clock, 130f, top * 0.65f, 23, "in the middle of the clock"); gray(clock, 145f, top * 0.99f, 0, "at the bottom of the clock", 4); gray(clock, 155f, top * 0.99f, 255, "at the bottom of the clock", 4)
         gray(picture(), 145f, top * 0.1f, 0, "without the graphics card")
         order("page controls"); settle()
+    }
+
+    private fun views() {
+        Received.clear()
+        order("page views")
+        val yellow = Color.YELLOW
+        fun look(picture: Bitmap, where: String) {
+            expect(picture, 30f, 110f, Color.BLUE, "a view $where"); expect(picture, 50f, 110f, yellow, "what is over a view $where"); expect(picture, 22f, 82f, Color.WHITE, "the cut corner of a view $where")
+            expect(picture, 130f, 110f, 0xFF808080.toInt(), "a view at half opacity $where")
+            // 40 by 20 around (220, 110), turned, then twice as large.
+            expect(picture, 220f, 75f, Color.GREEN, "a turned view $where"); expect(picture, 185f, 110f, Color.WHITE, "beside a turned view $where")
+            expect(picture, 100f, 300f, Color.BLUE, "a row $where"); expect(picture, 100f, 400f, Color.RED, "the next row $where"); expect(picture, 100f, 445f, Color.WHITE, "under the rows $where")
+        }
+        look(picture(), "in a picture")
+        // With the graphics card, whose way is another one.
+        fun shown() = uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        until("the page") { looksLike(shown().at(30f, 110f), Color.BLUE) }
+        look(shown(), "on the screen")
+        // It changes its size, and what follows it moves.
+        val plain = picture()
+        expect(plain, 40f, 170f, Color.RED, "a view with its own size"); expect(plain, 70f, 170f, Color.GREEN, "what follows it")
+        tap(70f, 170f)
+        until("the larger view") { looksLike(picture().at(70f, 170f), Color.RED) }
+        expect(picture(), 110f, 190f, Color.GREEN, "what follows the larger view")
+        expect(plain, 25f, 520f, Color.BLACK, "a view that takes the room left"); expect(plain, 275f, 520f, Color.BLACK, "the end of that view"); expect(plain, 285f, 520f, Color.RED, "what follows it in the row")
+        val short = wait("label").split(" ")
+        check(short[1].toFloat() > 10 && short[2].toFloat() > 10) { "a text of Android: $short" }
+        order("stone"); check("is not an Android view" in wait("stone")) { wait("stone") }
+        // A sheet goes over them.
+        order("sheet"); wait("sheet opened"); Thread.sleep(700)
+        expect(picture(), 100f, 400f, blue, "a sheet over the views"); check(looksLike(shown().at(100f, 400f), blue)) { "a sheet over the views, on the screen: ${name(shown().at(100f, 400f))}" }
+        runOnMainSync { page.onBackPressed() }
+        wait("sheet closed"); settle()
+        // A page made again by Android: its own views, not those of the old one.
+        val count = Card.count
+        Received.clear()
+        replaced { runOnMainSync { page.recreate() } }
+        check(Received.all().count { it.startsWith("released") } == count && Card.count == count) { "${Card.count} views, not $count: ${Received.all()}" }
+        look(picture(), "of the new page")
+        expect(picture(), 70f, 170f, Color.RED, "the state of the new page")
+    }
+
+    private fun viewFingers() {
+        order("page empty"); order("page views")
+        Received.clear()
+        tap(30f, 110f)
+        wait("card taps 1")
+        check(wait("card under down") == "card under down 10 30 of 1" && wait("card under up") == "card under up 10 30 of 1") { "${Received.all()}" }
+        // The text of Android took more room.
+        until("the longer text") { Received.all().any { it.startsWith("label") } }
+        tap(30f, 110f); wait("card taps 2")
+        // In the coordinates of a view that is turned and twice as large.
+        tap(220f, 80f)
+        check(wait("card large down") == "card large down 5 10 of 1") { wait("card large down") }
+        tap(40f, 480f); check(Received.all().none { "disabled" in it }) { "a disabled view hears the fingers" }
+        // Two fingers on two views, then on the same one.
+        val now = SystemClock.uptimeMillis()
+        val a = 30f to 110f
+        val b = 130f to 110f
+        val c = 140f to 120f
+        touch(MotionEvent.ACTION_DOWN, a, start = now)
+        touch(MotionEvent.ACTION_POINTER_DOWN, a, b, start = now, index = 1)
+        touch(MotionEvent.ACTION_POINTER_DOWN, a, b, c, start = now, index = 2)
+        touch(MotionEvent.ACTION_POINTER_UP, a, b, c, start = now, index = 1)
+        check(wait("card faded down") == "card faded down 30 30 of 1" && wait("card faded second down") == "card faded second down 40 40 of 2" && wait("card faded second up") == "card faded second up 30 30 of 2") { "${Received.all()}" }
+        touch(MotionEvent.ACTION_CANCEL, a, b, c, start = now)
+        wait("card under cancel"); wait("card faded cancel")
+        // A row that keeps its fingers, then one that gives them to the page.
+        Received.clear()
+        swipe(100f to 420f, 100f to 350f)
+        wait("card row1 up"); expect(picture(), 100f, 300f, Color.BLUE, "a page that must not scroll")
+        swipe(100f to 320f, 100f to 270f)
+        wait("card row0 cancel"); check(Received.all().none { it.startsWith("card row0 up") }) { "the page scrolls, and the row hears the finger" }
+        until("the scrolled page") { looksLike(picture().at(100f, 330f), Color.RED) }
+        order("page controls")
+        check(Card.count == 0) { "${Card.count} views left" }
+    }
+
+    private fun changingViews() {
+        order("page changing")
+        fun look(vararg colors: Int) = colors.forEachIndexed { row, color -> expect(picture(), 50f, 100f + 40 * row, color, "row $row") }
+        fun change(what: String, count: Int) { order(what); settle(); until("$count views after $what") { Card.count == count } }
+        until("the page") { Card.count == 4 }
+        look(Color.BLUE, Color.RED, Color.GREEN, Color.BLACK)
+        // They move: none is made again, none is released.
+        Received.clear()
+        change("rows cab", 4)
+        look(Color.GREEN, Color.BLUE, Color.RED, Color.BLACK)
+        check(Received.all().none { it.startsWith("released") }) { "a moved view was released: ${Received.all()}" }
+        // Under a finger, the last value, in the new place.
+        tap(50f, 140f); wait("row a of cab")
+        // The view goes away with a finger on it.
+        val now = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, 50f to 140f, start = now)
+        Received.clear()
+        change("rows cb", 3)
+        touch(MotionEvent.ACTION_UP, 50f to 140f, start = now); settle()
+        check("card a cancel" in Received.all() && Received.all().none { it.startsWith("card a up") }) { "${Received.all()}" }
+        check("released a" in Received.all()) { "${Received.all()}" }
+        look(Color.GREEN, Color.RED, Color.BLACK)
+        change("rows cba", 4)
+        look(Color.GREEN, Color.RED, Color.BLUE, Color.BLACK)
+        change("other on", 3)
+        check("released first" in Received.all()) { "${Received.all()}" }
+        change("other off", 4)
+        look(Color.GREEN, Color.RED, Color.BLUE, Color.BLACK)
+        order("rows abc"); order("page controls")
+        until("no view left") { Card.count == 0 }
+    }
+
+    // The page `living`: a card as wide as the page, 100 points high, then a strip of 80 points that scrolls across.
+
+    /** What `test` does leaves the same views in place: none is made, released, or taken out of its page. */
+    private fun sameViews(test: () -> Unit) {
+        order("page empty"); Received.clear(); order("page living"); wait("strip size")
+        val (made, released, strip) = Triple(Strip.made, Strip.released, Strip.current)
+        Received.clear()
+        try {
+            test()
+            check(Strip.made == made && Strip.released == released && Strip.current === strip) { "${Strip.made - made} made, ${Strip.released - released} released" }
+            check(Received.all().none { it == "strip detached" || it == "strip attached" }) { "the view left its page: ${Received.all()}" }
+        } finally { order("page controls") }
+        check(Strip.released == released + 1 && Card.count == 0) { "${Strip.released - released} released, ${Card.count} cards left" }
+    }
+    /** The views fill the width of the page, are drawn there, and are touched there. */
+    private fun fillsThePage(whole: String) {
+        val density = page.resources.displayMetrics.density
+        val (w, h) = screen.width to (80 * density).toInt()
+        val strip = Strip.current!!
+        until("the strip as wide as the page $whole", 3.0) { abs(strip.width - w) <= 1 && abs(strip.height - h) <= 1 }
+        settle()
+        val picture = picture()
+        fun at(x: Int, y: Float, color: Int, what: String) = picture.getPixel(x, (y * density).toInt()).let { check(looksLike(it, color)) { "$what $whole is ${name(it)}, not ${name(color)}" } }
+        at(5, 50f, Color.GREEN, "the left of the card"); at(w - 5, 50f, Color.GREEN, "the right of the card"); at(w - 5, 98f, Color.GREEN, "the bottom of the card")
+        at(5, 102f, Color.BLUE, "the strip"); at(5, 178f, Color.BLUE, "the bottom of the strip"); at(5, 182f, Color.WHITE, "what follows")
+        val place = IntArray(2).also { strip.getLocationOnScreen(it) }
+        val origin = IntArray(2).also { screen.getLocationOnScreen(it) }
+        check(place[0] == origin[0] && abs(place[1] - origin[1] - (100 * density).toInt()) <= 1) { "Android believes the strip is at ${place.toList()} $whole" }
+        // In pixels of the page: `tap` counts with the density of the device.
+        Received.clear()
+        tap((w - 10 * density) / this.density, 50 * density / this.density)
+        check(wait("card wide down").split(" ")[3].toInt().let { abs(it - (w / density - 10)) <= 1 }) { "touched $whole: ${wait("card wide down")}" }
+    }
+
+    private fun stops(strip: Strip) = until("the end of its movement") { val at = strip.scrollX; Thread.sleep(150); strip.scrollX == at }
+
+    private fun viewGestures() = sameViews {
+        val strip = Strip.current!!
+        // Across: the strip, not the page.
+        swipe(300f to 140f, 200f to 140f)
+        until("the strip that scrolls") { strip.scrollX > 60 * density }
+        expect(picture(), 100f, 50f, Color.GREEN, "a page that must not scroll")
+        check("strip up" in Received.all() && "strip cancel" !in Received.all()) { "${Received.all()}" }
+        // Thrown, it goes on alone once the finger has left, and its drawing follows.
+        val now = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, 350f to 140f, start = now)
+        for (step in 1..6) { Thread.sleep(8); touch(MotionEvent.ACTION_MOVE, 350f - 45 * step to 140f, start = now) }
+        touch(MotionEvent.ACTION_UP, 80f to 140f, start = now)
+        val left = strip.scrollX
+        until("the strip that goes on alone") { strip.scrollX > left + 100 * density }
+        stops(strip)
+        fun shown() = uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false).at(100f, 140f)
+        check(strip.scrollX > 300 * density) { "scrolled by ${strip.scrollX / density}" }
+        until("the drawing of the strip on the screen") { looksLike(shown(), Color.RED) }
+        // Down: the page, and the strip is told.
+        Received.clear()
+        val before = strip.scrollX
+        swipe(200f to 140f, 200f to 80f)
+        wait("strip cancel")
+        check("strip up" !in Received.all() && strip.scrollX == before) { "the strip hears a finger the page took: ${Received.all()}" }
+        until("the page that scrolls") { !looksLike(picture().at(100f, 95f), Color.GREEN) }
+        // It is where Android believes it is: a finger put on its new place reaches it.
+        Received.clear()
+        until("the end of the page's movement") { val y = IntArray(2).also { strip.getLocationOnScreen(it) }[1]; Thread.sleep(150); IntArray(2).also { strip.getLocationOnScreen(it) }[1] == y }
+        val y = IntArray(2).also { strip.getLocationOnScreen(it) }[1] / density
+        if (y > -60) { tap(200f, y + 70); wait("strip up") }
+    }
+
+    private fun viewRotation() = sameViews {
+        fillsThePage("upright")
+        val strip = Strip.current!!
+        runOnMainSync { strip.scrollTo((100 * density).toInt(), 0) }
+        val old = page
+        fun turn(orientation: Int, isWide: Boolean) {
+            Received.clear()
+            runOnMainSync { page.requestedOrientation = orientation }
+            until("the turned page") { (screen.width > screen.height) == isWide }
+            wait("size"); Thread.sleep(800); settle()
+        }
+        try {
+            turn(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, true)
+            fillsThePage("on its side")
+            check(!old.isDestroyed && strip.scrollX == (100 * density).toInt()) { "the strip lost its place: ${strip.scrollX}" }
+            swipe(500f to 140f, 400f to 140f)
+            until("the strip that scrolls on its side") { strip.scrollX > 160 * density }
+            stops(strip)
+            runOnMainSync { strip.scrollTo((100 * density).toInt(), 0) }
+        } finally { turn(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, false) }
+        fillsThePage("upright again")
+    }
+
+    /** As when the app shares the screen with another one. */
+    private fun viewResizing() = sameViews {
+        val whole = screen.layoutParams
+        fun give(w: Int, h: Int) { runOnMainSync { screen.layoutParams = android.widget.FrameLayout.LayoutParams(w, h) }; settle() }
+        val (w, h) = screen.width to screen.height
+        try {
+            for ((width, height) in listOf(w / 2 to h, w to h / 2, w / 3 to h / 3)) { give(width, height); until("the page of $width by $height") { screen.width == width && screen.height == height }; fillsThePage("of $width by $height") }
+            // The size changes under a finger: the view keeps it.
+            Received.clear()
+            val now = SystemClock.uptimeMillis()
+            touch(MotionEvent.ACTION_DOWN, 50f to 140f, start = now)
+            wait("strip down")
+            give(w / 2, h)
+            touch(MotionEvent.ACTION_UP, 50f to 140f, start = now)
+            wait("strip up")
+        } finally { runOnMainSync { screen.layoutParams = whole }; settle() }
+        fillsThePage("of the first size")
+    }
+
+    /** Display size, in the settings: the page keeps its pixels, not its points. */
+    private fun viewDensity() = sameViews {
+        val before = shell("wm density").lines().firstOrNull { "Override" in it }?.substringAfter(": ")?.trim()
+        val old = page
+        try {
+            shell("wm density 320")
+            until("the other density") { page.resources.displayMetrics.densityDpi == 320 }
+            Thread.sleep(500); settle()
+            check(!old.isDestroyed) { "the page was made again" }
+            fillsThePage("at 320 dots")
+        } finally {
+            shell(if (before == null) "wm density reset" else "wm density $before")
+            until("the first density") { page.resources.displayMetrics.densityDpi != 320 }
+            Thread.sleep(500); settle()
+        }
+        fillsThePage("at the first density")
+    }
+
+    private fun viewBackground() = sameViews {
+        runOnMainSync { page.moveTaskToBack(true) }
+        wait("strip phase background"); wait("strip hidden")
+        returnToPage()
+        wait("strip phase active"); wait("strip visible")
+        fillsThePage("after the background")
+    }
+
+    /** Closed or made again, by Android or by the user: the views are released while their page is still there, then made in the next one. */
+    private fun viewClosed() {
+        order("page living"); wait("strip attached")
+        val (made, released) = Strip.made to Strip.released
+        Received.clear()
+        // A finger is still on the view.
+        val now = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, 100f to 140f, start = now)
+        wait("strip down")
+        replaced { runOnMainSync { page.recreate() } }
+        val heard = Received.all().filter { it.startsWith("strip") && "size" !in it && "visible" !in it && "hidden" !in it }
+        check(heard.indexOf("strip cancel") in 0 until heard.indexOfFirst { it.startsWith("strip released") }) { "$heard" }
+        check(heard.count { it == "strip detached" } == 1 && heard.count { it == "strip attached" } == 1) { "$heard" }
+        check(heard.indexOfFirst { it.startsWith("strip released") } < heard.indexOf("strip attached")) { "released after the new page: $heard" }
+        check(Strip.made == made + 1 && Strip.released == released + 1) { "${Strip.made - made} made, ${Strip.released - released} released" }
+        fillsThePage("of the new page")
+        // Closed for good, with the app still there: nothing is left, and the next page has its own.
+        val old = page
+        Received.clear()
+        runOnMainSync { page.finish() }
+        until("the end of the page") { old.isDestroyed }
+        check(Strip.made == Strip.released && Card.count == 0) { "${Strip.made - Strip.released} strips and ${Card.count} cards in a closed page" }
+        page = open()
+        wait("phase active"); until("the new page on screen") { screen.width > 0 }
+        Thread.sleep(500); settle()
+        check(Strip.made == Strip.released + 1) { "${Strip.made - Strip.released} strips in the new page" }
+        fillsThePage("opened again")
+        order("page controls")
+        check(Strip.made == Strip.released && Card.count == 0) { "a strip is left" }
     }
 
     private fun emptyPage() {

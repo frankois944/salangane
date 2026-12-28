@@ -41,7 +41,7 @@ abstract class WriteCallbacks : DefaultTask() {
         val jar = platform.files.first { it.name == "android.jar" }
         val all = JarFile(jar).use { file -> file.entries().asSequence().map { it.name }.filter { it.endsWith(".class") }.map { it.removeSuffix(".class").replace('/', '.') }.toList() }
         URLClassLoader(arrayOf(jar.toURI().toURL()), ClassLoader.getPlatformClassLoader()).use { loader ->
-            for (name in names.get().flatMap { inAndroid(it, all) }.distinct()) {
+            for (name in names.get().flatMap { matching(it, all) }.distinct()) {
                 val type = Class.forName(name, false, loader)
                 val functions = functions(type) ?: continue
                 val file = folder.resolve(ours(type) + ".class")
@@ -126,11 +126,11 @@ abstract class WriteCallbacks : DefaultTask() {
         private val ANSWER = Signature("answer", "(${SWIFT.descriptor}Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;")
 
         /**
-         * Among all the classes of Android, those that a name of `.kotlin(…)` means: a package, without those inside it, or a class with the ones nested in it.
+         * Among all the classes of Android, or of the libraries, those that a name of `.kotlin(…)` means: a package, without those inside it, or a class with the ones nested in it.
          *
          * Java's own classes are read from this computer's Java, not from Android's: one by one (`java.util.UUID`), never a whole package.
          */
-        fun inAndroid(name: String, all: Collection<String>): List<String> {
+        fun matching(name: String, all: Collection<String>): List<String> {
             val isJava = listOf("java.", "javax.").any { name.startsWith(it) }
             return all.filter { it == name || it.startsWith("$name$") || !isJava && it.substringBeforeLast('.', "") == name }
         }

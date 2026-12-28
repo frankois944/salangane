@@ -50,6 +50,7 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
         System.loadLibrary(library)
         screen = Screen(this, minimumSize, liquidGlass)
         // In the order the user chose. The list in `resources` puts first a language the Android libraries are translated into, not ours.
+        HostedViews.current = screen.views
         val languages = LocaleList.getDefault()
         Bridge.prepare(AndroidSystem(this, screen), library, filesDir.path, cacheDir.path, extractFiles().path, (0 until languages.size()).joinToString(",") { languages[it].toLanguageTag() })
         setContentView(screen)
@@ -88,6 +89,11 @@ abstract class SwiftUIPage(private val library: String) : ComponentActivity() {
     override fun onResume() { super.onResume(); Bridge.phase(2) }
     override fun onPause() { Bridge.phase(1); super.onPause() }
     override fun onStop() { Bridge.phase(0); super.onStop() }
+    /** The views of Android belong to this page, unless another one already made its own. */
+    override fun onDestroy() {
+        if (HostedViews.current === screen.views) { Bridge.close(); HostedViews.current = null }
+        super.onDestroy()
+    }
 
     internal companion object { fun files(context: Context) = File(context.filesDir, "swiftui-resources") }
 }

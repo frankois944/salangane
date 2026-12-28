@@ -32,6 +32,9 @@ struct TestPage: View {
             case "veil": NavigationStack { Edge(color: Color(red: 200 / 255, green: 150 / 255, blue: 150 / 255)).background(Color(red: 1, green: 204 / 255, blue: 0)).navigationTitle(Text(verbatim: "Title")) }
             case "dark veil": NavigationStack { Edge(color: Color(red: 200 / 255, green: 150 / 255, blue: 150 / 255)).background(.black).navigationTitle(Text(verbatim: "Title")) }.environment(\.colorScheme, .dark)
             case "clock": Color.white.fullScreenCover(isPresented: .constant(true)) { Edge() }
+            case "views": NativeViews()
+            case "changing": ChangingViews()
+            case "living": LivingViews()
             case "empty": EmptyView()
             default: Controls()
             }

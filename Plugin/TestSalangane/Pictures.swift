@@ -30,6 +30,7 @@ struct Pictures: Side {
         Limit(name: "drawing", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
         Limit(name: "grid", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
         Limit(name: "scroll", points: 0.1, picture: 0.2, why: "No letter: everything must be the same."),
+        Limit(name: "views", points: 0.1, picture: 0.5, why: "Views of UIKit and of Android, without a letter. Only the rounded corners differ: the iPhone's are a little softer, as in the form."),
         Limit(name: "bar", points: 0.1, picture: 2, why: "The title has the font of the system. In the dark, the wide blur of the bar is a little lighter than the iPhone's, by 2 or 3 levels out of 255 more than what nobody sees."),
         Limit(name: "edge", points: 0.1, picture: 0.4, why: "The same font on both sides: only the smoothing of the letters differs."),
         Limit(name: "images", points: 0.3, picture: 0.3, why: "The same files on both sides, but a VectorDrawable is a whole number of dots."),

@@ -10,6 +10,15 @@
       "Base",
     ],
   },
+  "packages": [
+    {
+      "kind": "remote",
+      "repository": "https://github.com/maplibre/maplibre-gl-native-distribution",
+      "version": {
+        "up-to-next-major-version": "7.1.0",
+      },
+    },
+  ],
   "files": [
     { "kind": "folder", "path": "Sources", "target-membership": [ "AndroidCode", "Example", "ExampleWatch" ] },
     { "kind": "folder", "path": "AndroidApp/src/main/kotlin/bridge" },
@@ -32,6 +41,14 @@
       "build-phases": [
         "compile-sources",
         "resources",
+        "frameworks",
+      ],
+      "package-product-members": [
+        {
+          "package": "maplibre-gl-native-distribution",
+          "product-name": "MapLibre",
+          "build-phase": { "build-phase": "frameworks", "platforms": [ "ios" ] },
+        },
       ],
       "build-settings": {
         "CODE_SIGN_IDENTITY": "iPhone Developer",

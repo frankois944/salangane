@@ -9,17 +9,20 @@ import CoreGraphics
     @MainActor private final class Finger {
         let start: CGPoint, startTime: TimeInterval
         var last: CGPoint, lastTime: TimeInterval, velocity = CGVector.zero
-        var press: PressBox?, taps: [PressBox] = [], drag: DragBox?, scroll: ScrollBox?, scrolls: [ScrollBox] = [], raw: ViewBox?, field: FieldBox?
+        var press: PressBox?, taps: [PressBox] = [], drag: DragBox?, scroll: ScrollBox?, scrolls: [ScrollBox] = [], raw: ViewBox?, system: SystemViewBox?, field: FieldBox?
         var isDragging = false, isScrolling = false
         let touch = UITouch()
         init(_ p: CGPoint, _ time: TimeInterval) { (start, last, startTime, lastTime) = (p, p, time, time) }
     }
     private var fingers: [Int: Finger] = [:]
+    /// An Android view asked to keep its fingers, whatever the page around it would do.
+    private var areKept = false
     private var flying: [ObjectIdentifier: ScrollBox] = [:]
     var isMoving: Bool { !flying.isEmpty }
 
     public func down(_ id: Int, _ p: CGPoint, at time: TimeInterval) {
         let finger = Finger(p, time)
+        if fingers.isEmpty { areKept = false }
         fingers[id] = finger
         var top: Box? = host.root.box
         if let layer = host.layers.last {
@@ -30,7 +33,9 @@ import CoreGraphics
         var node: Node? = hit.node
         while let current = node {
             if let box = current.box {
-                if box.env.isEnabled {
+                if box.env.isEnabled, finger.system == nil {
+                    // A view that does nothing of a finger, such as a text, leaves it to what is around it.
+                    if let box = box as? SystemViewBox, let view = box.id, finger.raw == nil, finger.press == nil, finger.drag == nil, Platform.shared.giveFinger(view, id) { finger.system = box }
                     if let box = box as? PressBox, box.isActive { if box.isSimultaneous { finger.taps.append(box) } else if finger.press == nil, finger.raw == nil { finger.press = box } }
                     if let box = box as? DragBox, box.isActive, finger.drag == nil, finger.raw == nil { finger.drag = box }
                     if let box = box as? ViewBox, finger.raw == nil, finger.press == nil { finger.raw = box }
@@ -65,6 +70,7 @@ import CoreGraphics
             finger.velocity = CGVector(dx: finger.velocity.dx * 0.4 + (p.x - old.x) / dt * 0.6, dy: finger.velocity.dy * 0.4 + (p.y - old.y) / dt * 0.6)
             (finger.last, finger.lastTime) = (p, time)
             if let raw = finger.raw { finger.touch.location = p; raws[ObjectIdentifier(raw), default: (raw, [])].1.insert(finger.touch); continue }
+            if let system = finger.system, areKept || system.interaction == .nonCooperative { continue }
             if finger.isDragging { finger.drag?.change(finger.start, p, finger.velocity, time); continue }
             if finger.isScrolling { finger.scroll?.scroll(by: CGVector(dx: old.x - p.x, dy: old.y - p.y)); continue }
             let dx = p.x - finger.start.x, dy = p.y - finger.start.y, distance = hypot(dx, dy)
@@ -76,7 +82,7 @@ import CoreGraphics
             if canDrag, !canScroll || finger.drag!.node.depth > finger.scroll!.node.depth {
                 finger.isDragging = true; cancelPress(finger); finger.drag?.change(finger.start, p, finger.velocity, time)
             } else if canScroll {
-                finger.isScrolling = true; cancelPress(finger); FieldBox.current?.resign()
+                finger.isScrolling = true; cancelPress(finger); takeBack(finger); FieldBox.current?.resign()
             } else if let press = finger.press, !press.isNear(p) { cancelPress(finger) }
         }
         for (raw, touches) in raws.values { raw.view.touchesMoved(touches, with: UIEvent()) }
@@ -101,11 +107,19 @@ import CoreGraphics
     public func cancel() {
         for finger in fingers.values {
             cancelPress(finger)
+            takeBack(finger)
             if let raw = finger.raw { raw.view.touchesCancelled([finger.touch], with: nil) }
             if finger.isDragging { finger.drag?.cancel() }
         }
         fingers = [:]
         host.wake()
+    }
+    public func keep(_ areKept: Bool) { self.areKept = areKept }
+    /// The page takes the fingers of an Android view, all of them: it hears that they are cancelled.
+    private func takeBack(_ finger: Finger) {
+        guard let system = finger.system else { return }
+        for other in fingers.values where other.system === system { other.system = nil }
+        if let id = system.id { Platform.shared.takeFingers(id) }
     }
     private func cancelPress(_ finger: Finger) { finger.press?.setPressed(false); finger.press = nil; finger.taps = []; finger.field = nil }
 
