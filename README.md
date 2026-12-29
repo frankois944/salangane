@@ -48,6 +48,29 @@ swift package --disable-sandbox android --emulator
 
 `setup` offers to install what is missing to build for Android.
 
+### The example's structure
+
+```
+Example/
+├── Package.swift           the Android app: dependencies, identifier, permissions, Kotlin modules
+├── Example.xcodeproj       the apps for Apple's platforms
+├── Info.plist              declares the fonts to Apple's platforms
+├── Sources/
+│   ├── Common/             everywhere: screens, texts, images, fonts
+│   │   ├── ExampleApp.swift    the `@main` app
+│   │   ├── Home.swift          the first screen, which lists the others
+│   │   ├── …Demo.swift         one screen per subject
+│   │   └── Platform.swift      what each platform does in its own way
+│   ├── Android/            Swift for Android only: Android's classes and views
+│   └── Apple/              the same names, for Apple's platforms
+└── AndroidApp/             the Android project, created by the first build, then yours
+    └── src/main/
+        ├── AndroidManifest.xml
+        └── kotlin/
+            ├── MainActivity.kt     starts the app
+            └── bridge/             Kotlin that Swift calls
+```
+
 ### Your own app
 
 Screens go in `Sources/Common`, what is specific to a platform in `Sources/Android` (must exist, even empty) and `Sources/Apple`. Start `Package.swift` with the dependency alone:
