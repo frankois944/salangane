@@ -111,6 +111,11 @@ MyApp/
 
 `Sources/Android` must exist, even empty. In the Xcode project, `Sources/Android` must not be compiled: [the example's](Example/Example.xcodeproj) shows how.
 
+These are the usual names, and you can change them:
+
+- **Swift of Android**: `sources:`, in the target of `Package.swift`, lists the folders that go to Android, `["Common", "Android"]` by default. For a folder outside `Sources`, write `path: "."` and start each one from the folder of `Package.swift`. In Xcode, give the new name to the `FOLDER_ANDROID` setting.
+- **Your Kotlin**: `kotlin:`, in `androidSettings`, names its folder, from the one of `Package.swift`. A `res` folder and an `AndroidManifest.xml` found in it are taken too.
+
 ### 3. Write `Package.swift`
 
 Depend on Salangane by its address: SwiftPM downloads it, with nothing to clone.
@@ -191,6 +196,8 @@ Each `.kotlin(…)` is a target of `Package.swift`, and becomes a Swift module o
 ```
 
 Then add their names to the dependencies of your app's target, with `.product(name: "SalanganeKotlin", package: "Salangane")`. The Swift that imports them goes in `Sources/Android`.
+
+A module is imported again only when what it comes from changes: a class added to your Kotlin does not rebuild the modules of your libraries, nor of Android.
 
 ### Your Kotlin and your Java
 
@@ -456,9 +463,9 @@ This is what Android has. On Apple's platforms, everything is Apple's. Each line
 | Texts and images | `Text` (styles, several joined with `+`, `format:`, `style: .timer`), `Image`, `Label` |
 | Controls | `Button`, `Toggle`, `Picker`, `Menu`, `Slider`, `Stepper`, `TextField` on one line, `ProgressView` that spins, `LabeledContent` |
 | Stacks and grids | `HStack`, `VStack`, `ZStack`, `Spacer`, `Divider`, `Grid`, `GridRow`, `LazyVGrid`, `Group`, `ForEach` |
-| Lists and scrolling | `List`, `Form`, `Section`, `ScrollView` in one direction, `ScrollViewReader` |
+| Lists and scrolling | `List`, `Form`, `Section`, `ScrollView` in one direction, `ScrollViewReader`, `scrollIndicators` |
 | Adapting to the space | `ViewThatFits`, `GeometryReader`, your own `Layout`, `AnyLayout` with stacks |
-| Navigation | `NavigationStack` with a path, `NavigationLink(value:)`, `navigationDestination(for:)`, `toolbar`, `ToolbarItem`, Android's back button |
+| Navigation | `NavigationStack` with a path, `NavigationLink(value:)`, `navigationDestination(for:)`, `navigationTitle`, `toolbar`, `ToolbarItem`, `toolbarVisibility`, Android's back button |
 | Windows | `sheet`, `fullScreenCover`, `popover`, `alert`, `presentationSizing`, `presentationBackground`, `interactiveDismissDisabled` |
 | Drawing | `Canvas`, `TimelineView`, `Path`, your own `Shape`, `Rectangle`, `RoundedRectangle`, `UnevenRoundedRectangle`, `Circle`, `Ellipse`, `Capsule` |
 | Charts | `Chart` with `LineMark`, `RuleMark(x:)`, `PointMark` if you give it a `symbol`, axes, annotations, `chartXSelection` |
