@@ -195,30 +195,30 @@ struct Pictures: Side {
         var shots: [String: Shot] = [:]
         for limit in limits {
             let file = folder.appending(path: "\(limit.title)-\(side)-whole.png"), (output, shoot) = try open(limit, file)
-            var last: Picture?
-            for _ in 0..<20 {
-                Thread.sleep(forTimeInterval: 0.3)
-                try shoot()
-                var places: [String: [Double]] = [:]
-                for line in ((try? String(contentsOf: output, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline) where line.hasPrefix("[place] ") {
-                    let words = line.split(separator: " ")
-                    if words.count == 6 { places[String(words[1])] = words[2...].compactMap { Double($0) } }
-                }
-                guard let canvas = places.removeValue(forKey: "canvas"), canvas.count == 4, var picture = Picture(contentsOf: file, canvas: CGRect(x: canvas[0], y: canvas[1], width: canvas[2], height: canvas[3])) else { continue }
-                if let hole = places.removeValue(forKey: "hole"), hole.count == 4 { picture.erase(CGRect(x: hole[0] - canvas[0], y: hole[1] - canvas[1], width: hole[2], height: hole[3])) }
-                // A single color is the screen iOS 18 shows while the app opens, longer than the newer ones.
-                if picture.isEmpty { continue }
-                if last == picture {
+            var places: [String: [Double]] = [:]
+            let picture: Picture
+            do {
+                picture = try settled(within: 300, pause: { Thread.sleep(forTimeInterval: 0.3) }) {
+                    try shoot()
+                    places = [:]
+                    for line in ((try? String(contentsOf: output, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline) where line.hasPrefix("[place] ") {
+                        let words = line.split(separator: " ")
+                        if words.count == 6 { places[String(words[1])] = words[2...].compactMap { Double($0) } }
+                    }
+                    guard let canvas = places.removeValue(forKey: "canvas"), canvas.count == 4, var picture = Picture(contentsOf: file, canvas: CGRect(x: canvas[0], y: canvas[1], width: canvas[2], height: canvas[3])) else { return .noPlaces }
+                    if let hole = places.removeValue(forKey: "hole"), hole.count == 4 { picture.erase(CGRect(x: hole[0] - canvas[0], y: hole[1] - canvas[1], width: hole[2], height: hole[3])) }
+                    // The places are counted from the canvas, as the picture is cut to it.
                     for (name, place) in places { places[name] = [place[0] - canvas[0], place[1] - canvas[1], place[2], place[3]] }
-                    shots[limit.title] = Shot(picture: picture, places: places)
-                    try picture.write(to: folder.appending(path: "\(limit.title)-\(side).png"))
-                    break
+                    // A single color is the screen iOS 18 shows while the app opens, longer than the newer ones.
+                    return picture.isEmpty ? .blank : .picture(picture)
                 }
-                last = picture
+            } catch {
+                // The next ones would fail too, one by one.
+                throw Failure("The screen \(limit.title) never showed up on \(side): \(error)")
             }
+            shots[limit.title] = Shot(picture: picture, places: places)
+            try picture.write(to: folder.appending(path: "\(limit.title)-\(side).png"))
             try? FileManager.default.removeItem(at: file)
-            // The next ones would fail too, one by one.
-            guard shots[limit.title] != nil else { throw Failure("The screen \(limit.title) never showed up on \(side), or never stopped moving") }
         }
         return shots
     }
