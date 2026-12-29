@@ -31,6 +31,24 @@ struct Counter: View {
 }
 ```
 
+## Work in progress
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Interoperability (Kotlin, Java, Android's API) | ✅ OK, experimental | Kotlin's enums do not come through |
+| Debugging the Android app in Xcode | ✅ OK | breakpoints, variables, console; `po` does not work |
+| SwiftUI on Android | 🚧 In progress | missing, among others: `TabView`, `NavigationSplitView`, `DatePicker` |
+| Resources | ✅ OK | translations, images, fonts |
+| Accessibility | ❌ Not yet | TalkBack cannot read the screens |
+| Animations | 🚧 In progress | `withAnimation`, springs and simple transitions; no `repeatForever` |
+| Android views in a SwiftUI screen | ✅ OK | with `AndroidViewRepresentable` |
+| State (`@State`, `@Observable`…) | ✅ OK | no `ObservableObject` |
+| Light and dark mode | ✅ OK | from the device, or chosen by the app |
+| SF Symbols | 🚧 In progress | 115 symbols redrawn |
+| Completion of the Android code in Xcode | ✅ OK | after a first build started from Xcode |
+| Installing the tools (`setup`) | ✅ OK | Xcode and the emulator are installed by hand |
+| Right-to-left languages | ❌ Not yet | laid out from left to right |
+
 ## Setup
 
 You need an Apple silicon Mac and Xcode 27 or later. To try the example:
