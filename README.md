@@ -314,7 +314,7 @@ With a `RatingStars` in `Sources/Apple` too, every screen writes `RatingStars(va
 
 - **Views**: texts, images, controls, stacks, grids, lists, forms, scrolling, navigation, sheets, alerts, `Canvas`, charts.
 - **State and movement**: `@State`, `@Binding`, `@Observable`, `@Environment`, animations, transitions, gestures.
-- **Resources**: string catalogs with plurals, asset catalogs, your fonts, 115 SF Symbols redrawn.
+- **Resources**: string catalogs with plurals, asset catalogs, the fonts of your `Info.plist`, 115 SF Symbols redrawn.
 - **Tools**: debugging and code completion in Xcode.
 
 The screens of [the example](Example/Sources/Common) show them.

@@ -282,8 +282,14 @@ struct BuildScenarios: Side {
         check("nothing left to import", nothing.status != 0 && nothing.text.contains("everything is already in the modules it uses"), nothing.text)
         try write("Package.swift", alone)
         try FileManager.default.removeItem(at: copy.appending(path: "Sources/Android/UsesNear.swift"))
+        // With an `Info.plist` nobody can read, every font is taken, and it is said.
+        let plist = try String(contentsOf: copy.appending(path: "App.plist"), encoding: .utf8)
+        try write("App.plist", "<plist")
         let restored = try build()
         check("a module that is removed", restored.status == 0 && !restored.text.contains("both import"), restored.text)
+        let all = try fontsInApp()
+        check("an Info.plist that cannot be read", restored.text.contains(copy.appending(path: "App.plist").path + ":1: warning: this file cannot be read") && all.contains("SalanganeTest-Italic.ttf"), restored.text)
+        try write("App.plist", plist)
         for name in ["android.blutooth", "java.util", "com.google.android.gms.nothing", "android.blutooth.**", "java.util.**"] {
             try replace("Package.swift", "\"android.os.Build\"", "\"\(name)\"")
             let unknown = try build()
@@ -429,6 +435,25 @@ struct BuildScenarios: Side {
 
     private static let xcode = "App.xcodeproj/project.xcproj"
 
+    /// An `Info.plist` as Xcode writes it, one font on each line from line 6.
+    private static func plist(_ fonts: [String]) -> String {
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+        <key>UIAppFonts</key><array>
+        \(fonts.map { "<string>\($0)</string>\n" }.joined())</array>
+        </dict>
+        </plist>
+
+        """
+    }
+
+    private func fontsInApp() throws -> Set<String> {
+        Set(try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk.path]).text.split(separator: "\n").filter { $0.hasPrefix("assets/app/") && $0.hasSuffix(".ttf") }.map { String($0.dropFirst(11)) })
+    }
+
     /// What an app can have next to its Swift: images Android can use or not, with difficult names, and fonts.
     private func addResources() throws {
         let png = try Data(contentsOf: copy.appending(path: "Sources/Common/Images.xcassets/flag.imageset/flag.png")), jpg = try Data(contentsOf: copy.appending(path: "Sources/Common/Images.xcassets/My Big-Photo 2.imageset/photo.jpg"))
@@ -470,16 +495,21 @@ struct BuildScenarios: Side {
         try image("Hidden.xcassets/hidden", [("a.png", "")], ["a.png": png])
         try FileManager.default.createDirectory(at: copy.appending(path: "Sources/Common/Secret"), withIntermediateDirectories: true)
         for name in ["secret", "shown", "two words", "only for apple"] { try write("Sources/Common/Secret/\(name).txt", name) }
+        // The fonts the iPhone loads: not the italic one, and one that is not there. Another target has another list.
+        try write("App.plist", Self.plist(["DancingScript.ttf", "SalanganeTest-Regular.ttf", "Fonts/SalanganeTest-Bold.ttf", "Gone.ttf"]))
+        try write("Watch.plist", Self.plist([]))
         try FileManager.default.createDirectory(at: copy.appending(path: "App.xcodeproj"), withIntermediateDirectories: true)
         try write(Self.xcode, """
             {
               "targets": [
-                { "name": "App", "build-settings": { "EXCLUDED_SOURCE_FILE_NAMES": "more.txt", }, },
+                { "name": "App", "product-type": "application", "build-settings": { "EXCLUDED_SOURCE_FILE_NAMES": "more.txt", "INFOPLIST_FILE[sdk=iphone*]": "$(SRCROOT)/$(TARGET_NAME).plist", }, },
+                { "name": "Watch", "product-type": "application", "build-settings": { "INFOPLIST_FILE": "Watch.plist", }, },
                 { "name": "Android", "build-tool-arguments": "swift package android", "build-settings": { "EXCLUDED_SOURCE_FILE_NAMES": [ "$(inherited)", "Hidden*.xcassets", ], }, },
               ],
               "build-settings": {
                 "EXCLUDED_SOURCE_FILE_NAMES": [ "$(MINE)", "\\"two words.txt\\"", ],
                 "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": "more.txt",
+                "INFOPLIST_FILE": "Watch.plist",
                 "INCLUDED_SOURCE_FILE_NAMES": "shown.txt",
                 "MINE": "*/Common/Secret/s*.txt $(MINE)",
                 "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
@@ -494,6 +524,9 @@ struct BuildScenarios: Side {
         check("resources added without a word in Package.swift", !result.text.contains("no rule to process") && !result.text.contains("duplicate output file"), result.text)
         let assets = Set(try start(URL(filePath: "/usr/bin/unzip"), ["-Z1", apk.path]).text.split(separator: "\n").filter { $0.hasPrefix("assets/app/") && $0.hasSuffix(".txt") }.map { String($0.dropFirst(11)) })
         check("what the Xcode project leaves out", assets == ["data.txt", "more.txt", "shown.txt", "only for apple.txt"], "\(assets.sorted())")
+        let fonts = try fontsInApp()
+        check("only the fonts of UIAppFonts", fonts == ["DancingScript.ttf", "SalanganeTest-Regular.ttf", "SalanganeTest-Bold.ttf"], "\(fonts.sorted())")
+        check("a font of UIAppFonts that is not there", result.text.contains(copy.appending(path: "App.plist").path + ":9: warning: UIAppFonts names Gone.ttf, which Android does not find"), result.text)
         let added = drawables.filter { file in ["flag", "mark", "my_big", "night", "ring", "shapes_dot.png", "slope", "tablet", "vector", "wide"].allSatisfy { !file.contains("/\($0)") } }
         check("images added", added == ["drawable-mdpi/image_switch.png", "drawable-mdpi/image_9.png", "drawable-mdpi/image.png", "drawable-mdpi/ete_1.png", "drawable-mdpi/a_b_c_d.png", "drawable-mdpi/shapes_dot_2.png", "drawable-mdpi/renamed.jpg", "drawable/scaled.xml", "drawable-mdpi/themes.png", "drawable-night-mdpi/themes.png",
             "drawable-mdpi/full.png", "drawable-night-mdpi/full.png", "drawable-sw600dp-mdpi/full.png", "drawable-sw600dp-night-mdpi/full.png", "drawable-xhdpi/cut.png", "drawable-mdpi/special.png"], "\(added.sorted())")
@@ -504,6 +537,7 @@ struct BuildScenarios: Side {
         check("the names of the catalog", names.contains("<item>\"a&amp;b &lt;c> \\'d\\'\"</item>") && names.contains("<item>\"été 1\"</item>"), names)
         let said = warnings(result).filter { !$0.hasPrefix("Images.xcassets") }.map { $0.replacing("More.xcassets/", with: "") }.sorted()
         let expected = [
+            "SalanganeTest-Italic.ttf:1: ignored: App.plist does not name it in UIAppFonts, so the iPhone does not load it either",
             "broken.imageset/a.svg:1: ignored, Android's tool cannot convert this SVG: ", "broken.imageset/b.svg:1: ignored, Android's tool cannot convert this SVG: No <svg> tags found.",
             "cut.imageset/a.png:1: ignored: this image cannot be read", "cut.imageset/c.jpg:1: ignored: this image cannot be read",
             "fake.ttf:1: ignored: this font cannot be read", "flag.imageset/Contents.json:1: ignored: another image is already named \"flag\"",

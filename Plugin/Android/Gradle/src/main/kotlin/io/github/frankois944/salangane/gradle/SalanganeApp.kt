@@ -81,7 +81,18 @@ class SalanganeApp : Plugin<Project> {
         // The Xcode project decides, as for Apple's platforms: what it leaves out everywhere does not come here either.
         val xcode = XcodeProject.read(screens, providers)
         val resources = screens.dir(swift.folder).asFileTree.matching { include(swift.sources.map { "$it/**" }); exclude("**/*.swift", "**/.*"); exclude { it.file.startsWith(extras.asFile) || !xcode.takes(it.file) } }
-        val copyResources = tasks.register<CopyResources>("copyResources") { files.from(resources.matching { exclude("**/*.xcassets/**") }); xcode.unread?.let(unreadProject::set) }
+        // Read now, through Gradle: a change of the list is then seen by the next build.
+        val plistFile = xcode.plist?.let { screens.file(it) }
+        val list = plistFile?.let { providers.fileContents(it).asText.orNull }?.let(XcodeProject::readPlist)
+        val copyResources = tasks.register<CopyResources>("copyResources") {
+            files.from(resources.matching { exclude("**/*.xcassets/**") })
+            xcode.unread?.let(unreadProject::set)
+            if (list != null && (list.isUnread || list.fonts != null)) {
+                plist.set(plistFile!!.asFile.path)
+                unreadPlist.set(list.isUnread)
+                fonts.set(list.fonts.orEmpty())
+            }
+        }
         val convertImages = tasks.register<ConvertImages>("convertImages") { files.from(resources.matching { include("**/*.xcassets/**") }) }
         // Two tasks for each version of the app. The debug one has the short names: it is the one built every day.
         val androidJar = android.sdkComponents.bootClasspath

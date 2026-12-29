@@ -114,6 +114,7 @@ swift package --disable-sandbox test-salangane                  # at the root: e
 - Resources follow the Xcode project: `EXCLUDED_SOURCE_FILE_NAMES` and `INCLUDED_SOURCE_FILE_NAMES` of the target that starts `android`, then of the project, without the settings of one SDK (`[sdk=…]`). `XcodeProject.kt` (Gradle) and `XcodeProject.swift` (`AddOverrides`) follow the same rules: change them together. Without an Xcode project, everything is taken.
 - A font is found by the names written in it, PostScript, full or family, without looking at capitals, as Apple does (`Fonts.kt`). Then the nearest weight of the family is taken; nothing is made bold or slanted artificially, and `bold()` and `italic()` are applied in Apple's order. Variable fonts work. `.system` stays the font of the device: Apple's license keeps San Francisco for its own platforms.
 - On Apple's side, a font must also be in the `Info.plist` (`UIAppFonts`, and `ATSApplicationFontsPath` on the Mac): Xcode has no build setting for it, hence `Example/Info.plist`, merged with the generated one. The license of a font goes next to it.
+- Android follows that list (`UIAppFonts`): a font it does not name is left out, and a name without a file is a warning. The plist is the one of `INFOPLIST_FILE`, as the first application target of the Xcode project has it for an iPhone (`XcodeProject.kt`), not the `Android` target, which does not see the app's settings. Without a project, without `INFOPLIST_FILE` or without the list, every font is taken.
 
 ## `setup`
 
