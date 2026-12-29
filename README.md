@@ -249,7 +249,7 @@ Swift receives the main package of the library. When its classes are in several 
 ),
 ```
 
-A package comes without those inside it. A function that mentions a class nobody named is left out: that is why `Bundle`, a class of Android, is there too.
+A package comes without those inside it: write `"org.maplibre.android.**"` to have them all. A function that mentions a class nobody named is left out: that is why `Bundle`, a class of Android, is there too.
 
 In the example, written in Swift alone: [Firestore](Example/Sources/Android/FirestoreNotes.swift) and [MapLibre](Example/Sources/Android/CityMap.swift).
 
@@ -260,6 +260,8 @@ Ask for them by subject, by package or by class:
 ```swift
 .kotlin("AndroidSDK", .bluetooth, .audio, "android.nfc", "android.os.Build"),
 ```
+
+`"android.nfc"`, or `"android.nfc.*"`, is that package alone. `"android.nfc.**"` adds those inside it (`android.nfc.tech`, `android.nfc.cardemulation`). It needs two words at least, and Java's own classes stay one by one. The larger the choice, the longer the first build.
 
 The ready-made subjects are `.bluetooth`, `.wifi`, `.audio` and `.video`, and you can add yours.
 

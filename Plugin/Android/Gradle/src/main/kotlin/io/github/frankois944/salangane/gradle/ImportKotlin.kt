@@ -333,10 +333,26 @@ abstract class ImportKotlin @Inject constructor(processes: ExecOperations) : Swi
         fun short(type: Class<*>) = type.name.removePrefix(type.packageName + ".").replace('$', '.')
         val shared = chosen.values.groupBy { short(it).substringBefore('.') }.mapValues { (_, types) -> types.map { it.packageName }.distinct() }.filterValues { it.size > 1 }
             .mapValues { (_, packages) -> main.firstOrNull { it in packages } }
-        val names = chosen.mapValues { (_, type) ->
+        // The classes that keep their name go first. A name already taken is lengthened with one more part of the package (`OneUtilSame`).
+        val taken = mutableSetOf<String>()
+        val outer = chosen.values.filter { '$' !in it.name }
+        fun isKept(type: Class<*>) = short(type) !in swiftNames && (short(type) !in shared || type.packageName == shared[short(type)])
+        val renamed = outer.sortedByDescending(::isKept).associate { type ->
+            val parts = type.packageName.split('.').reversed()
+            val prefixes = parts.runningFold("") { prefix, part -> part.replaceFirstChar { it.uppercase() } + prefix }.drop(1)
             // A name from Swift itself would be hidden in every file that imports the module.
-            if (short(type).substringBefore('.') in swiftNames) "Java" + short(type)
-            else if (short(type).substringBefore('.') in shared && type.packageName != shared[short(type).substringBefore('.')]) type.packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() } + short(type) else short(type)
+            val candidates = when {
+                isKept(type) -> listOf(short(type))
+                short(type) in swiftNames -> listOf("Java" + short(type))
+                else -> emptyList()
+            } + prefixes.map { it + short(type) }
+            type.name to (candidates.firstOrNull { it !in taken } ?: candidates.last()).also { taken += it }
+        }
+        // A nested class follows the one around it.
+        val names = chosen.mapValues { (name, type) ->
+            val around = name.substringBefore('$')
+            val rest = short(type).substringAfter('.', "")
+            (renamed[around] ?: short(type).substringBefore('.')) + if ('$' in name) ".$rest" else ""
         }
         return configuration(names)
     }

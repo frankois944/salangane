@@ -5,6 +5,7 @@ import java.lang.reflect.Modifier
 import java.net.URLClassLoader
 import java.util.jar.JarFile
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
@@ -127,12 +128,20 @@ abstract class WriteCallbacks : DefaultTask() {
 
         /**
          * Among all the classes of Android, or of the libraries, those that a name of `.kotlin(…)` means: a package, without those inside it, or a class with the ones nested in it.
+         * "name.*" is the package "name"; "name.**" takes those inside it too. They come package by package, a package before those inside it.
          *
          * Java's own classes are read from this computer's Java, not from Android's: one by one (`java.util.UUID`), never a whole package.
          */
         fun matching(name: String, all: Collection<String>): List<String> {
             val isJava = listOf("java.", "javax.").any { name.startsWith(it) }
-            return all.filter { it == name || it.startsWith("$name$") || !isJava && it.substringBeforeLast('.', "") == name }
+            if (name.endsWith(".**")) {
+                val root = name.removeSuffix(".**")
+                // One word would bring the whole of Android, or all that a company has written.
+                if ('.' !in root) throw GradleException("$name is too wide: name at least two words, as in android.nfc.**")
+                return if (isJava) emptyList() else all.filter { it.startsWith("$root.") }.sortedBy { it.substringBeforeLast('.') }
+            }
+            val exact = name.removeSuffix(".*")
+            return all.filter { it == exact || it.startsWith("$exact$") || !isJava && it.substringBeforeLast('.', "") == exact }
         }
     }
 }

@@ -274,12 +274,28 @@ struct BuildScenarios: Side {
         try FileManager.default.removeItem(at: copy.appending(path: "Sources/Android/UsesNear.swift"))
         let restored = try build()
         check("a module that is removed", restored.status == 0 && !restored.text.contains("both import"), restored.text)
-        for name in ["android.blutooth", "java.util", "com.google.android.gms.nothing"] {
+        for name in ["android.blutooth", "java.util", "com.google.android.gms.nothing", "android.blutooth.**", "java.util.**"] {
             try replace("Package.swift", "\"android.os.Build\"", "\"\(name)\"")
             let unknown = try build()
             check("\(name) is nowhere", unknown.status != 0 && unknown.text.contains("\(name) is neither a package nor a class of Android"), unknown.text)
             try replace("Package.swift", "\"\(name)\"", "\"android.os.Build\"")
         }
+        // `.*` is the package, as without it; `.**` brings those inside it too.
+        try replace("Package.swift", "\"android.nfc\", \"android.os.Build\"", "\"android.nfc.**\", \"android.hardware.usb.*\", \"android.os.Build\"")
+        let wildcards = try build()
+        check("a package and those inside it", wildcards.status == 0 && android("NfcAdapter") && android("IsoDep") && android("HostApduService"), wildcards.text)
+        check("a package written with a star", android("UsbManager"), wildcards.text)
+        try replace("Package.swift", "\"android.nfc.**\"", "\"android.**\"")
+        let wide = try build()
+        check("a wildcard too wide", wide.status != 0 && wide.text.contains("android.** is too wide"), wide.text)
+        try write("Package.swift", alone)
+        // Two stars bring packages that end alike: each class of the same name keeps one of its own.
+        let namesakeFiles = ["one.util", "two.util", "three"].map { (file: "AndroidApp/src/main/kotlin/bridge/Same\($0.prefix(3)).kt", package: $0) }
+        for one in namesakeFiles { try write(one.file, "package \(one.package)\n\nclass Same\n") }
+        let namesakes = try build()
+        let sameNames = try FileManager.default.contentsOfDirectory(atPath: copy.appending(path: ".build/Generated/KotlinImporter").path).filter { $0.hasSuffix("Same.swift") }
+        check("three classes of the same name", namesakes.status == 0 && sameNames.count == 3, "\(sameNames) \(namesakes.text)")
+        for one in namesakeFiles { try FileManager.default.removeItem(at: copy.appending(path: one.file)) }
         let tools = try deploy(copy, ["--build-only"], nil)
         check("without the Swift tools", tools.status != 0 && tools.text.contains("Swift \(settings.needs.swift.version) of swift.org was not found") && tools.text.contains("setup"), tools.text)
 
