@@ -62,6 +62,16 @@ struct BuildScenarios: Side {
             let result = try deploy(copy, ["--build-only"], settings)
             check(answer, result.status != 0 && result.text.contains(answer) && !result.text.contains("> Task :buildSwift"), result.text)
         }
+        // A new app: its manifest only names Salangane, and the command adds what `androidSettings` needs.
+        let unwritten = "// swift-tools-version: 6.1\nimport PackageDescription\n\nlet package = Package(name: \"New\", dependencies: [.package(name: \"Salangane\", path: \"../../../..\")])\n"
+        try unwritten.write(to: manifest, atomically: true, encoding: .utf8)
+        let prepared = try deploy(copy, [], settings, command: "setup"), ready = try String(contentsOf: manifest, encoding: .utf8)
+        check("setup adds the extensions", prepared.status == 0 && prepared.text.contains("Salangane extensions added") && ready.hasPrefix(unwritten) && ready.contains("\n// salangane:start "), prepared.text)
+        try unwritten.write(to: manifest, atomically: true, encoding: .utf8)
+        let added = try deploy(copy, ["--build-only"], settings), completed = try String(contentsOf: manifest, encoding: .utf8)
+        check("a manifest without the extensions", added.status == 0 && added.text.contains("Salangane extensions added") && added.text.contains("androidSettings: .init(") && completed.hasPrefix(unwritten) && completed.contains("\n// salangane:start ") && !added.text.contains("> Task"), added.text)
+        let next = try deploy(copy, ["--build-only"], settings)
+        check("then the app has to be described", next.status != 0 && next.text.contains("no library of type .dynamic") && !next.text.contains("extensions added"), next.text)
         try before.write(to: manifest, atomically: true, encoding: .utf8)
         let lost = try deploy(copy, [], nil)
         check("without the Android SDK", lost.status != 0 && lost.text.contains("/nowhere/platform-tools/adb is missing") && lost.text.contains("setup"), lost.text)

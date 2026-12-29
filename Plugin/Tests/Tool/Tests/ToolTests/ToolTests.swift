@@ -298,8 +298,18 @@ private final class FakeSDK {
         let edited = first.text.replacing("extension A {}", with: "extension A { }")
         #expect(try #require(try updated(edited, "extension A {}")).wasEdited)
     }
+    /// A new app: the command puts the block itself, at the end.
+    @Test func addsAMissingBlock() throws {
+        for end in ["", "\n", "\n\n\n"] {
+            let added = try #require(try updated("let package = 1" + end, "\nextension A {}\n"))
+            #expect(added.wasAdded && !added.wasEdited)
+            #expect(added.text.hasPrefix("let package = 1\n\n// salangane:start ") && added.text.hasSuffix("\nextension A {}\n// salangane:end\n"), "\(added.text)")
+            #expect(try updated(added.text, "extension A {}") == nil)
+            #expect(try !#require(try updated(added.text, "extension B {}")).wasAdded)
+        }
+    }
     @Test func touchesNothingWhenInDoubt() {
-        for manifest in ["", "// salangane:start", "// salangane:end\n// salangane:start", "// salangane:start\n// salangane:start\n// salangane:end", "// salangane:start\n// salangane:end\n// salangane:end", " // salangane:start\n// salangane:end"] {
+        for manifest in ["// salangane:start", "// salangane:end\n// salangane:start", "// salangane:start\n// salangane:start\n// salangane:end", "// salangane:start\n// salangane:end\n// salangane:end", " // salangane:start\n// salangane:end"] {
             #expect(message { _ = try updated(manifest, "a") }.contains("must contain"), "\(manifest)")
         }
     }

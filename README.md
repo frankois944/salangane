@@ -81,7 +81,24 @@ Other names: `sources: ["Common", "Droid"]` in the target of `Package.swift` (an
 
 ### 3. Write `Package.swift`
 
-A full one, with the three kinds of modules used below. Without interoperability, keep only the app's target and the `Salangane` product.
+`.kotlin(…)` and `androidSettings` are not SwiftPM's: they come from a block of extensions at the end of the file. Start with the dependency alone:
+
+```swift
+// swift-tools-version: 6.1
+import PackageDescription
+
+let package = Package(
+    name: "MyApp",
+    dependencies: [.package(url: "https://github.com/frankois944/salangane.git", branch: "main")]
+)
+```
+
+```bash
+# Downloads Salangane, adds the block of that version, then looks for the tools and offers to install what is missing.
+swift package --disable-sandbox setup
+```
+
+`android` keeps the block up to date afterwards. Then complete the file: here is a full one, with the three kinds of modules used below. Without interoperability, keep only the app's target and the `Salangane` product.
 
 ```swift
 // swift-tools-version: 6.1
@@ -121,20 +138,11 @@ let package = Package(
 )
 ```
 
-`.kotlin(…)` and `androidSettings` come from a block of extensions at the end of the file. Add it once, `android` then keeps it up to date:
-
-```bash
-{ echo; echo "// salangane:start"; curl -fsSL https://raw.githubusercontent.com/frankois944/salangane/main/Plugin/DeployAndroid/Template/Extensions.swift; echo "// salangane:end"; } >> Package.swift
-```
-
 `swift package update` takes the latest Salangane. To change Salangane itself, clone it and write `.package(name: "Salangane", path: "../salangane")`.
 
 ### 4. Build
 
 ```bash
-# Once, in the folder of your app.
-swift package --disable-sandbox setup
-
 # Builds, installs and opens. `--disable-sandbox` is always needed.
 swift package --disable-sandbox android
 ```

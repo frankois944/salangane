@@ -9,6 +9,8 @@ struct SetupAndroid: CommandPlugin {
 
           Run it in the folder of an app that depends on Salangane, next to its Package.swift.
 
+          A Package.swift without Salangane's extensions gets them at its end: `androidSettings` and `.kotlin(…)` can then be written.
+
           Lists what the Android build needs and what is missing. In a terminal, asks for each of them whether to install it, and where.
 
           --install            installs all of it without asking, in the usual folders: Swift of swift.org, its Android SDK, the NDK, Java and the Android SDK
@@ -25,7 +27,9 @@ struct SetupAndroid: CommandPlugin {
 
         try Sandbox.checkApp("setup", context.package.dependencies.map(\.package.displayName))
         guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL else { return }
-        let package = context.package.directoryURL, needs = try Dependencies(salangane: salangane), checkup = Checkup(package: package, needs: needs)
+        let package = context.package.directoryURL
+        _ = try ManifestBlock.update(package: package, salangane: salangane)
+        let needs = try Dependencies(salangane: salangane), checkup = Checkup(package: package, needs: needs)
         print(checkup.text)
         var installer = Installer(package: package, checkup: checkup)
         if installs {

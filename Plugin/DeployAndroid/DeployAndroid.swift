@@ -45,7 +45,16 @@ struct DeployAndroid: CommandPlugin {
         let package = context.package.directoryURL
         try Sandbox.checkApp("android", context.package.dependencies.map(\.package.displayName))
         guard let salangane = context.package.dependencies.first(where: { $0.package.displayName == "Salangane" })?.package.directoryURL else { throw Failure("This package does not depend on Salangane") }
-        try updateManifest(of: package, from: salangane)
+        // Nothing describes the Android app yet: it could not have been written without them.
+        if try ManifestBlock.update(package: package, salangane: salangane) {
+            return print("""
+                Now describe the app: a library of type .dynamic, and in its target
+
+                    androidSettings: .init(id: "com.example.myapp", name: "My app", version: "1.0", build: 1)
+
+                Then run this command again.
+                """)
+        }
         let project = try AndroidProject(package: package, salangane: salangane, description: describe(package, scratch: package))
         if try project.prepare() { print("AndroidApp was created: it is the Android project of the app, to keep in its repository") }
 
@@ -113,23 +122,6 @@ struct DeployAndroid: CommandPlugin {
 
     /// In quotes, as LLDB and Python both read them.
     private func literal(_ text: String) -> String { "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
-
-    /// After a change of Salangane version, updates the extensions at the bottom of `Package.swift`.
-    private func updateManifest(of package: URL, from salangane: URL) throws {
-        let manifest = package.appending(path: "Package.swift")
-        let extensions = try String(contentsOf: salangane.appending(path: "Plugin/DeployAndroid/Template/Extensions.swift"), encoding: .utf8)
-        guard let block = try ManifestBlock(updating: String(contentsOf: manifest, encoding: .utf8), with: extensions) else { return }
-        // Tried on the side first: a manifest that no longer compiles would prevent running this command again.
-        let trial = package.appending(path: ".build/migration", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: trial, withIntermediateDirectories: true)
-        try block.text.write(to: trial.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
-        do { _ = try describe(trial, scratch: package) } catch {
-            throw Failure("The extensions of this version of Salangane no longer fit Package.swift, which was not modified.\nFix the copy that is already up to date, at the lines SwiftPM reports, then put it in place:\n\n    cp .build/migration/Package.swift Package.swift")
-        }
-        try block.text.write(to: manifest, atomically: true, encoding: .utf8)
-        try FileManager.default.removeItem(at: trial)
-        print(block.wasEdited ? "Package.swift: Salangane's block had been edited, its content was replaced" : "Package.swift: Salangane extensions updated")
-    }
 
     /// The manifest, as SwiftPM understands it.
     private func describe(_ package: URL, scratch: URL) throws -> String {
